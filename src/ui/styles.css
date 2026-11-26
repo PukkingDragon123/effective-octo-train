@@ -737,3 +737,9 @@
 /* Thai-only settings: a choice with a Thai label shows it as its main label; numbers stay */
 .dlb-ui.thai-only .dlb-seg__opt > .a[lang='en']:only-child { display: inline !important; }
 .dlb-ui.thai-only .dlb-seg__opt > .b[lang='th'] { font-size: 15px; font-weight: 500; line-height: 1.5; opacity: 1; }
+
+/* the left fork's hands (HorrorHands.js) */
+.dlb-hands { z-index: 31; background: #000; pointer-events: auto; transition: opacity 0.35s var(--ease); }
+.dlb-hands__stage, .dlb-hands__black { position: absolute; inset: 0; }
+.dlb-hands__black { background: #000; opacity: 0; transition: opacity 0.7s var(--ease-io); }
+.dlb-hands.is-black .dlb-hands__black { opacity: 1; }

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { INTERLUDES } from '../data/interludes.js';
 import { kongWalk, kongSit, offTheRoad } from '../opening/kong.js';
-import { teachRule, nextRule } from '../systems/Fairness.js';
+import { teachRule, nextRule, isRuleGiven, RULE_ORDER } from '../systems/Fairness.js';
 import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { resolveLines } from '../data/logic.js';
@@ -255,8 +255,11 @@ export const ShiftState = {
     }
     await Promise.race([g.dialogue.play(resolveLines(IL.lines, { save: g.save, hour: g.clock?.hour })), wait(40)]);
     if (!alive()) return;
-    // the next rule, in person
-    await teachRule(nextRule());
+    // the next rules, in person (spread so every rule is taught by the last visit)
+    const left = RULE_ORDER.filter((id) => !isRuleGiven(id)).length;
+    const visitsLeft = Math.max(1, PASSENGERS.slice(this.rideIndex + 1).filter((p) => INTERLUDES[p.id]).length + 1);
+    const n = Math.min(3, Math.ceil(left / visitsLeft));
+    for (let k = 0; k < n && alive(); k++) await teachRule(nextRule());
     if (!alive()) return;
     // a detail to look at in the garage (optional: get out and look)
     if (IL.inspect) this._inspectable(IL.inspect);

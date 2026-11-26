@@ -13,7 +13,7 @@ import { bus } from '../../core/Events.js';
 import { clamp } from '../../core/math.js';
 
 export const RULE_ORDER = ['r3', 'r2', 'r1', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11', 'r12', 'r13', 'r14', 'r15', 'r16'];
-const START = 0; // the garage lesson gives r3 (see teachRule)
+const START = 3; // r3 don't look back · r2 left for the dead, right for the living · r1 pick up whoever waves
 const flags = () => (g.save ? (g.save.flags ||= {}) : {});
 
 export function rulesGiven() {
@@ -197,9 +197,4 @@ export async function teachRule(id, opts = {}) {
 /** The next rule not given yet (in teaching order). */
 export const nextRule = () => RULE_ORDER.find((id) => !isRuleGiven(id)) || null;
 
-// ride starts: the next rule, over the CB, a little into the drive
-bus.on('ride:start', () => {
-  setTimeout(() => {
-    if (g.fsm?.is('shift') && g.actions?.inTaxi) teachRule(nextRule(), { radio: true });
-  }, 9000);
-});
+// (new rules are taught only at the garage, by Ah Kong in person: ShiftState._interlude)

@@ -27,6 +27,7 @@ import { DeathCard } from './Death.js';
 import { Ending } from './Ending.js';
 import { confirmDialog } from './Confirm.js';
 import { NewsReport } from './News.js';
+import { HorrorHands } from './HorrorHands.js';
 import { drawRulesPaper as drawPaper } from './RulesPaper.js';
 
 export { DEFAULT_RULES, HIDDEN_LINE } from './RulesPaper.js';
@@ -88,6 +89,7 @@ class UI {
     this.death = new DeathCard(this);
     this.endingUI = new Ending(this);
     this.news = new NewsReport(this);
+    this.hands = new HorrorHands(this);
     this.loading = new Loading(this);
     this.menu = new MainMenu(this);
     this.pause = new PauseMenu(this);
@@ -163,6 +165,7 @@ class UI {
     if (this.death?.el) n++;
     if (this.endingUI?.el) n++;
     if (this.news?.el) n++;
+    if (this.hands?.el) n++;
     return n;
   }
 
@@ -191,7 +194,10 @@ class UI {
     // warm the news studio while the player looks at the menu, so a crash's news starts at once
     if (!this._newsWarmQueued) {
       this._newsWarmQueued = true;
-      const warm = () => this.news?.prewarm();
+      const warm = () => {
+        this.news?.prewarm();
+        setTimeout(() => this.hands?.prewarm(), 1500);
+      };
       setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 6000 }) : warm()), 2500);
     }
   }
@@ -277,6 +283,15 @@ class UI {
     this._ensure();
     return this.news.show(n || {});
   }
+  /**
+   * The left fork's hands: ~100 pale hands out of the dark. {mode: 'death' (living passenger: the
+   * swarm smothers the view, resolves on black) | 'vision' (a ghost being taken: ~2.6 s, resolves
+   * when gone), image? (a still of the player's view), duration?, keepBlack?} -> Promise
+   */
+  handHorde(o) {
+    this._ensure();
+    return this.hands.show(o || {});
+  }
   /** Ending title + credits roll: {id, titleTH, titleEN, th, en, credits?, keepBlack?} -> Promise */
   ending(e) {
     this._ensure();
@@ -300,6 +315,7 @@ class UI {
       this.death.release(secs);
       this.endingUI.release(secs);
       this.news.release(secs);
+      this.hands.release(secs);
     }
     return new Promise((r) => setTimeout(r, secs * 1000));
   }

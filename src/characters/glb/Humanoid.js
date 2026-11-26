@@ -26,7 +26,7 @@ import { Cigarette } from './cigarette.js';
 import { buildPhone } from './phone.js';
 import { buildClothBag } from './clothbag.js';
 import { sneakerGeometry } from './sneakers.js';
-import { ActionPlayer } from './actions.js';
+import { ActionPlayer, cigRest } from './actions.js';
 import { GhostLayer, GHOST_MOTIONS } from './ghost.js';
 import { MH } from './mhpack.js';
 import { buildPerson, personTemplate, personLod, personNoMouth, releasePerson } from './mhperson.js';
@@ -793,6 +793,7 @@ export class HumanoidGLB {
     this._rootInv.copy(this.inner.matrixWorld).invert();
     // ---- 3. look-at, IK
     this.actions.applyIK(dt);
+    this._cigRestIK(dt);
     this._extraReqs(dt);
     this._look(dt);
     this._legIK(dt);
@@ -1157,6 +1158,24 @@ export class HumanoidGLB {
    * finger pose / pole of whichever dominates. Several actions, a reach and a held item on the same hand
    * blend instead of the heaviest one winning outright (which snapped between them).
    */
+  /**
+   * A held cigarette's hand rests (on the knee when seated, elbow out) between drags; the smoke action
+   * starts and ends in the same pose, so a drag never swings the arm through the body.
+   */
+  _cigRestIK(dt) {
+    const c = this.held?.cigarette;
+    const st = this._cigR || (this._cigR = { w: 0 });
+    const on = !!c && this.cigRest !== false && !this.isPlayerBody && !this.walk && ['sit', 'sitCar', 'stand', 'idle'].includes(this.mode) && !this.ik.hand[c?.side || 'R'].target;
+    const busy = this.actions.list.some((a) => a.name !== 'smoke' && a.w > 0.05 && a.def.ik);
+    st.w = damp(st.w, on && !busy ? 1 : 0, 3, Math.max(dt, 1 / 240));
+    if (!c || st.w < 0.002) return;
+    const R = cigRest(this, c.side);
+    // the smoke action carries its own weight; together they always sum to one
+    const sm = this.actions.list.find((a) => a.name === 'smoke');
+    const w = st.w * (1 - (sm ? smoothstep(0, 1, sm.w) : 0));
+    if (w > 0.002) this._mergeReq(c.side, { w, pos: R.pos, along: R.along, palm: R.palm, pole: R.pole, fingers: 'cig' });
+  }
+
   _mergeReq(side, r) {
     const cur = this.req[side];
     if (!r || !(r.w > 0.001)) return;

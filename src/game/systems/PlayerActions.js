@@ -522,37 +522,46 @@ export class PlayerActions {
   _place(dt) {
     const P = this.paper;
     if (!this._paperGroup) return;
-    P.k = damp(P.k, P.up ? 1 : 0, P.up ? 9 : 11, dt);
+    // the pull-out is a timed move (1.3 s out of the pocket, 0.9 s back in), not a fade
+    P.k = clamp(P.k + (P.up ? dt / 1.3 : -dt / 0.9), 0, 1);
     const targetFlip = P.side === 'back' ? Math.PI : 0;
     P.flip = damp(P.flip, targetFlip, 8, dt);
-    const vis = P.k > 0.01;
+    const vis = P.k > 0.001;
     this._paperGroup.visible = vis;
     if (!vis) {
-      if (this._handsHeld) this._handsOn(false);
+      if (this._handsHeld || this._leftHeld) this._handsOn(false, false);
       return;
     }
     const cam = g.engine.camera;
-    const k = easeInOut(clamp(P.k, 0, 1));
+    const a = P.k; // 0 in the pocket .. 1 held to read
     const fwd = _v.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const up = _v2.set(0, 1, 0).applyQuaternion(cam.quaternion);
     const right = _v3.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const t = g.engine.time;
     const G = this._paperGroup;
-    // held in his hands: breathing sway, a tremble (worse while a new line writes itself)
+    // the path: shirt pocket (low right, folded) -> lifted -> unfolded -> the reading hold
+    const lift = smoothstep(0.25, 0.6, a), hold = smoothstep(0.75, 1, a);
+    const f = 0.15 + 0.15 * lift + 0.03 * hold, u = -0.4 + 0.22 * lift + 0.16 * hold, r = 0.11 - 0.05 * lift - 0.054 * hold;
+    // breathing sway and a tremble (worse while a new line writes itself)
     this._shiver = Math.max(0, (this._shiver || 0) - dt * 0.25);
-    const tr = 0.0006 + this._shiver * 0.004;
-    const breath = Math.sin(t * 1.6) * 0.0035;
-    G.position.copy(cam.position).addScaledVector(fwd, 0.33 + 0.02 * (1 - k)).addScaledVector(up, -0.022 - (1 - k) * 0.33 + breath + Math.sin(t * 37) * tr).addScaledVector(right, 0.006 + Math.sin(t * 0.7) * 0.0015 + Math.sin(t * 41 + 1) * tr);
-    this._handsOn(k > 0.6);
+    const tr = (0.0006 + this._shiver * 0.004) * hold;
+    const breath = Math.sin(t * 1.6) * 0.0035 * (0.3 + 0.7 * hold);
+    G.position.copy(cam.position).addScaledVector(fwd, f).addScaledVector(up, u + breath + Math.sin(t * 37) * tr).addScaledVector(right, r + Math.sin(t * 0.7) * 0.0015 * hold + Math.sin(t * 41 + 1) * tr);
+    G.quaternion.copy(cam.quaternion);
+    _e.set(-1.25 + 1.15 * smoothstep(0.2, 0.95, a) + Math.sin(t * 0.9) * 0.008 * hold, -0.35 * (1 - lift) + Math.sin(t * 0.53) * 0.01 * hold, 0.3 * (1 - hold) + 0.025 + Math.sin(t * 0.61) * 0.006 * hold);
+    G.quaternion.multiply(_q.setFromEuler(_e));
+    // the folds open: the horizontal crease first, then the vertical one (closing in reverse)
+    this._setFold(smoothstep(0.62, 0.86, a), smoothstep(0.5, 0.7, a));
+    // his hands: the right one fetches it from the pocket, the left one takes the other edge
+    this._handsOn(a > 0.02, a > 0.7);
+    const k = hold;
     // old lines twitch now and then (the texture jumps a hair, then back)
-    if (P.up && Math.random() < dt / 30) {
+    if (P.up && k > 0.9 && Math.random() < dt / 30) {
       const tx = this._tex[P.side];
       tx.offset.set((Math.random() - 0.5) * 0.004, (Math.random() - 0.5) * 0.003);
       setTimeout(() => tx.offset.set(0, 0), 90);
     }
-    G.quaternion.copy(cam.quaternion);
-    _e.set(-0.1 - (1 - k) * 0.9 + Math.sin(t * 0.9) * 0.008, Math.sin(t * 0.53) * 0.01, 0.025 + Math.sin(t * 0.61) * 0.006);
-    G.quaternion.multiply(_q.setFromEuler(_e));
+    void k;
     // turning it over: a quick lift-and-turn around the vertical axis
     this._flipPivot.rotation.set(0, P.flip, 0);
     this._flipPivot.position.z = -Math.sin(Math.min(Math.PI, Math.abs(P.flip))) * 0.035;
@@ -561,8 +570,38 @@ export class PlayerActions {
     for (const m of this._flipPivot.children[0].children) m.material.emissiveIntensity = 0.13 + cabin * 0.1;
   }
 
+  /** Fold the sheet: u1 opens the vertical crease, u2 the horizontal one (0 folded, 1 flat). */
+  _setFold(u1, u2) {
+    const key = Math.round(u1 * 60) * 100 + Math.round(u2 * 60);
+    if (key === this._foldKey) return;
+    this._foldKey = key;
+    const geo = this._flipPivot?.children?.[0]?.children?.[0]?.geometry;
+    if (!geo) return;
+    const pa = geo.attributes.position;
+    if (!this._foldBase) this._foldBase = Float32Array.from(pa.array);
+    const B = this._foldBase;
+    const A1 = (1 - u1) * Math.PI * 0.97, A2 = (1 - u2) * Math.PI * 0.97;
+    for (let i = 0; i < pa.count; i++) {
+      let x = B[i * 3], y = B[i * 3 + 1], z = B[i * 3 + 2];
+      if (y > 0) {
+        const yy = y;
+        y = yy * Math.cos(A2);
+        z -= yy * Math.sin(A2) + 0.0008;
+      }
+      if (x > 0) {
+        const xx = x;
+        x = xx * Math.cos(A1);
+        z -= xx * Math.sin(A1) + 0.0008;
+      }
+      pa.setXYZ(i, x, y, z);
+    }
+    pa.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
   /** Ton's hands on the sheet: the right reaches its corner, the left takes the reading pose. */
-  _handsOn(on) {
+  _handsOn(on, left = on) {
+    this._leftHeld = !!left && on;
     const p = g.player;
     if (!p?.humanoid) return;
     if (!this._paperCorner) {
@@ -570,7 +609,7 @@ export class PlayerActions {
       this._paperCorner.position.set(PAPER_W * 0.42, -PAPER_H * 0.4, 0.004);
       this._paperGroup.add(this._paperCorner);
       g.engine.onUpdate(() => {
-        if (this._handsHeld && !p.held) p.humanoid.holdReq = { side: 'L', at: 'read' };
+        if (this._handsHeld && this._leftHeld && !p.held) p.humanoid.holdReq = { side: 'L', at: 'read' };
       }, 17);
     }
     if (on && !this._handsHeld && !this.amulet.held) {

@@ -13,7 +13,6 @@ import { makeRng } from '../core/math.js';
 import { HandRig } from '../creatures/hand.js';
 import { creatureMaterial } from '../creatures/skin.js';
 import { buildZebraShrine } from './ZebraShrine.js';
-import { HandHorde } from './HandHorde.js';
 
 const S = { base: -0.04, stem: 0.075, top: 0.3, rCore: 0.00105, rCoat: 0.00235 };
 const SAND_Y = -0.004;
@@ -463,10 +462,6 @@ export class IncenseScene {
     road.position.set(-0.7, 0.45, -0.9); // a faint cold rim from behind
     scene.add(moon, road);
     scene.add(new THREE.HemisphereLight(0x15171b, 0x080504, 0.06));
-    // a cool rim from behind for the hands (on only while they come)
-    this.rimLight = new THREE.DirectionalLight(0xa9bcff, 0);
-    this.rimLight.position.set(-0.4, 0.6, -1.0);
-    scene.add(this.rimLight);
     this.cold = new THREE.PointLight(0x8796b4, 0, 1.6, 2);
     this.cold.position.set(0.34, 0.22, 0.06);
     scene.add(this.cold);
@@ -610,9 +605,6 @@ export class IncenseScene {
       this.scene.add(root);
       this.hand = hand;
       this.handRoot = root;
-      // the horde: baked in small steps while the rest loads
-      this.horde = new HandHorde(this.scene, 100);
-      this.hordeReady = this.horde.build().catch((e) => console.warn('[loading] hand horde', e));
       // an old gold bangle, loose on the wrist (a D-section swept round, worn smooth)
       const R = 0.27, w = 0.085, th = 0.042;
       const prof = [];
@@ -719,7 +711,7 @@ export class IncenseScene {
     this.halo.position.copy(ember);
     this.halo.material.opacity = (0.55 + 0.35 * heat) * Math.min(1, heat);
     this.halo.visible = heat > 0.01;
-    this.cold.intensity = this.out ? (this.grab ? 0.12 : 0.07) * smooth(0.3, 2.6, since) * (1 - this.fade) : 0;
+    this.cold.intensity = this.out ? 0.05 * smooth(0.3, 2.6, since) * (1 - this.fade) : 0;
     this.scene.traverse((o) => {
       if (o.material?.uniforms?.uSeed) o.material.uniforms.uTime.value = t;
     });
@@ -892,27 +884,9 @@ export class IncenseScene {
       g.t0 ??= performance.now();
       g.time = (performance.now() - g.t0) / 1000; // wall clock: never slowed by frame rate
     } else g.time += dt; // manual stepping (sandbox)
-    const GT = g.time; // the whole beat: the horde runs on this
-    const T = GT - 1.1; // the woman's hand comes when the first hands are already out
-    this.horde?.update(GT, this.camera);
-    this.rimLight.intensity = 0.9 * smooth(0.2, 1.2, GT) * (1 - this.fade);
-    // a warm low key from the urn's embers and the candle so skin, nails and blood read
-    if (!this.warmKey) {
-      this.warmKey = new THREE.PointLight(0xffa868, 0, 1.4, 2);
-      this.warmKey.position.set(0.04, -0.02, 0.14);
-      this.scene.add(this.warmKey);
-    }
-    this.warmKey.intensity = 0.35 * smooth(0.2, 1.0, GT) * (1 - this.fade);
-    // and a low warm fill from beside the lens, so the faces of the hands turned to us read
-    if (!this.warmFill) {
-      this.warmFill = new THREE.PointLight(0xffb27a, 0, 2.0, 2);
-      this.scene.add(this.warmFill);
-    }
-    this.warmFill.position.copy(this.camera.position).add(this._v.set(0.12, -0.14, -0.05));
-    this.warmFill.intensity = 0.3 * smooth(0.2, 1.0, GT) * (1 - this.fade);
-    this.renderer.toneMappingExposure = 0.95 + 0.4 * smooth(0.3, 1.5, GT);
-    // the lens draws back to take in the dark around the urn, then the hands rush it
-    g.camDist = 0.5 + 0.28 * smooth(0.2, 2.2, GT) - 0.12 * smooth(3.6, 4.6, GT);
+    // the slow version: the woman's hand alone, everything at 1/1.35 speed (about 5 s in all)
+    const GT = g.time;
+    const T = GT / 1.35;
     const u = this.u;
     if (g.noHand) {
       this.fade = clamp((T - 0.6) / 0.8, 0, 1);
@@ -1008,8 +982,8 @@ export class IncenseScene {
         s.stir = 1;
         s.wind.set(0.03 * k, 0.01 * k, 0.015 * k);
       }
-      this.fade = clamp((GT - 4.75) / 0.5, 0, 1);
-      if (GT > 5.3 && !g.done) {
+      this.fade = clamp((T - 3.05) / 0.65, 0, 1);
+      if (T > 3.75 && !g.done) {
         g.done = true;
         g.resolve();
       }

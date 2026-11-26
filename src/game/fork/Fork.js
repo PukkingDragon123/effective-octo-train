@@ -32,6 +32,14 @@ export async function resolveFork(ride, side) {
   const data = ride.data;
   const alive = () => ride.alive;
   ride.phase = 'resolving';
+  // the ghost side: hands come up out of the mist on both sides of the road (UI's overlay)
+  if (side === 'left') {
+    try {
+      g.ui?.handHorde?.();
+    } catch (e) {
+      console.warn('[fork] hand horde', e);
+    }
+  }
   const flags = g.save.flags;
   const ctx = () => ({ save: g.save, taxi: g.taxi.state, hour: g.clock.hour });
   g.sky?.setFogBoost?.(side === 'left' ? 2.6 : 1.3, 4);

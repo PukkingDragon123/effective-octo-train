@@ -6,6 +6,7 @@
 // index) so the world can further merge props per chunk by material if it wants.
 import * as THREE from 'three';
 import { makeRng, noise, smoothstep, clamp } from '../../core/math.js';
+import { fadeVariant } from './ditherFade.js';
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -304,9 +305,13 @@ export class Kit {
     if (this.beforeBuild) for (const f of this.beforeBuild.splice(0)) f(this);
     const g = new THREE.Group();
     if (opts.name) g.name = opts.name;
-    const mk = (b, parent, shadowsDefault) => {
+    // detail parts dissolve in/out with a forward-biased dither fade (lib/ditherFade.js) instead of
+    // popping when the LOD switches: the switch itself happens beyond the fully faded distance
+    const dd = opts.detailDistance ?? 30;
+    const ahead = Math.round(dd * 0.8);
+    const mk = (b, parent, shadowsDefault, fade = false) => {
       if (!b.count) return;
-      const mesh = new THREE.Mesh(bucketGeometry(b), b.material);
+      const mesh = new THREE.Mesh(bucketGeometry(b), fade ? fadeVariant(b.material, dd, 10, ahead) : b.material);
       mesh.name = (opts.name || 'prop') + ':' + (b.material.name || 'mat');
       const sh = b.material.userData.shadows ?? shadowsDefault;
       mesh.castShadow = !!sh;
@@ -320,12 +325,12 @@ export class Kit {
     if (this.detailBuckets.size || this.objects.some((e) => e.detail)) {
       const near = new THREE.Group();
       near.name = 'details';
-      for (const b of this.detailBuckets.values()) mk(b, near, false);
+      for (const b of this.detailBuckets.values()) mk(b, near, false, true);
       for (const e of this.objects) if (e.detail) near.add(e.object);
       const lod = new THREE.LOD();
       lod.name = (opts.name || 'prop') + ':detailLOD';
       lod.addLevel(near, 0);
-      lod.addLevel(new THREE.Object3D(), opts.detailDistance ?? 30);
+      lod.addLevel(new THREE.Object3D(), dd + ahead + 8);
       g.add(lod);
     }
     return g;

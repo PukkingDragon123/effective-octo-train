@@ -30,6 +30,39 @@ function bo(h, bone, x, y, z, out = new THREE.Vector3()) {
   return out.set(x, y, z).multiplyScalar(h.scale).applyQuaternion(_q);
 }
 function target(h, t, out) { return t ? h._target(t, out) : null; }
+/** hand frame (along = +Z, palm = +Y) as a quaternion */
+function frameQ(along, palm, out) {
+  const z = _fz.copy(along).normalize(), x = _fx.crossVectors(palm, z).normalize(), y = _fy.crossVectors(z, x);
+  return out.setFromRotationMatrix(_fm.makeBasis(x, y, z));
+}
+const _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fz = new THREE.Vector3(), _fm = new THREE.Matrix4();
+
+/**
+ * Where a smoker's cigarette hand rests between drags, with the elbow out to the side (never tucked into the
+ * ribs). Seated ('sit' / 'sitCar'): the hand lies on the knee, palm down, fingers over the kneecap, the
+ * cigarette held out past it. Standing: forearm across at the hip, a hand's width clear of the belly.
+ * Returns { pos, along, palm, pole } (world).
+ */
+export function cigRest(h, side = 'R') {
+  const sx = S(side), x = side === 'L' ? 'l' : 'r', I = h.t.index, sc = h.scale || 1;
+  const seated = h.mode === 'sit' || h.mode === 'sitCar';
+  const sh = h.rig.worldPos(I['upperarm_' + x], new THREE.Vector3());
+  if (seated && I['calf_' + x] !== undefined) {
+    const hip = h.rig.worldPos(I['thigh_' + x], new THREE.Vector3());
+    const knee = h.rig.worldPos(I['calf_' + x], new THREE.Vector3());
+    const thigh = knee.clone().sub(hip).normalize();
+    const out = bd(h, 'pelvis', sx, 0, 0);
+    // palm centre on top of the knee, a little to the outside and back onto the thigh
+    const pos = knee.clone().add(_v.set(0, 0.06 * sc, 0)).addScaledVector(thigh, -0.03 * sc).addScaledVector(out, 0.015 * sc);
+    const along = thigh.clone().add(_v.set(0, -0.35, 0)).addScaledVector(out, -0.15).normalize();
+    const palm = new THREE.Vector3(0, -1, 0).addScaledVector(out, -0.15).normalize();
+    const pole = sh.clone().add(bo(h, 'spine_03', sx * 0.5, -0.35, -0.25));
+    return { pos, along, palm, pole };
+  }
+  const pos = bp(h, 'pelvis', sx * 0.21, 0.1, 0.19);
+  return { pos, along: bd(h, 'pelvis', -sx * 0.55, 0.2, 1), palm: bd(h, 'pelvis', -sx * 0.4, -0.3, -0.2), pole: sh.clone().add(bo(h, 'spine_03', sx * 0.55, -0.45, -0.2)) };
+}
+
 function req(h, side, w, pos, along, palm, extra = {}) {
   const r = { w, pos: pos.clone(), along: along ? along.clone().normalize() : null, palm: palm ? palm.clone().normalize() : null, ...extra };
   // overlapping actions on one hand BLEND (weighted, slerped) instead of the heavier one snapping in
@@ -97,9 +130,8 @@ export const ACTIONS = {
     },
     ik(h, c) {
       const toMouth = env(c.k, 0.08, 0.22, 0.42, 0.55);
-      // resting hold: forearm up in front of the chest, wrist relaxed, cigarette out
-      const rest = bp(h, 'spine_03', -0.17, -0.02, 0.3);
-      const restAlong = bd(h, 'spine_03', 0.1, 0.9, 0.35), restPalm = bd(h, 'spine_03', 0.6, 0, -0.4);
+      // resting hold (on the knee when seated), the same pose the held cigarette keeps between drags
+      const R = cigRest(h, 'R');
       // at the lips: palm toward the face, fingers up and out
       const mAlong = bd(h, 'Head', -0.45, 0.85, 0.1), mPalm = bd(h, 'Head', 0.15, -0.1, -1);
       // aim from the lips: the hand floats 3.5 cm in front of them (the palm faces the face) and a little
@@ -118,9 +150,18 @@ export const ACTIONS = {
         st.want = st.want ? st.want.lerp(want, 0.35) : want;
       }
       if (st.want) mouth = mouth.lerp(st.want, smoothstep(0.6, 0.95, toMouth));
-      const pos = rest.lerp(mouth, easeInOut(toMouth));
-      const al = restAlong.lerp(mAlong, toMouth), pa = restPalm.lerp(mPalm, toMouth);
-      req(h, 'R', c.w, pos, al, pa, { fingers: 'cig' });
+      // collision-safe path: up the OUTSIDE of the torso (a waypoint beside and in front of the right
+      // shoulder), never straight across the chest
+      const way = bp(h, 'spine_03', -0.3, 0.1, 0.27);
+      const t = easeInOut(toMouth), u = 1 - t;
+      const pos = R.pos.multiplyScalar(u * u).addScaledVector(way, 2 * t * u).addScaledVector(mouth, t * t);
+      // the hand frame turns with a slerp (no wrist flip between knee and lips)
+      const fq = frameQ(R.along, R.palm, new THREE.Quaternion()).slerp(frameQ(mAlong, mPalm, new THREE.Quaternion()), t);
+      const al = new THREE.Vector3(0, 0, 1).applyQuaternion(fq), pa = new THREE.Vector3(0, 1, 0).applyQuaternion(fq);
+      // elbow out to the side all the way up (at the lips: out and down, the smoker's wing)
+      const sh = h.rig.worldPos(h.t.index.upperarm_r, new THREE.Vector3());
+      const pole = R.pole.lerp(sh.add(bo(h, 'spine_03', -0.6, -0.3, -0.05)), smoothstep(0.2, 0.8, t));
+      req(h, 'R', c.w, pos, al, pa, { fingers: 'cig', pole });
     },
     face(h, c, o) {
       const inh = env(c.k, 0.24, 0.34, 0.45, 0.52), exh = env(c.k, 0.62, 0.7, 0.88, 0.96);
