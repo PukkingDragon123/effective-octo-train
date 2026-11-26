@@ -134,6 +134,14 @@ export const MenuState = {
     g.ui.hideMainMenu();
     await g.cine.fade(1, 1.4);
     if (!this.active) return;
+    // compile the materials under the black, once, so the first frames of the night don't hitch
+    try {
+      const r = g.engine.renderer;
+      if (r.compileAsync) await Promise.race([r.compileAsync(g.engine.scene, g.engine.camera), new Promise((res) => setTimeout(res, 5000))]);
+    } catch (e) {
+      console.warn('[menu] precompile', e);
+    }
+    if (!this.active) return;
     const s = g.save;
     const loops = s.loops || 0;
     switch (s.stage) {

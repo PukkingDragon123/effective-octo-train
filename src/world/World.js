@@ -18,6 +18,8 @@ import { prefetchAtlas, atlasReady } from './atlasPrefetch.js';
 import { LooseProps } from './LooseProps.js';
 import { Moths } from './Moths.js';
 import * as P from '../props/index.js';
+import { engine } from '../core/Engine.js';
+const _fwd3 = new THREE.Vector3();
 export { loadWorldAssets };
 
 // paint the leaf atlas in a worker while the rest of the game boots (see atlasPrefetch.js)
@@ -262,6 +264,7 @@ export class World {
       sliceMs: () => (this._focusSeen ? 8 : 3),
       // whatever the camera is near (a resumed save, a teleport) is built first
       focus: () => (this._focusSeen ? this._focus : null),
+      forward: () => this._fwd || null,
       onSlice: () => this.placement?.settleChunks(),
       onDone: () => {
         this.placement?.settleChunks(true);
@@ -338,6 +341,13 @@ export class World {
   /** Streaming / culling / LOD / wind. focus = Vector3 (camera or taxi). */
   update(dt, focus) {
     if (!this.built || !focus) return;
+    // view direction on the ground (forward-biased culling / streaming of what lies ahead)
+    const cam = engine?.camera;
+    if (cam) {
+      cam.getWorldDirection(_fwd3);
+      const l = Math.hypot(_fwd3.x, _fwd3.z);
+      if (l > 1e-3) this._fwd = { x: _fwd3.x / l, z: _fwd3.z / l };
+    }
     this._focus.copy(focus);
     this._focusSeen = true;
     const dd = this.drawDistance;
@@ -348,7 +358,7 @@ export class World {
     }
     if (this.waterMaterial?.userData.flow) this.waterMaterial.userData.flow.offset.y -= dt * 0.12;
     if (this.forest) this.forest.update(dt, focus);
-    if (this.placement) this.placement.update(dt, focus);
+    if (this.placement) this.placement.update(dt, focus, this._fwd || null);
     if (this.loose) this.loose.update(dt, focus);
     if (this.moths) this.moths.update(dt, focus);
     P.updateCloth(dt); // hanging verlet cloth near the camera (src/props/lib/cloth.js)

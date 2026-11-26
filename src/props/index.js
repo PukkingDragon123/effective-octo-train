@@ -102,6 +102,8 @@ import { prefetchSculpts, sculptsReady } from './lib/sculptPrefetch.js';
 prefetchSculpts();
 export { prefetchSculpts, sculptsReady };
 export { updateCloth, clothStats } from './lib/cloth.js';
+// fadeVariant(material, far, band, ahead): forward-biased dither fade-out variant (no LOD popping)
+export { fadeVariant } from './lib/ditherFade.js';
 
 /** Wrap a factory so `opts.lights === true` registers its lights right away. */
 function lit(fn, optsIndex = 0) {

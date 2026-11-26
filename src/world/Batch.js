@@ -4,6 +4,7 @@
 // baked into one geometry per material + attribute layout. The world toggles whole chunks
 // by distance, three.js frustum-culls the merged meshes.
 import * as THREE from 'three';
+import { fadeVariant } from '../props/index.js';
 
 const _m = new THREE.Matrix4();
 const _n = new THREE.Matrix3();
@@ -11,7 +12,9 @@ const _v = new THREE.Vector3();
 const _inv = new THREE.Matrix4();
 const _s = new THREE.Sphere();
 const SMALL_R = 1.25; // merged-mesh bounding radius below which a prop part counts as small
-const SMALL_DIST = 85; // small props are not drawn beyond this (m): night fog hides them anyway
+const SMALL_DIST = 95; // small props dither out by this distance (m), plus AHEAD for things in front
+const AHEAD = 70; // forward bias: props ahead of the camera stay (and appear) this much further out
+const FADE_BAND = 16;
 const SMALL_MIRROR = 30;
 function smallPropPass(renderer, scene, camera, geometry) {
   const rt = renderer.getRenderTarget();
@@ -93,7 +96,7 @@ export class ChunkBatcher {
     c.group.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || (!o.visible && !merged.has(o))) return;
       before++;
-      const mat = o.material;
+      const mat = o.material?.userData?.fadeBase || o.material;
       if (Array.isArray(mat) || o.userData.noMerge || mat.userData?.perInstance) return;
       if (!merged.has(o) && o.onBeforeRender !== DEFAULT_OBR) return;
       for (let p = o.parent; p && p !== c.group; p = p.parent) if (p.isLOD || !p.visible) return;
@@ -137,7 +140,8 @@ export class ChunkBatcher {
     }
     for (const b of buckets.values()) {
       const geo = mergeBucket(b);
-      const mesh = new THREE.Mesh(geo, b.mat);
+      // small props dissolve in/out (forward-biased dither) instead of popping at SMALL_DIST
+      const mesh = new THREE.Mesh(geo, b.cls === 'b' ? b.mat : fadeVariant(b.mat, SMALL_DIST, FADE_BAND, AHEAD));
       // small roadside props (clutter, offerings, insulators) cast no shadow-map draws: the lamps'
       // and headlights' shadow passes only see the big pieces (poles, signs, rails, buildings)
       mesh.castShadow = b.cast && b.cls === 'b';
@@ -170,15 +174,22 @@ export class ChunkBatcher {
     return { before, after };
   }
 
-  update(focus, dist) {
-    const near = Math.min(dist, SMALL_DIST);
+  /** fwd: unit xz view direction ({x, z}) or null. Distances ahead of the camera are shortened by AHEAD. */
+  update(focus, dist, fwd = null) {
+    // the CPU switch sits past the shader's fully-faded distance, so it is never seen
+    const near = Math.min(dist, SMALL_DIST) + 6;
+    const eff = (x, z, r) => {
+      const dx = x - focus.x, dz = z - focus.z;
+      const d = Math.hypot(dx, dz);
+      const a = fwd && d > 1e-3 ? Math.max(0, (dx * fwd.x + dz * fwd.z) / d) : 0;
+      return d - r - AHEAD * a;
+    };
     for (const c of this.list) {
-      const d = Math.hypot(c.cx - focus.x, c.cz - focus.z) - c.r;
-      c.group.visible = d < dist;
+      c.group.visible = eff(c.cx, c.cz, c.r) < dist;
       if (!c.group.visible || !c.small) continue;
       for (const m of c.small) {
         const s = m.geometry.boundingSphere;
-        m.visible = Math.hypot(s.center.x - focus.x, s.center.z - focus.z) - s.radius < near;
+        m.visible = eff(s.center.x, s.center.z, s.radius) < near;
       }
     }
   }

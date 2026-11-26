@@ -72,7 +72,8 @@ export function storyKey(road, layout, x, z, tmp) {
  * onSlice(done, total) after every slice. Resolves when every job has run.
  */
 const URGENT_R = 230;
-export function runInBackground(jobs, { sliceMs = 8, onSlice = null, onDone = null, focus = null } = {}) {
+const PREFETCH = 160; // jobs this far ahead of the camera rank as close as the ones beside it
+export function runInBackground(jobs, { sliceMs = 8, onSlice = null, onDone = null, focus = null, forward = null } = {}) {
   const queue = jobs.slice().sort((a, b) => a.key - b.key);
   const done = new Uint8Array(queue.length);
   let next = 0, count = 0;
@@ -81,15 +82,21 @@ export function runInBackground(jobs, { sliceMs = 8, onSlice = null, onDone = nu
   const refreshUrgent = () => {
     const f = focus?.();
     if (!f) return;
-    if (Math.hypot(f.x - lastFx, f.z - lastFz) < 40 && urgent.length) return;
+    if (Math.hypot(f.x - lastFx, f.z - lastFz) < 25 && urgent.length) return;
+    const fw = forward?.();
     lastFx = f.x;
     lastFz = f.z;
     urgent = [];
     for (let i = next; i < queue.length; i++) {
       if (done[i]) continue;
       const j = queue[i];
-      const d = Math.hypot(j.x - f.x, j.z - f.z);
-      if (d < URGENT_R) urgent.push([d, i]);
+      const dx = j.x - f.x, dz = j.z - f.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= URGENT_R + PREFETCH) continue;
+      // stream ahead: what lies in front of the camera is built first (prefetch PREFETCH m)
+      const a = fw && d > 1e-3 ? Math.max(0, (dx * fw.x + dz * fw.z) / d) : 0;
+      const e = d - PREFETCH * a;
+      if (e < URGENT_R) urgent.push([e, i]);
     }
     urgent.sort((a, b) => b[0] - a[0]); // nearest last (pop)
   };

@@ -622,6 +622,47 @@ export class PlayerActions {
     }
   }
 
+  /** The camera moves in on the dash screen, a simple choice, then back to the seat. */
+  async _headUnitMenu() {
+    const t = g.taxi;
+    const hu = t?.headUnit;
+    if (!hu || this.busy) return;
+    this.busy = true;
+    const rig = g.cameraRig;
+    try {
+      t.bodyInner.updateMatrixWorld(true);
+      const c = t.bodyInner.localToWorld(hu.centerLocal.clone());
+      const n = hu.normalLocal.clone().transformDirection(t.bodyInner.matrixWorld);
+      const eye = g.engine.camera.position.clone();
+      if (n.dot(eye.clone().sub(c)) < 0) n.negate();
+      const pos = c.clone().addScaledVector(n, 0.3).lerp(eye, 0.25);
+      this._cineOk = true;
+      rig.cinematic({ position: pos, lookAt: c, fov: 40, blend: 0.45 });
+      await wait(0.5);
+      g.audio?.play?.('switch_click', { object: hu.screen, volume: 0.4 });
+      const opts = [1, 2, 3, 4].map((n2) => ({ key: 's' + n2, th: `สถานี ${'๑๒๓๔'[n2 - 1]}`, en: `Station ${n2}` }));
+      opts.push({ key: 'next', th: 'เพลงถัดไป', en: 'Next song' }, { key: 'off', th: 'ปิด', en: 'Off' }, { key: 'back', th: 'กลับ', en: 'Back' });
+      const key = await Promise.race([g.ui.choice({ options: opts, timeout: 14, defaultKey: 'back' }), wait(16).then(() => 'back')]);
+      if (key && key.startsWith('s')) {
+        const st = Number(key.slice(1));
+        if (!t.state.radioOn) t.setControl('radio', true);
+        t.state.radioStation = st;
+        g.audio?.radio?.setStation?.(st, { sweep: true });
+        bus.emit('taxi:control', { control: 'radioTune', value: st, source: 'headUnit' });
+      } else if (key === 'next') {
+        if (!t.state.radioOn) t.setControl('radio', true);
+        else t.setControl('radioTune', 'next');
+      } else if (key === 'off') t.setControl('radio', false);
+      await wait(0.25);
+    } catch (e) {
+      console.warn('[actions] head unit', e);
+    } finally {
+      rig.release(0.45);
+      this._cineOk = false;
+      this.busy = false;
+    }
+  }
+
   // ------------------------------------------------------------------------- vehicle
   canExit() {
     if (!this.inTaxi || this.busy) return false;
@@ -1022,6 +1063,15 @@ export class PlayerActions {
         if (this.amulet.by === 'interact') this.holdAmulet(false);
       },
     });
+    // the dash screen: lean in, pick a station or the next song, sit back
+    const hu = t.headUnit;
+    if (hu?.screen) {
+      interact.register({
+        id: 'player.headUnit', object: hu.screen, labelTH: 'เลือกเพลง', labelEN: 'Choose music', icon: 'hand', reach: 1.3,
+        enabled: () => this.enabled && this.inTaxi && !this.busy && !g.dialogue?.busy,
+        onUse: () => this._headUnitMenu(),
+      });
+    }
     // the open driver's doorway: step in
     const dp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.0, 0.9), new THREE.MeshBasicMaterial());
     dp.layers.set(LAYERS.INTERACT);

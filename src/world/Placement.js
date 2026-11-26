@@ -21,7 +21,8 @@ import { ChunkBatcher } from './Batch.js';
 const TAG = 'world';
 const _fitBox = new THREE.Box3();
 const FIT_MAX_R = 2.6; // footprints wider than this sit on their own terrain pads
-const SMALL_PIECE_DIST = 85; // offerings / small shrines are not drawn beyond this (m)
+const SMALL_PIECE_DIST = 95; // offerings / small shrines dither out by this distance (m)
+const PIECE_AHEAD = 70; // ...plus this much for pieces ahead of the camera (forward bias)
 // small dressing that is a loose rigid body (World.loose): kicked, bumped, tipped over
 // (heavy ones — drums, jars, tyres — stay static); chairs / stools / crates only nudge
 const LOOSE_KINDS = new Set(['plastic_chair', 'plastic_stool', 'crate', 'cone', 'trash_bag', 'cans', 'cable_coil']);
@@ -545,7 +546,14 @@ export class Placement {
     if (opts.batch && !opts.loose) this.batcher.add(o, pos.x, pos.z);
     else {
       this.group.add(o);
-      this.pieces.push({ object: o, x: pos.x, z: pos.z, r: opts.r ?? 30, near: !!opts.near || !!opts.loose });
+      const near = !!opts.near || !!opts.loose;
+      this.pieces.push({ object: o, x: pos.x, z: pos.z, r: opts.r ?? 30, near });
+      // near-only pieces dissolve in with a forward-biased dither instead of popping
+      if (near) {
+        o.traverse((m) => {
+          if (m.isMesh && !m.isInstancedMesh && !Array.isArray(m.material)) m.material = P.fadeVariant(m.material, SMALL_PIECE_DIST, 16, PIECE_AHEAD);
+        });
+      }
     }
     o.updateMatrixWorld(true);
     // a loose prop is one rigid body (it gets knocked about, so no static collider)
@@ -1073,13 +1081,16 @@ export class Placement {
   }
 
   // =====================================================================================
-  update(dt, focus) {
+  /** fwd: unit xz view direction {x, z} (or null): pieces ahead stay / appear PIECE_AHEAD further out. */
+  update(dt, focus, fwd = null) {
     const dd = this.world.drawDistance ?? 150;
-    this.batcher.update(focus, dd + 10);
-    const nearD = Math.min(dd, SMALL_PIECE_DIST);
+    this.batcher.update(focus, dd + 10, fwd);
+    const nearD = Math.min(dd, SMALL_PIECE_DIST) + 8; // past the shader's fully faded distance
     for (const p of this.pieces) {
-      const d = Math.hypot(p.x - focus.x, p.z - focus.z);
-      p.object.visible = p.near ? d < nearD : d - p.r < dd;
+      const dx = p.x - focus.x, dz = p.z - focus.z;
+      const d = Math.hypot(dx, dz);
+      const a = fwd && d > 1e-3 ? Math.max(0, (dx * fwd.x + dz * fwd.z) / d) * PIECE_AHEAD : 0;
+      p.object.visible = p.near ? d - a < nearD : d - p.r - a < dd;
     }
   }
 

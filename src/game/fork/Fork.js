@@ -33,9 +33,25 @@ export async function resolveFork(ride, side) {
   const alive = () => ride.alive;
   ride.phase = 'resolving';
   // the ghost side: hands come up out of the mist on both sides of the road (UI's overlay)
-  if (side === 'left') {
+  if (side === 'left' && g.ui?.handHorde) {
     try {
-      g.ui?.handHorde?.();
+      // a still of what Ton sees right now, for the overlay
+      let image = null;
+      try {
+        g.engine.render(1 / 60);
+        const src = g.engine.renderer.domElement;
+        image = document.createElement('canvas');
+        image.width = Math.min(1280, src.width);
+        image.height = Math.round((image.width * src.height) / Math.max(1, src.width));
+        image.getContext('2d').drawImage(src, 0, 0, image.width, image.height);
+      } catch (e) {
+        image = null;
+      }
+      const ghost = ride.data?.identity === 'ghost';
+      // a ghost taken left: a vision of the hands (2.6 s); the living taken left: the hands take them
+      const p = g.ui.handHorde({ mode: ghost ? 'vision' : 'death', image, ...(ghost ? { duration: 2.6 } : {}) });
+      if (ghost) await Promise.race([Promise.resolve(p).catch(() => {}), wait(4)]);
+      else await Promise.race([Promise.resolve(p).catch(() => {}), wait(8)]);
     } catch (e) {
       console.warn('[fork] hand horde', e);
     }

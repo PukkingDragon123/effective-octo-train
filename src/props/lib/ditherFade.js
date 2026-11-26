@@ -30,6 +30,7 @@ const FRAG = /* glsl */ `
 /** Material variant of `base` that dither-fades out between far-band..far (forward-biased by `ahead`). */
 export function fadeVariant(base, far, band = 12, ahead = 40) {
   if (!base || base.transparent || !base.isMaterial) return base;
+  if (base.userData.fadeBase) base = base.userData.fadeBase; // never a variant of a variant
   const key = base.uuid + ':' + far + ':' + band + ':' + ahead;
   let m = cache.get(key);
   if (m) return m;
@@ -45,7 +46,7 @@ export function fadeVariant(base, far, band = 12, ahead = 40) {
   // keep every shader patch of the original (painted look, fog, wind...) and its uniform objects
   const prev = base.onBeforeCompile;
   const prevKey = base.customProgramCacheKey;
-  m.userData = { ...base.userData, propFade: { value: new THREE.Vector3(far, band, ahead) } };
+  m.userData = { ...base.userData, fadeBase: base, propFade: { value: new THREE.Vector3(far, band, ahead) } };
   const u = m.userData.propFade;
   m.onBeforeCompile = function (shader, renderer) {
     if (prev) prev.call(this, shader, renderer);
