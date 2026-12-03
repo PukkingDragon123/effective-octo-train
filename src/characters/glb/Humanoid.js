@@ -391,6 +391,9 @@ export class HumanoidGLB {
 
   // ======================================================================= public API
   setMode(mode, opts = {}) {
+    const SEAT = ['sit', 'sitCar', 'drive', 'ride'];
+    // rising from a seat: lean forward over the feet, push up, settle (a real stand-up, not a morph)
+    if (SEAT.includes(this.mode) && !SEAT.includes(mode) && mode !== 'lie' && !opts.instant) this._rise = { t: 0, dur: 0.85, kind: 'up' };
     this.mode = mode;
     this.anim.setMode(mode, opts);
     if (['sit', 'sitCar', 'drive', 'ride', 'lie'].includes(mode)) this.walk = null;
@@ -444,8 +447,29 @@ export class HumanoidGLB {
   setGroundFn(fn) { this.groundFn = fn; }
 
   /** Sit on an anchor (seat surface point, facing its -Z). opts.pose 'sit'|'sitCar'|'drive'|'ride'. */
+  /** eased root move onto a seat (sitAt): horizontal first, the drop late, a duck under a car roof */
+  _updateSeatMove(dt) {
+    const M = this._seatMove;
+    if (!M || dt <= 0) return;
+    M.t += dt;
+    const u = clamp(M.t / M.dur, 0, 1);
+    const ease = (x) => x * x * (3 - 2 * x);
+    const kh = ease(clamp(u / 0.75, 0, 1)), kv = ease(clamp((u - 0.25) / 0.75, 0, 1));
+    const r = this.root;
+    r.position.set(lerp(M.p0.x, M.p1.x, kh), lerp(M.p0.y, M.p1.y, kv), lerp(M.p0.z, M.p1.z, kh));
+    r.quaternion.copy(M.q0).slerp(M.q1, ease(clamp(u / 0.6, 0, 1)));
+    if (u >= 1) { r.position.copy(M.p1); r.quaternion.copy(M.q1); this._seatMove = null; }
+  }
+
   sitAt(anchor, opts = {}) {
     this.walk = null;
+    // where the body is now (world), to ease from it onto the seat instead of teleporting
+    let from = null;
+    if (this.root.parent && this.root.visible !== false && !opts.instant && (opts.blend ?? 0.6) > 0.05) {
+      this.root.updateWorldMatrix(true, false);
+      from = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
+      this.root.matrixWorld.decompose(from.p, from.q, _v4);
+    }
     anchor.add(this.root);
     const pose = opts.pose || 'sit';
     this.setMode(pose, { blend: opts.blend ?? 0.6 });
@@ -456,6 +480,22 @@ export class HumanoidGLB {
     const s = this.scale;
     this.root.position.set(pp.x * s, -(pp.y - 0.095) * s, pp.z * s + (opts.back ?? 0));
     this._seated = anchor;
+    this._seatMove = null;
+    if (from) {
+      anchor.updateWorldMatrix(true, false);
+      const inv = _m.copy(anchor.matrixWorld).invert();
+      const p0 = from.p.clone().applyMatrix4(inv);
+      const dist = p0.distanceTo(this.root.position);
+      if (dist > 0.03 && dist < 2.5) {
+        anchor.getWorldQuaternion(_q);
+        const q0 = _q.invert().multiply(from.q);
+        // a short turn-and-lower: over the seat first, then down (longer for a car: duck in and slide)
+        const dur = opts.transition ?? clamp(0.5 + dist * 0.45, 0.6, pose === 'sitCar' || pose === 'drive' ? 1.4 : 1.1);
+        this._seatMove = { t: 0, dur, p0, q0, p1: this.root.position.clone(), q1: this.root.quaternion.clone(), car: pose === 'sitCar' || pose === 'drive' };
+        this.root.position.copy(p0); this.root.quaternion.copy(q0);
+        this._rise = { t: 0, dur, kind: this._seatMove.car ? 'duck' : 'down' };
+      }
+    }
   }
 
   detach(parent = engine.scene) {
@@ -769,6 +809,7 @@ export class HumanoidGLB {
     this._accDt = 0;
     this.time += dt;
     const rig = this.rig, t = this.t;
+    this._updateSeatMove(dt);
     this.root.updateWorldMatrix(true, false);
     this._updateWalk(dt);
     this._measureSpeed(dt);
@@ -1015,8 +1056,22 @@ export class HumanoidGLB {
     }
     // breathing: chest rise, clavicles, subtle belly; faster when afraid
     const fear = this.faceS.expr.fear;
-    const br = Math.sin(tm * (1.55 + fear * 1.6 + this.anim.moving * 0.8)) * (1 + fear * 0.6);
+    // breathing: an uneven rhythm (rate drifts), a quick inhale and a longer exhale, now and then a sigh
+    const B = this._br || (this._br = { ph: Math.random() * 6, sighT: 15 + Math.random() * 30, sigh: 0 });
+    const rate = (0.24 + 0.04 * noise.noise2D(tm * 0.07, 11.3 + (L.seed % 7))) * (1 + fear * 1.0 + this.anim.moving * 0.5);
+    B.ph += dt * rate;
+    const ph = B.ph % 1;
+    let br = ph < 0.4 ? Math.sin((ph / 0.4) * Math.PI / 2) : Math.cos(((ph - 0.4) / 0.6) * Math.PI / 2) ** 1.6; // 0..1
+    br = (br * 2 - 1) * (1 + fear * 0.6);
+    B.sighT -= dt;
+    if (B.sighT <= 0 && ph < 0.05 && fear < 0.3) { B.sighT = 20 + Math.random() * 40; B.sigh = 1e-4; }
+    if (B.sigh > 0) { B.sigh += dt; if (B.sigh > 3.2) B.sigh = 0; }
+    const sigh = B.sigh > 0 ? Math.sin(Math.min(1, B.sigh / 3.2) * Math.PI) : 0;
+    br += sigh * 1.6;
     const bAmp = this.ghostLayer.breath;
+    // shoulders lift with a sigh and drop on its release
+    rig.addEuler(I.clavicle_l, 0, 0, 0.02 * sigh * bAmp);
+    rig.addEuler(I.clavicle_r, 0, 0, -0.02 * sigh * bAmp);
     rig.addEuler(I.spine_02, -0.012 * br * bAmp, 0, 0);
     rig.addEuler(I.spine_03, -0.016 * br * bAmp, 0, 0);
     rig.addEuler(I.clavicle_l, 0, 0, 0.012 * br * bAmp);
@@ -1041,6 +1096,44 @@ export class HumanoidGLB {
       rig.addEuler(I.spine_01, 0.12, 0, 0); rig.addEuler(I.spine_02, 0.22, 0, 0); rig.addEuler(I.spine_03, 0.3, 0, 0);
       rig.addEuler(I.neck_01, 0.15, 0, 0); rig.addEuler(I.Head, -0.42, 0, 0);
       if (!seated) for (const s of ['l', 'r']) { rig.addEuler(I['thigh_' + s], -0.18, 0, 0); rig.addEuler(I['calf_' + s], 0.32, 0, 0); rig.addEuler(I['foot_' + s], -0.12, 0, 0); }
+    }
+    // sitting down / standing up / ducking into a car: the torso leads (hips back, chest over the knees)
+    const R = this._rise;
+    if (R) {
+      R.t += dt;
+      const u = clamp(R.t / R.dur, 0, 1);
+      const env = Math.sin(u * Math.PI) ** 1.3;
+      const lean = (R.kind === 'duck' ? 0.5 : R.kind === 'down' ? 0.32 : 0.42) * env;
+      rig.addEuler(I.spine_01, lean * 0.35, 0, 0);
+      rig.addEuler(I.spine_02, lean * 0.4, 0, 0);
+      rig.addEuler(I.spine_03, lean * 0.3, 0, 0);
+      rig.addEuler(I.Head, -lean * 0.45, 0, 0); // eyes stay on where they're going
+      if (R.kind === 'duck') rig.addEuler(I.neck_01, lean * 0.25, 0, 0);
+      if (u >= 1) this._rise = null;
+    }
+    // standing weight shifts: the weight settles on one leg for a while (hip drops on the free side, the
+    // free knee unlocks, the spine counters so the head stays level), then moves; the feet stay planted
+    const idle = (mode === 'stand' || mode === 'idle') && !this.walk && !this.look.ghost;
+    const WS = this._ws || (this._ws = { tgt: 0, cur: 0, vel: 0, t: 2 + Math.random() * 5 });
+    WS.t -= dt;
+    if (WS.t <= 0) { WS.t = 5 + Math.random() * 9; const r = Math.random(); WS.tgt = r < 0.4 ? 1 : r < 0.8 ? -1 : 0; WS.tgt *= 0.6 + 0.4 * Math.random(); }
+    const wt = idle && !this.actions.list.length ? WS.tgt * (1 - this.anim.moving) : 0;
+    // critically damped (≈1.2 s): starts and stops softly
+    const om = 3.2, ac = om * om * (wt - WS.cur) - 2 * om * WS.vel;
+    WS.vel += ac * dt; WS.cur += WS.vel * dt;
+    const ws = WS.cur;
+    if (Math.abs(ws) > 0.002) {
+      const pel = rig.bones[I.pelvis];
+      // +X is the character's left: weight on the left leg moves the hips left
+      pel.position.add(_v.set(0.022 * ws * this.scale / Math.max(0.01, this.root.scale.x || 1), -0.006 * Math.abs(ws), 0).applyQuaternion(rig.parRestInv[I.pelvis]));
+      rig.addEuler(I.pelvis, 0, 0.03 * ws, -0.045 * ws);
+      rig.addEuler(I.spine_01, 0, 0, 0.025 * ws);
+      rig.addEuler(I.spine_03, 0, 0, 0.02 * ws);
+      rig.addEuler(I.Head, 0, 0, 0.01 * ws);
+      const free = ws > 0 ? 'r' : 'l', a = Math.abs(ws);
+      rig.addEuler(I['thigh_' + free], -0.05 * a, 0, 0);
+      rig.addEuler(I['calf_' + free], 0.12 * a, 0, 0);
+      rig.addEuler(I['foot_' + free], -0.05 * a, 0, 0);
     }
     const trem = L.tremor || 0;
     if (trem > 0.01 && this.isMH) {
@@ -1080,10 +1173,17 @@ export class HumanoidGLB {
       let dy = yaw - L.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
-      const k = 1 - Math.exp(-L.speed * dt);
-      L.yaw += dy * k;
-      L.pitch += (pitch - L.pitch) * k;
-    } else { L.yaw = damp(L.yaw, 0, 3, dt); L.pitch = damp(L.pitch, 0, 3, dt); }
+      // critically damped head turn: eases in and out (eyes lead; the head follows); a big gaze shift
+      // brings a blink, as it does in people
+      const om = L.speed * 1.35, h = Math.min(dt, 0.05), n = Math.ceil(dt / h - 1e-6);
+      L.vy = L.vy || 0; L.vp = L.vp || 0;
+      const ty = L.yaw + dy;
+      for (let i = 0; i < n; i++) {
+        L.vy += (om * om * (ty - L.yaw) - 2 * om * L.vy) * h; L.yaw += L.vy * h;
+        L.vp += (om * om * (pitch - L.pitch) - 2 * om * L.vp) * h; L.pitch += L.vp * h;
+      }
+      if (Math.abs(dy) > 0.6 && Math.abs(L.vy) < 0.4 && this.faceS.blinking <= 0) this.faceS.blinkT = Math.min(this.faceS.blinkT, 0.05);
+    } else { L.yaw = damp(L.yaw, 0, 3, dt); L.pitch = damp(L.pitch, 0, 3, dt); L.vy = L.vp = 0; }
     this.ghostLayer.lookTwist = 0;
     if (L.w < 0.002 || L.eyesOnly) return;
     let yaw = L.yaw * L.w, pitch = L.pitch * L.w;
@@ -1132,6 +1232,10 @@ export class HumanoidGLB {
       // more than a near-focus 6° and never diverging
       const dist = Math.max(0.05, _v2.length());
       verg = clamp(Math.atan2((t.iod * this.scale) / 2, dist), 0, 0.1) * L.w;
+      // fixation is never perfectly still: tiny microsaccades every few hundred ms
+      L.msT = (L.msT ?? 0.4) - dt;
+      if (L.msT <= 0) { L.msT = 0.25 + Math.random() * 0.9; L.msY = (Math.random() - 0.5) * 0.018; L.msP = (Math.random() - 0.5) * 0.012; }
+      ty += (L.msY || 0) * L.w; tp += (L.msP || 0) * L.w;
     } else {
       // idle saccades: fixations with quick jumps
       L.sacT -= dt;
@@ -1220,8 +1324,59 @@ export class HumanoidGLB {
   }
 
   // ---- IK
+  /**
+   * Foot planting for standing characters: each foot is pinned where it touched down (in the parent's space,
+   * so a moving floor carries it), turning on the spot or drifting hips never slide it. When the body has
+   * turned or moved too far from a planted foot, that foot takes a quick lifted step to its new place.
+   * Fades out as soon as the character walks, sits or an action drives the legs.
+   */
+  _footLock(dt) {
+    const FL = this._fl || (this._fl = { w: 0, L: { has: false, p: new THREE.Vector3(), yaw: 0, step: 0, s0: new THREE.Vector3() }, R: { has: false, p: new THREE.Vector3(), yaw: 0, step: 0, s0: new THREE.Vector3() } });
+    const gv = this.ghostLayer.v;
+    const on = (this.mode === 'stand' || this.mode === 'idle') && !this.walk && this._lod === 'hi' && !this._seatMove && !this.req.FL && !this.req.FR &&
+      !this.ik.foot.L.target && !this.ik.foot.R.target && gv.levitate < 0.01 && !(gv.glide > 0.5) && !this.isPlayerBody && this.footLock !== false;
+    FL.w = damp(FL.w, on ? 1 - this.anim.moving : 0, on ? 4 : 12, dt);
+    if (FL.w < 0.01) { FL.L.has = FL.R.has = false; return; }
+    const rig = this.rig, I = this.t.index, par = this.root.parent;
+    if (!par) return;
+    par.updateWorldMatrix(true, false);
+    const toLocal = _m.copy(par.matrixWorld).invert();
+    const yawNow = Math.atan2(_v4.set(0, 0, 1).transformDirection(this.inner.matrixWorld).x, _v4.z);
+    for (const s of ['L', 'R']) {
+      const F = FL[s], ch = this.chains['F' + s];
+      const ankle = rig.worldPos(ch.ic, _v).clone(); // the animated ankle (world)
+      const aL = ankle.clone().applyMatrix4(toLocal);
+      if (!F.has) { F.p.copy(aL); F.yaw = yawNow; F.has = true; F.step = 0; }
+      let dyaw = yawNow - F.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      // too far from where the body wants it: step (the other foot must be planted)
+      const other = FL[s === 'L' ? 'R' : 'L'];
+      if (F.step === 0 && !(other.step > 0) && (F.p.distanceTo(aL) > 0.13 * this.scale || Math.abs(dyaw) > 0.45)) { F.step = 1e-4; F.s0.copy(F.p); F.y0 = F.yaw; }
+      if (F.step > 0) {
+        F.step += dt / 0.32;
+        const u = Math.min(1, F.step), e = u * u * (3 - 2 * u);
+        F.p.copy(F.s0).lerp(aL, e);
+        F.p.y += Math.sin(u * Math.PI) * 0.06 * this.scale;
+        F.yaw = F.y0 + dyaw * e;
+        if (u >= 1) { F.step = 0; F.yaw = yawNow; }
+      }
+      const tgt = F.p.clone().applyMatrix4(par.matrixWorld);
+      rig.worldPos(ch.ia, _v2);
+      this.boneFrame(I.pelvis, _q);
+      _v3.set(s === 'L' ? 0.08 : -0.08, -0.2, 0.6).applyQuaternion(_q).add(_v2);
+      solveTwoBone(rig, ch, tgt, _v3, FL.w, this.scale);
+      // the foot keeps the yaw it was planted with (it doesn't swivel on the floor with the body)
+      let dy2 = F.yaw - yawNow;
+      while (dy2 > Math.PI) dy2 -= Math.PI * 2;
+      while (dy2 < -Math.PI) dy2 += Math.PI * 2;
+      if (Math.abs(dy2) > 1e-3) { rig.rotateWorld(ch.ic, _q2.setFromAxisAngle(Y, dy2 * FL.w)); rig.update(ch.ic); }
+    }
+  }
+
   _legIK(dt) {
     const rig = this.rig;
+    this._footLock(dt);
     for (const s of ['L', 'R']) {
       const slot = this.ik.foot[s];
       const req = this.req['F' + s];

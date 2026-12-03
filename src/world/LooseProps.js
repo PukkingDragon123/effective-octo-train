@@ -1,6 +1,9 @@
 // Loose small props that rest on their surface and get knocked about. Two classes:
 //   'light'  small light things (cans, cones, bags, buckets, tools): pushed, tipped, sent sliding
 //   'nudge'  chairs, stools, crates, toolboxes: solid (static collider), shift a few cm at most
+//   'break'  road signs, tyres, drums: solid and immovable until the taxi hits them hard
+// Destruction: a taxi hit faster than BREAK_V tears any nudge / break body loose (collider removed):
+// it is flung with the taxi's velocity, toppled and spun, and the debris stays where it lands.
 // Heavy things (drums, jars, tyres, big set pieces) are never loose. A deliberately small rigid-box solver (gravity, ground contact with
 // friction, tipping torque toward the nearest stable face, pushes from a player capsule and the
 // taxi's box). Only bodies near the player are simulated; everything else sleeps.
@@ -16,6 +19,7 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
 const ACTIVE_R = 22; // simulate within this of the player (m)
 const TAXI_HALF = new THREE.Vector3(0.95, 0.8, 2.35); // taxi body half extents (local, centre 0.8 m up)
+const BREAK_V = 4.5; // m/s (~16 km/h): a taxi hit at least this fast breaks solid props loose
 
 export class LooseProps {
   constructor(world) {
@@ -53,15 +57,16 @@ export class LooseProps {
       awake: false, still: 0,
       start: null, support: 0, floor: opts.floor ?? null,
       mass: Math.max(0.5, half.x * half.y * half.z * 8 * (opts.density ?? 120)),
-      cls: opts.cls === 'nudge' ? 'nudge' : 'light',
+      cls: opts.cls === 'nudge' || opts.cls === 'break' ? opts.cls : 'light',
+      collider: null,
       home: null,
     };
-    b.maxShift = b.cls === 'nudge' ? 0.1 : 2.0;
+    b.maxShift = b.cls === 'nudge' ? 0.1 : b.cls === 'break' ? 0 : 2.0;
     if (opts.drop) this._drop(b);
     b.start = b.pos.clone();
     b.home = b.pos.clone();
     // chairs and stools are solid: the player bumps into them instead of walking through
-    if (b.cls === 'nudge') colliders.addCircle(b.pos.x, b.pos.z, Math.max(0.12, Math.min(b.half.x, b.half.z) * 1.05), { tag: 'world' });
+    if (b.cls !== 'light') b.collider = colliders.addCircle(b.pos.x, b.pos.z, Math.max(0.12, Math.min(b.half.x, b.half.z) * 1.05), { tag: 'world' });
     b.support = this._lowest(b);
     this.bodies.push(b);
     return b;
@@ -138,7 +143,7 @@ export class LooseProps {
       if (!near && !nearTaxi && !b.awake) continue;
       const r = Math.max(b.half.x, b.half.z);
       // the player walks into it
-      if (pp && pv) {
+      if (pp && pv && b.cls !== 'break') {
         const ex = b.pos.x - pp.x, ez = b.pos.z - pp.z;
         const d = Math.hypot(ex, ez);
         const nudge = b.cls === 'nudge';
@@ -167,7 +172,9 @@ export class LooseProps {
           _w.y = 0;
           _w.normalize();
           const sp = Math.max(1.0, tvel ? tvel.length() : 0);
-          if (b.cls === 'nudge') this._push(b, _w.x, _w.z, Math.min(0.6, sp * 0.1), 0.05);
+          if (b.cls !== 'light' && sp > BREAK_V) this._breakLoose(b, _w, tvel, sp);
+          else if (b.cls === 'nudge') this._push(b, _w.x, _w.z, Math.min(0.6, sp * 0.1), 0.05);
+          else if (b.cls === 'break') continue;
           else {
             this._push(b, _w.x, _w.z, Math.min(6, sp * 0.8 + 0.4), 0.6);
             if (tvel) b.vel.addScaledVector(tvel, 0.35);
@@ -177,6 +184,20 @@ export class LooseProps {
       }
       if (b.awake) this._step(b, dt);
     }
+  }
+
+  /** A hard taxi hit: the solid prop is torn loose and flung (debris stays for the night). */
+  _breakLoose(b, dir, tvel, sp) {
+    if (b.collider) colliders.remove(b.collider);
+    b.collider = null;
+    b.cls = 'light';
+    b.broken = true;
+    b.maxShift = 60;
+    const v = Math.min(14, sp * 0.9 + 1);
+    this._push(b, dir.x, dir.z, v, 0.9);
+    if (tvel) b.vel.addScaledVector(tvel, 0.55);
+    b.vel.y += Math.min(4, sp * 0.18); // kicked up off the bumper
+    b.ang.y += (Math.random() - 0.5) * sp * 0.6; // and spun
   }
 
   /** Impulse along (nx, nz) with speed v; tip = how much of it goes into toppling. */

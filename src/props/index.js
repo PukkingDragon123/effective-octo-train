@@ -133,6 +133,7 @@ export const createNoodleStall = lit(roadside.createNoodleStall);
 export const createBridge = roadside.createBridge;
 export const createGuardrail = lit(roadside.createGuardrail, 1);
 export const createSignPost = roadside.createSignPost;
+export const createRailPiece = roadside.createRailPiece; // createRailPiece(len, {seed, bend}) -> {object}: torn W-beam debris
 export const createConvexMirror = roadside.createConvexMirror;
 export const createAccidentMemorial = lit(roadside.createAccidentMemorial);
 export const createGhostGate = lit(roadside.createGhostGate);

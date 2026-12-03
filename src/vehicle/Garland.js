@@ -347,6 +347,8 @@ class Strands {
     this.pin = [];
     this.c = [];
     this.floorY = null;
+    this.minZ = null; // a stop toward the windshield (hanging from the mirror)
+    this._acc = 0;
   }
   node(v, pinned = false) {
     this.p.push(v.clone());
@@ -359,9 +361,14 @@ class Strands {
   }
   /** a: pseudo acceleration (gravity - inertia) in local space; kick: random impulse scale */
   step(dt, a, kick = 0, damping = 0.988, iters = 8) {
+    // fixed steps (Verlet with a varying step jitters): accumulate real time, run whole 1/120 s steps
     const h = 1 / 120;
-    const n = Math.min(8, Math.max(1, Math.round(dt / h)));
-    const hh = (dt / n) * (dt / n);
+    if (!this.rest) this.rest = this.p.map((v) => v.clone());
+    this._acc = Math.min(this._acc + dt, 8 * h);
+    const n = Math.floor(this._acc / h);
+    if (!n) return;
+    this._acc -= n * h;
+    const hh = h * h;
     for (let s = 0; s < n; s++) {
       for (let i = 0; i < this.p.length; i++) {
         const p = this.p[i], o = this.o[i];
@@ -387,6 +394,7 @@ class Strands {
           if (wi) pi.addScaledVector(_v, wi);
           if (wj) pj.addScaledVector(_v, -wj);
         }
+        if (this.minZ !== null) for (const p of this.p) if (p.z < this.minZ) p.z = this.minZ;
         if (this.floorY !== null) {
           for (let i = 0; i < this.p.length; i++) {
             const p = this.p[i];
@@ -638,7 +646,25 @@ export class Garland {
     a.z -= accZ;
     const av = this._a || (this._a = new THREE.Vector3());
     av.copy(a);
-    this.S.step(Math.min(dt, 1 / 20), av, kick + (this.mode === 'dash' ? 0 : 0.05), this.mode === 'dash' ? 0.95 : 0.988 - wilt * 0.004);
+    // a crash must not fling it: the car's acceleration is felt, but capped
+    av.x = THREE.MathUtils.clamp(av.x, -18, 18);
+    av.z = THREE.MathUtils.clamp(av.z, -18, 18);
+    av.y = THREE.MathUtils.clamp(av.y, -22, 4);
+    const S = this.S;
+    if (this.mode !== 'dash' && S.minZ === null) {
+      let mz = Infinity;
+      S.pin.forEach((pp) => pp && (mz = Math.min(mz, pp.z)));
+      if (Number.isFinite(mz)) S.minZ = mz - 0.05;
+    }
+    S.step(Math.min(dt, 1 / 20), av, kick, this.mode === 'dash' ? 0.95 : 0.985 - wilt * 0.004);
+    // never let a bad frame leave it in pieces: back to rest
+    if (S.p.some((pp) => !Number.isFinite(pp.x + pp.y + pp.z))) {
+      S.p.forEach((pp, i) => {
+        const r = S.rest?.[i] || S.pin[i] || pp;
+        pp.copy(Number.isFinite(r.x + r.y + r.z) ? r : new THREE.Vector3());
+        S.o[i].copy(pp);
+      });
+    }
     if (Math.abs(wilt - this._wiltApplied) > 0.01) this._colors();
     this._petals(dt, kick, av);
     this._layout(false);

@@ -83,7 +83,7 @@ export function buildRoadMeshes(road, layout) {
           const crown = 0.04 * (1 - COLS[c] * COLS[c]) * crownF[i];
           const k = (r * nc + c);
           pos[k * 3] = p.x + rx * lat;
-          pos[k * 3 + 1] = p.y + 0.025 + crown;
+          pos[k * 3 + 1] = p.y + W.roadLift + crown; // flush with the shoulder (Terrain keeps the ground a hair below)
           pos[k * 3 + 2] = p.z + rz * lat;
           uv[k * 2] = lat;
           uv[k * 2 + 1] = sp.cum[i];

@@ -9,6 +9,7 @@ export const W = {
   corridor: 92, // terrain/forest exists within this distance of any road centreline
   roadPiece: 48, // road ribbon chunk length (m)
   halfWidth: LAYOUT.roadWidth / 2,
+  roadLift: 0.012, // asphalt surface above the road centreline height (m); the terrain sits 16 mm below it
   shoulder: LAYOUT.shoulder,
   laneOffset: LAYOUT.laneOffset,
   forestCell: 32, // spatial cell for instance selection

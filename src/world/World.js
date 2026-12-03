@@ -165,7 +165,7 @@ export class World {
 
     // ---- landmark ground heights ---------------------------------------------------------------
     for (const lm of Object.values(plan.landmarks)) {
-      lm.pos.y = lm.sideSign === 0 && lm.kind !== 'shrine_maruay' ? lm.roadHeight + 0.025 : this.getHeight(lm.pos.x, lm.pos.z);
+      lm.pos.y = lm.sideSign === 0 && lm.kind !== 'shrine_maruay' ? lm.roadHeight + W.roadLift : this.getHeight(lm.pos.x, lm.pos.z);
       lm.waitPos.y = this.getHeight(lm.waitPos.x, lm.waitPos.z);
     }
     this.landmarks = plan.landmarks;
@@ -294,7 +294,7 @@ export class World {
       if (pr.id === 'main') crown *= Math.min(1, d / 40);
       else if (pr.id === 'spur') crown *= Math.min(1, Math.max(0, (sp.length - pr.s - 12) / 25));
       else crown *= Math.min(1, Math.max(0, (d - 30) / 30));
-      return pr.y + 0.025 + crown;
+      return pr.y + W.roadLift + crown;
     }
     return this.terrain ? this.terrain.sample(x, z) : pr.y;
   }

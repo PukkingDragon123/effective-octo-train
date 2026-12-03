@@ -5,6 +5,7 @@
 // passenger gets out, walks down the LEFT road, and the gigantic hand rises from the fog.
 // New game -> slot picker -> the camera dives into the fog and comes out on the motorbike.
 // Debug: ?start=menu&menuShot=cabin|chase|flyby|mirror|wheel|crane|incident
+import '../systems/SaveVersion.js'; // first: an old save format is cleared before anything reads it
 import { kongAway } from '../opening/kong.js';
 import * as THREE from 'three';
 import { g } from '../context.js';

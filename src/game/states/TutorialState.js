@@ -490,10 +490,7 @@ export const TutorialState = {
               else if (wf?.type === 'control' && wf.control === 'ignition' && A.inTaxi) g.taxi.setControl('ignition', 'start', { source: 'hotkey' });
               else if (wf?.type === 'interact' && wf.id === 'taxi.door.fr.out' && A.canEnter()) g.taxi.setControl('door', { door: 'fr', open: 1 }, { source: 'hotkey' });
             }
-            if (wf?.type === 'paper' && A.paper.up && A.paper.seconds > 2.4 && !A.paper.flipped && !flipHint) {
-              flipHint = true;
-              g.ui.hint({ th: 'พลิกดู', en: 'Turn it over', keys: ['F'], duration: 7, tutorial: true });
-            }
+            void flipHint; // one-sided paper: nothing to turn over
             // slow: a grumble, a proper scolding, then he does it himself
             if (!auto && !this._parking) {
               const lv = nag.update(dt);

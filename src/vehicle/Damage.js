@@ -21,6 +21,7 @@ export class TaxiDamage {
     this.lights = { L: 0, R: 0 };
     this.orig = new Map(); // geometry -> original positions
     this.cracks = [];
+    this.broken = []; // { obj, vis, mirror? } restored by repair()
     this.bumper = null;
     this.steam = null;
     this.rng = makeRng(77);
@@ -45,7 +46,11 @@ export class TaxiDamage {
       }
     }
     // the body gives
-    this.dent(c.point, Math.min(0.11, 0.012 + sev * 0.009), 0.32 + Math.min(0.3, sev * 0.025));
+    this.dent(c.point, Math.min(sev > 9 ? 0.2 : 0.12, 0.012 + sev * 0.011), 0.32 + Math.min(0.42, sev * 0.03));
+    // hard hits break things off
+    if (!front && !rear && sev > 5) this.breakMirror(side);
+    if (!front && !rear && sev > 7) this.shatter(side > 0 ? (local.z < 0.2 ? 'fr' : 'rr') : local.z < 0.2 ? 'fl' : 'rl');
+    if (front && sev > 11) this.shatter('windshield');
     if (front && sev > 3) this.breakLight(side, sev > 7 ? 1 : 0.5);
     if (front && sev > 6.5) this.crack(sev);
     if ((front || rear) && sev > 5.5) this.hangBumper(front, side);
@@ -108,7 +113,7 @@ export class TaxiDamage {
   crack(sev) {
     const t = this.t;
     const pane = t.glass?.panes?.windshield;
-    if (!pane?.mesh || this.cracks.length >= 2) return;
+    if (!pane?.mesh || this.cracks.length >= 4) return;
     const eye = t.anchors.driverEye.getWorldPosition(new THREE.Vector3());
     const fwd = new THREE.Vector3(0, 0, -1).transformDirection(t.bodyInner.matrixWorld);
     const rc = new THREE.Raycaster(eye, fwd.clone().add(new THREE.Vector3(-0.15 * this.cracks.length, -0.05, 0)).normalize(), 0.05, 2);
@@ -154,6 +159,46 @@ export class TaxiDamage {
     audio.play('scratch_glass', { position: hit.point, volume: 0.9, rate: 1.8 });
   }
 
+  /** A side mirror snaps off: the housing goes, the glass stops reflecting. */
+  breakMirror(side) {
+    const id = side > 0 ? 'mirror_right' : 'mirror_left';
+    const sys = this.t.mirrors;
+    const m = sys?.byId?.[id];
+    if (!m || m._broken) return;
+    m._broken = true;
+    // the housing only (never the body the mount hangs from)
+    const par = m.mount?.parent;
+    const housing = par && par !== this.t.bodyInner && par !== this.t.root && par !== this.t.ext?.shell && par.children.length < 12 ? par : m.mount;
+    this.broken.push({ obj: housing, vis: housing.visible, mirror: m });
+    housing.visible = false;
+    const i = sys.list.indexOf(m);
+    if (i >= 0) sys.list.splice(i, 1);
+    audio.play('collision_thud', { object: this.t.root, volume: 0.5, rate: 1.4 });
+    audio.play('scratch_glass', { object: this.t.root, volume: 0.6, rate: 1.7 });
+  }
+
+  /** A window bursts: the pane is gone (a draught, the night sounds come in). */
+  shatter(id) {
+    const pane = this.t.glass?.panes?.[id];
+    if (!pane?.mesh?.visible) return;
+    this.broken.push({ obj: pane.mesh, vis: true });
+    if (id === 'windshield') {
+      // the windshield stays in its frame, crazed all over (laminated)
+      this.crack(14);
+      this.crack(12);
+      this.broken.pop();
+      return;
+    }
+    pane.mesh.visible = false;
+    audio.play('scratch_glass', { object: pane.mesh, volume: 1, rate: 2.1 });
+    audio.play('scratch_glass', { object: pane.mesh, volume: 0.7, rate: 2.6, delay: 0.08 });
+    try {
+      particles.emit('sparks', { position: pane.mesh.getWorldPosition(new THREE.Vector3()), burst: true, autoDispose: true, count: 26, color: 0xd8e4e8 });
+    } catch (e) {
+      /* shards optional */
+    }
+  }
+
   hangBumper(front, side) {
     if (this.bumper) return;
     let node = null;
@@ -190,6 +235,13 @@ export class TaxiDamage {
       c.removeFromParent();
       c.geometry.dispose();
       c.material.dispose();
+    }
+    for (const b of this.broken.splice(0)) {
+      b.obj.visible = b.vis;
+      if (b.mirror) {
+        b.mirror._broken = false;
+        if (!this.t.mirrors.list.includes(b.mirror)) this.t.mirrors.list.push(b.mirror);
+      }
     }
     if (this.bumper) {
       this.bumper.node.rotation.copy(this.bumper.rot);

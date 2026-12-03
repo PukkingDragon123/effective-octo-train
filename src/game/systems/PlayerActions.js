@@ -194,10 +194,7 @@ export class PlayerActions {
       this.togglePaper();
       input.consume('paper');
     }
-    if (P.up && (input.pressed('interact') || input.pressed('confirm')) && !interact.current) {
-      this.flipPaper();
-      input.consume('interact');
-    }
+    // (one side only: nothing to turn over)
     // amulet (hotkey hold)
     if (this.allow.amulet && !this.busy) {
       if (input.pressed('amulet')) {
@@ -242,7 +239,8 @@ export class PlayerActions {
     if (!this.allow.paper) return;
     if (this.amulet.held) this.holdAmulet(false);
     this._ensurePaper();
-    if (side) P.side = side;
+    P.side = 'front';
+    void side;
     this._renderPaper(P.side);
     if (!P.up) {
       P.up = true;
@@ -264,6 +262,9 @@ export class PlayerActions {
     bus.emit('player:paper', { up: false, side: P.side });
   }
   flipPaper() {
+    // the paper has only its front (three rules); the old red-ink back is gone
+    return;
+    // eslint-disable-next-line no-unreachable
     const P = this.paper;
     if (!P.up) return;
     P.side = P.side === 'front' ? 'back' : 'front';
@@ -373,6 +374,20 @@ export class PlayerActions {
   }
 
   _renderPaper(side) {
+    if (side === 'back') {
+      // the back of the sheet is blank (only the fold creases show)
+      const c = this._canvas.back;
+      const ctx = c.getContext('2d');
+      try {
+        g.ui.drawRulesPaper(ctx, c.width, c.height, { rules: [], annotations: {}, revealed: [], seed: 31, paper: { title: '', subtitle: null, footer: '' } });
+      } catch (e) {
+        ctx.fillStyle = '#d9cfb4';
+        ctx.fillRect(0, 0, c.width, c.height);
+      }
+      this._tex.back.needsUpdate = true;
+      this._paperDirty.back = false;
+      return;
+    }
     const data = this._paperData(side);
     const key = side + JSON.stringify([data.annotations, data.revealed, data.hiddenLine ? 1 : 0, (data.rules || []).length]);
     if (!this._paperDirty[side] && this._paperKeys?.[side] === key) return;

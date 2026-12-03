@@ -25,7 +25,9 @@ const SMALL_PIECE_DIST = 95; // offerings / small shrines dither out by this dis
 const PIECE_AHEAD = 70; // ...plus this much for pieces ahead of the camera (forward bias)
 // small dressing that is a loose rigid body (World.loose): kicked, bumped, tipped over
 // (heavy ones — drums, jars, tyres — stay static); chairs / stools / crates only nudge
-const LOOSE_KINDS = new Set(['plastic_chair', 'plastic_stool', 'crate', 'cone', 'trash_bag', 'cans', 'cable_coil']);
+const LOOSE_KINDS = new Set(['plastic_chair', 'plastic_stool', 'crate', 'cone', 'trash_bag', 'cans', 'cable_coil', 'tire', 'oil_drum']);
+// solid until the taxi hits them hard, then they topple and scatter (LooseProps 'break')
+const BREAK_KINDS = new Set(['tire', 'oil_drum']);
 const NUDGE_KINDS = new Set(['plastic_chair', 'plastic_stool', 'crate']);
 // footprint of each road scare: half extents along (hx) / away from (hz) the road, clearing, pad
 const SCARE_FOOT = {
@@ -1034,7 +1036,8 @@ export class Placement {
           const p = this._roadPoint(it.id, it.s, it.lat, new THREE.Vector3());
           const ty = sp.yawAt(it.s);
           const yaw = it.face === 'back' ? ty + Math.PI : ty;
-          this._put(P.createSignPost(it.kind, { ...it.opts, seed: it.seed }), p, yaw + (((it.seed * 13) % 7) - 3) * 0.03, { batch: true });
+          // road signs are solid until the taxi hits one hard: then the post folds over and the sign is flung
+          this._put(P.createSignPost(it.kind, { ...it.opts, seed: it.seed }), p, yaw + (((it.seed * 13) % 7) - 3) * 0.03, { loose: true, looseCls: 'break' });
           break;
         }
         case 'mirror': {
@@ -1046,7 +1049,7 @@ export class Placement {
         case 'clutter': {
           const p = this._roadPoint(it.id, it.s, it.lat, new THREE.Vector3());
           const yaw = faceRoadYaw(sp.yawAt(it.s), it.side < 0 ? 'L' : 'R') + ((it.seed * 1.7) % 6.28);
-          this._put(P.createDressing(it.kind, { seed: it.seed, fallen: it.seed % 3 === 0 }), p, yaw, { batch: true, loose: LOOSE_KINDS.has(it.kind), looseCls: NUDGE_KINDS.has(it.kind) ? 'nudge' : 'light' });
+          this._put(P.createDressing(it.kind, { seed: it.seed, fallen: it.seed % 3 === 0 }), p, yaw, { batch: true, loose: LOOSE_KINDS.has(it.kind), looseCls: BREAK_KINDS.has(it.kind) ? 'break' : NUDGE_KINDS.has(it.kind) ? 'nudge' : 'light' });
           break;
         }
         case 'scare':

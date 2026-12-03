@@ -112,6 +112,7 @@ export class PlayerBodyGLB {
     h.inner.add(this.headMesh);
     h._setLod = () => {}; // the player is always full detail
     h.cigRest = false; // the player's hands are driven by the cabin / held items
+    h.footLock = false; // first person: the legs follow the camera body, not planted
     h.noThrottle = true; // the first-person camera rides on his head bone: always posed at full rate
     this.headMesh.layers.set(LAYERS.PLAYER_HEAD);
     h.eyes.layers.set(LAYERS.PLAYER_HEAD);

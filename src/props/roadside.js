@@ -441,6 +441,37 @@ const SIGN_MOUNT = {
 // fork_sign plank silhouette in canvas pixels (768 x 256, arrow pointing right), from src/textures/signs.js
 
 /**
+ * A W-beam rail section torn off a guardrail (destruction debris): `len` m of beam, crumpled in the
+ * middle (bend m) with a twisted, ragged end. Origin at the beam's centre line, along +X, face +Z.
+ */
+export function createRailPiece(len = 3.8, opts = {}) {
+  const rng = makeRng((opts.seed ?? 1) * 17 + 5);
+  const bend = opts.bend ?? 0.3;
+  const k = new Kit(opts.seed ?? 1, { grime: 0.4, grimeH: 0.4, streak: 0.5, streakColor: 0x6a3a18, vary: 0.2 });
+  const path = [];
+  const n = 16;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = (t - 0.5) * len;
+    const z = -bend * Math.exp(-((t - 0.5) ** 2) / 0.02) + (rng() - 0.5) * 0.02;
+    const y = (t > 0.88 ? (t - 0.88) * 0.6 : 0) + Math.sin(t * 9) * 0.01;
+    path.push(new THREE.Vector3(x, y, z));
+  }
+  k.add(mat('galv'), sweep(path, WBEAM, { up: new THREE.Vector3(0, 1, 0) }), {
+    uv: 'keep', uvScale: 0.8, color: 0x8a8c86, w: { grime: 0.3, streak: 0.7, vary: 0.35 },
+    colorFn: (p, nn, c) => {
+      if (Math.abs(p.x) < 0.5 || noise.noise3D(p.x * 1.5, p.y * 4, p.z * 1.5) > 0.3) c.lerp(_rustC, 0.5); // scraped bare
+    },
+  });
+  // the bolts it tore through
+  for (const sx of [-1, 1]) k.add(mat('galv'), G('rbolt', () => cyl(0.014, 0.014, 0.03, 6, 0.003).rotateX(Math.PI / 2)), { p: [sx * len * 0.45, 0, 0.03], color: 0x7a7a72, w: false });
+  const group = new THREE.Group();
+  group.name = 'railPiece';
+  group.add(k.build({ name: 'railPiece' }));
+  return { object: group };
+}
+
+/**
  * Any signTex kind on a proper post/plate. Mounting by kind (see SIGN_MOUNT; diamonds/circles
  * on a galvanised pipe, wide boards on two posts, KM stone, arrow plank, notice board).
  * opts: passed to signTex (km, dir, th, en, kmh, side ...) + {seed, bent=auto, age=0.7,

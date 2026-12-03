@@ -341,14 +341,15 @@ export class Terrain {
     if (!nr.sp) {
       h = N + detail;
     } else if (e < 0) {
-      // hidden under the asphalt; rises to just below the slab at the edge so crumbled
-      // edges reveal shoulder gravel rather than a trench
-      h = nr.hr - 0.06 - 0.24 * smoothstep(0, 1.1, -e);
+      // hidden under the asphalt: flush just under the slab across the outer 1.2 m, so the eroded,
+      // crumbled edge shows shoulder gravel at road level (no step, no floating slab); deeper in
+      // the middle it sinks out of the way
+      h = nr.hr + W.roadLift - 0.016 - 0.25 * smoothstep(1.2, 2.6, -e);
     } else {
       const sh = this.sh;
       const hr = nr.hr;
       // shoulder: slight drop, gravelly unevenness
-      let hEdge = hr - 0.07 - 0.1 * Math.min(1, e / sh);
+      let hEdge = hr + W.roadLift - 0.016 - 0.09 * Math.min(1, e / sh);
       let e0 = sh;
       let dFlag = 0;
       if (nr.exact && nr.sp.meta.ditchL) {

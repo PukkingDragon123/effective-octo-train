@@ -259,7 +259,7 @@ export const ShiftState = {
     const left = RULE_ORDER.filter((id) => !isRuleGiven(id)).length;
     const visitsLeft = Math.max(1, PASSENGERS.slice(this.rideIndex + 1).filter((p) => INTERLUDES[p.id]).length + 1);
     const n = Math.min(3, Math.ceil(left / visitsLeft));
-    for (let k = 0; k < n && alive(); k++) await teachRule(nextRule());
+    void n; // the paper keeps its three rules: no more are taught (owner)
     if (!alive()) return;
     // a detail to look at in the garage (optional: get out and look)
     if (IL.inspect) this._inspectable(IL.inspect);
