@@ -1046,6 +1046,9 @@ export class Forest {
     const nz = this.noise;
     const { groveP, nearLm, palmKeys } = this._sc;
     const corridor = W.corridor - 4;
+    // dark-wood pockets: stretches where the forest closes in (denser trees and undergrowth, dead
+    // trees standing out of the mist as silhouettes further back)
+    const darkAt = (x, z) => smoothstep(0.58, 0.82, nz.noise2D(x / 150 + 903, z / 150 - 517) * 0.5 + 0.5);
     const rng = makeRng((31337 + Math.imul(Math.round(tile.x / W.terrainTile) + 4096, 73856093) + Math.imul(Math.round(tile.z / W.terrainTile) + 4096, 19349663)) >>> 0);
     {
       const tx0 = tile.x, tz0 = tile.z, TS = W.terrainTile;
@@ -1057,7 +1060,8 @@ export class Forest {
           const nr = T.nearestRoad(x, z);
           if (!nr.sp || nr.e < 4.6 || nr.e > corridor - W.halfWidth) continue;
           const zone = nz.noise2D(x / 90, z / 90) * 0.5 + 0.5;
-          if (rng() > 0.45 + 0.5 * zone) continue;
+          const dk = darkAt(x, z);
+          if (rng() > 0.45 + 0.5 * zone + 0.35 * dk) continue;
           if (nr.exact && nr.e < 15 && this._canopyGap(nr.sp, nr.s, nr.side)) continue;
           if (this._blocked(x, z, 4) || this._water(x, z) < 3) continue;
           const near = nr.e < 14;
@@ -1066,8 +1070,8 @@ export class Forest {
             rainTree: near ? 1.6 : nr.e < 32 ? 0.9 : 0.35,
             dipterocarp: 1.1,
             banyan: 0.22,
-            deadTree: 0.07,
-            understory: 0.35,
+            deadTree: 0.07 + (nr.e > 22 ? 0.9 * dk : 0), // bare silhouettes in the dark pockets
+            understory: 0.35 + 0.5 * dk,
           };
           const name = pickW(rng, w);
           const v = Math.floor(rng() * 8);
@@ -1142,7 +1146,7 @@ export class Forest {
             this._place('log', Math.floor(rng() * 2), x, z, rng() * 6.28, 0.8 + rng() * 0.4, rng, { dy: -0.1 });
             continue;
           }
-          if (r < 0.5 && nr.e > 2.8) {
+          if (r < 0.5 + 0.3 * darkAt(x, z) && nr.e > 2.8) {
             let lean = null;
             if (nr.exact && nr.e < 9) {
               const tg = nr.sp.tangents[nr.i];
@@ -1189,6 +1193,13 @@ export class Forest {
           pf *= 0.3 + 1.4 * cF;
           ps *= 0.25 + 1.5 * cS;
           pk *= Math.max(0, cK - 0.42) * 3.4;
+          {
+            // dark-wood pockets: thicker layers off the verge (the road clearance still applies)
+            const dk = darkAt(x, z) * smoothstep(5, 9, e);
+            pf *= 1 + dk * 1.1;
+            ps *= 1 + dk * 1.6;
+            pk *= 1 + dk * 1.4;
+          }
           if (wat < 6) {
             pe += 0.2;
             pf += 0.1;

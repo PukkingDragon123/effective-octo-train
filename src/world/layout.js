@@ -96,6 +96,15 @@ export const LAYOUT = {
     { spline: 'main', u: 0.765, side: 'R', offset: 0.9, kind: 'flicker_lamp' },
     { spline: 'main', u: 0.818, u1: 0.848, side: 'L', offset: 0.9, kind: 'dead_lamps' }, // the dead stretch before the last streetlight
     { spline: 'main', u: 0.96, side: 'R', offset: 2.0, kind: 'school_chairs' },
+    // more abandoned things along the dark stretches
+    { spline: 'main', u: 0.19, side: 'L', offset: 1.6, kind: 'broken_shelter' },
+    { spline: 'main', u: 0.345, side: 'R', offset: 2.0, kind: 'empty_stall' },
+    { spline: 'main', u: 0.535, side: 'R', offset: 1.8, kind: 'abandoned_shrine' },
+    { spline: 'main', u: 0.735, side: 'R', offset: 4.0, kind: 'cloth_tree' },
+    { spline: 'main', u: 0.89, side: 'L', offset: 1.6, kind: 'bike_wreck' },
+    { spline: 'ghost', u: 0.25, side: 'R', offset: 1.8, kind: 'abandoned_shrine' },
+    { spline: 'ghost', u: 0.7, side: 'L', offset: 2.0, kind: 'school_chairs' },
+    { spline: 'human', u: 0.72, side: 'R', offset: 2.0, kind: 'empty_stall' },
   ],
 
   // Background dressing densities (per 100 m of road)
