@@ -1071,6 +1071,7 @@ export class Placement {
           this.batcher.add(res.object, mid.x, mid.z);
           this._colliders(res.colliders, mid, 0, true);
           this._track(res);
+          this.world.damage?.addRail(pts, it.side);
           break;
         }
         default:

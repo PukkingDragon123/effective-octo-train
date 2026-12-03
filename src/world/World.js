@@ -16,6 +16,7 @@ import { loadWorldAssets } from './assets.js';
 import { autoProgressive, menuRoute, nearRoute, storyKey, runInBackground, SYNC_RADIUS, SYNC_PROPS_RADIUS } from './Progressive.js';
 import { prefetchAtlas, atlasReady } from './atlasPrefetch.js';
 import { LooseProps } from './LooseProps.js';
+import { Damage } from './Damage.js';
 import { Moths } from './Moths.js';
 import * as P from '../props/index.js';
 import { engine } from '../core/Engine.js';
@@ -59,6 +60,7 @@ export class World {
     this.built = false;
     /** Loose small props (rigid bodies the player / taxi knock over). */
     this.loose = new LooseProps(this);
+    this.damage = new Damage(this); // guardrails bend and tear when hit (src/world/Damage.js)
   }
 
   /**
@@ -372,6 +374,7 @@ export class World {
   }
 
   dispose() {
+    this.damage?.dispose();
     this._disposed = true;
     this._settingsOff?.();
     this.ambience?.dispose();
