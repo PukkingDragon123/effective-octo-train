@@ -23,7 +23,7 @@ import { KONG_REACT, KONG_TAKEOVER, KONG_ASK, CHORES_ALREADY, OBJECTIVES } from 
 import { kongTurn, kongWalk, kongSit, kongSay, kongIdle, kongAsk, scold, Nag, kongAway, offTheRoad } from '../opening/kong.js';
 import { setObjective, objectiveDone, clearObjective, setChecklist, tickObjective, setObjectiveTarget } from '../systems/Objectives.js';
 import { ensureOffRoad } from '../systems/OffRoad.js';
-import { teachRule, isRuleGiven } from '../systems/Fairness.js';
+import { teachRule, isRuleGiven, nextRule, RULE_ORDER } from '../systems/Fairness.js';
 import { Stage, CineCam, guard, isAbort, lm, wpos, runLines, resolve, music, sfx, ground, yawTo, roadPoint, roadYaw, roadLen, releaseSky, hidePlayer, waitFor, logic, taxiPoint, quietDirector } from '../opening/common.js';
 
 const _v = new THREE.Vector3();
@@ -550,6 +550,13 @@ export const GarageState = {
       }
       S.chk();
     });
+    // a new night, new lines on the paper: one or two rules more for every night he has looped
+    {
+      const want = Math.min(RULE_ORDER.length, 3 + Math.min(13, loops * 2 - (loops > 4 ? loops - 4 : 0)));
+      const have = RULE_ORDER.filter((id) => isRuleGiven(id)).length;
+      for (let k = 0; k < Math.min(2, want - have) && this.active; k++) await teachRule(nextRule());
+      S.chk();
+    }
     // before the keys: the spirit house, every night
     await this._choresPhase(S, CH.CHORES_RESTART, ['shrine']);
     this.phase = 'talk';

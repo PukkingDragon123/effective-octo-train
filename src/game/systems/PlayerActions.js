@@ -325,7 +325,8 @@ export class PlayerActions {
     const given = rulesGiven();
     const fresh = rulesNew();
     // only what Ah Kong has given him so far (more appear as the night goes on)
-    const rules = (R.RULES || []).filter((r) => (side === 'back' ? r.side === 'back' : r.side !== 'back') && given.includes(r.id));
+    // one side only: every rule he has been given, in the order Ah Kong gave them
+    const rules = side === 'back' ? [] : given.map((id) => (R.RULES || []).find((r) => r.id === id)).filter(Boolean);
     let ann = {};
     let revealed = [];
     const K = g.knowledge;
