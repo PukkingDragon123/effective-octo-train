@@ -597,6 +597,11 @@ export class PlayerActions {
     if (!this._foldBase) this._foldBase = Float32Array.from(pa.array);
     const B = this._foldBase;
     const A1 = (1 - u1) * Math.PI * 0.97, A2 = (1 - u2) * Math.PI * 0.97;
+    // the corner the right hand holds rides the vertical fold (it sits on the x > 0 half, below the crease)
+    if (this._paperCorner) {
+      const cx = PAPER_W * 0.42;
+      this._paperCorner.position.set(cx * Math.cos(A1), -PAPER_H * 0.4, 0.004 - cx * Math.sin(A1));
+    }
     for (let i = 0; i < pa.count; i++) {
       let x = B[i * 3], y = B[i * 3 + 1], z = B[i * 3 + 2];
       if (y > 0) {

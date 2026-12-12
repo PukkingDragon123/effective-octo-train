@@ -477,6 +477,17 @@ export class Ride {
           this.playBlock('hail');
         }
       }
+      // auto-stop: close by and not too fast -> the taxi eases in beside them (throttle overrides)
+      {
+        const dA = t.root.position.distanceTo(this.pickupLm.stopPos);
+        if (!t.assist && dA < 25 && ahead > 1 && t.speedKmh < 50) {
+          t.assist = { target: this.pickupLm.stopPos.clone() };
+          if (!g.save?.flags?.['hint.autoStop']) {
+            if (g.save?.flags) g.save.flags['hint.autoStop'] = 1;
+            g.ui?.hint?.({ th: 'ปล่อยคันเร่ง รถจะค่อยๆ ชิดจอดให้เอง', en: 'Ease off the throttle: the taxi pulls in for you', duration: 4 });
+          }
+        } else if (t.assist && (dA > 40 || ahead < -3)) t.assist = null;
+      }
       // stopped for them?
       const d = t.root.position.distanceTo(this.pickupLm.stopPos);
       const dp = t.root.position.distanceTo(p.humanoid.root.position);
@@ -496,6 +507,7 @@ export class Ride {
         if (passes === 2) g.ui?.hint?.({ th: 'รับเขา', en: 'Pick them up', duration: 3 });
       }
     }
+    t.assist = null;
     if (!this.alive) return false;
     // a word through the window before getting in (where to, may I)
     if (this.data.dialogue?.askRide) {
@@ -624,11 +636,13 @@ export class Ride {
   }
   halt() {
     this.alive = false;
+    if (g.taxi) g.taxi.assist = null;
     this.passenger.frozen = true;
     this._flush();
   }
   dispose() {
     this.alive = false;
+    if (g.taxi) g.taxi.assist = null;
     for (const off of this._offs.splice(0)) off();
     this._flush();
     for (const h of Object.values(this.encHandles)) {

@@ -610,11 +610,38 @@ export class Taxi {
       const res = colliders.resolve(probe, 0.5);
       if (res && res.isVector3 && Math.abs(res.x - probe.x) + Math.abs(res.z - probe.z) > 1e-3) brk = Math.max(brk, 0.45);
     }
+    // pickup assist: near a waiting passenger it eases in to the kerb beside them; any throttle overrides
+    let sTo = sIn;
+    const as = this.assist;
+    if (as && as.target && s.gear !== 'R' && sim.v > -0.3) {
+      if (tIn > 0.15) as.overridden = (as.overridden || 0) + dt;
+      else if (as.overridden) as.overridden = Math.max(0, as.overridden - dt * 0.5);
+      if (tIn <= 0.15 && !(as.overridden > 0.6)) {
+        const rel = _probe.copy(as.target).sub(sim.pos);
+        const fw = sim.forward;
+        const rx = Math.cos(sim.yaw), rz = -Math.sin(sim.yaw);
+        const ahead = rel.x * fw.x + rel.z * fw.z, lat = rel.x * rx + rel.z * rz;
+        const v = Math.max(0, sim.v);
+        const w = as.w = Math.min(1, (as.w || 0) + dt * 1.5); // fade the assist in, no yank
+        if (ahead > 1.2) {
+          const ld = Math.max(2.5, Math.hypot(lat, ahead));
+          const wheel = Math.atan(((2 * lat) / (ld * ld)) * CAR.wheelbase);
+          const want = clamp(wheel / Math.max(0.05, CAR.maxSteer * lerp(1, 0.2, Math.min(1, v / 32))), -0.55, 0.55);
+          if (Math.abs(sIn) < 0.25) sTo = lerp(sIn, want, w * (1 - Math.abs(sIn) * 3));
+        }
+        // a braking curve that stops at their feet (about 2.2 m/s2), a slow creep if he is short of them
+        const vT = Math.sqrt(2 * 2.2 * Math.max(0, ahead - 0.6));
+        if (v > vT + 0.2) brk = Math.max(brk, clamp((v - vT) * 0.32 + 0.12, 0.12, 0.75) * w);
+        else if (ahead > 3 && v < Math.min(vT, 3.2) && bIn < 0.05) thr = Math.max(thr, 0.2 * w);
+        if (ahead <= 0.6 || (ahead < 2 && v < 0.5)) brk = Math.max(brk, 0.7 * w);
+        as.active = true;
+      } else as.active = false;
+    }
     const step = (cur, to, up, down) => cur + clamp(to - cur, -down * dt, up * dt);
     I.thr = step(I.thr, thr, 2.2, 4.5);
     I.brk = step(I.brk, brk, 3.4, 6);
-    const back = Math.abs(sIn) < Math.abs(I.steer) || Math.sign(sIn) !== Math.sign(I.steer);
-    I.steer = step(I.steer, sIn, back ? 3.6 : 2.4, back ? 3.6 : 2.4);
+    const back = Math.abs(sTo) < Math.abs(I.steer) || Math.sign(sTo) !== Math.sign(I.steer);
+    I.steer = step(I.steer, sTo, back ? 3.6 : 2.4, back ? 3.6 : 2.4);
     sim.input.throttle = Math.pow(I.thr, 1.35);
     sim.input.brake = Math.pow(I.brk, 1.2);
     sim.input.steer = clamp(I.steer * (0.6 + 0.4 * Math.abs(I.steer)) + (this.damage?.pull || 0) * Math.min(1, Math.abs(sim.v) / 6), -1, 1); // calm around the centre; a bent wheel pulls
