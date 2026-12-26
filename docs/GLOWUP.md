@@ -86,13 +86,14 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
-car = `aa8736426ae6b6de4`, goods = `af0b6aedde9c28740`. **Message nobody else:** a message restarts a stopped agent.
-gameplay, economy and congee are done. If you need something of theirs, use what is in the repo now.
+Running now, four people at most (owner: save tokens): gore = `a02bd05ca53a124af`, goods = `af0b6aedde9c28740`,
+cabin (inside of the taxi), coop (docs/COOP.md). **Message nobody else:** a message restarts a stopped agent.
+humans, car, gameplay, economy and congee are done. If you need something of theirs, use what is in the repo now.
 
 ## 7. Queue (one at a time, when one of the four places is free)
-1. **motion** (after humans, same folder): licensed motion capture, passengers reacting to the car, life while idle,
-   Ton's hands (§4b); the spoon hand fills the view at the mouth.
+1. **motion**: licensed motion capture, passengers reacting to the car, life while idle, Ton's hands (§4b): the wallet pose
+   shows a huge sleeve and an odd open hand, the spoon hand fills the view at the mouth. Same person trims people to budget
+   (now 50-60k triangles near, 8-15k far, Ton 79k) and softens the chest under the T-shirt of mMother.
 2. **monsters round 2**: tiger hands and body fur, giant hand anatomy, buffalo skull eyes.
 Unchecked leftovers: Ton's closed sleeve ends, yaiSpeed / pret hair, foliage motion test and 4.5 m clearance, building
 final round, fatal drift from night 3, paying at the shop with no money or cursed notes, natural tiring speed.
