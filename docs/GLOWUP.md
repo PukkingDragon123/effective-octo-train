@@ -86,14 +86,13 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): `gameplay`, humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
-economy = `a768ddedb0ee7668a`. **Message nobody else:** a message restarts a stopped agent. motion, congee, the car and
-small goods come later, one at a time, when a place is free. If you need something of theirs, use what is in the repo now.
+Running now, four people at most (owner: save tokens): humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
+car = `aa8736426ae6b6de4`, goods = `af0b6aedde9c28740`. **Message nobody else:** a message restarts a stopped agent.
+gameplay, economy and congee are done. If you need something of theirs, use what is in the repo now.
 
 ## 7. Queue (one at a time, when one of the four places is free)
-1. **congee**: stamina, sleepiness, blackout, the โจ๊ก shop with its sleeping owner, eating and drinking (§4c). Pay with
-   `g.economy?.pay(amount, { reason, credit, at, to, quick }) -> { ok, paid, owed, short, refused }`.
-2. **motion**: licensed motion capture, passengers reacting to the car, life while idle, Ton's hands (§4b).
-3. **car**: exterior panels, headlights, wheels, seats, motorbike; calm the bright gold door frame and shade the garland.
-4. **goods**: rice, food, drinks, small props; tiger hands and body fur, giant hand anatomy, buffalo skull eyes.
-Unchecked leftovers: Ton's closed sleeve ends, yaiSpeed / pret hair, foliage motion test and 4.5 m clearance, building final round.
+1. **motion** (after humans, same folder): licensed motion capture, passengers reacting to the car, life while idle,
+   Ton's hands (§4b); the spoon hand fills the view at the mouth.
+2. **monsters round 2**: tiger hands and body fur, giant hand anatomy, buffalo skull eyes.
+Unchecked leftovers: Ton's closed sleeve ends, yaiSpeed / pret hair, foliage motion test and 4.5 m clearance, building
+final round, fatal drift from night 3, paying at the shop with no money or cursed notes, natural tiring speed.
