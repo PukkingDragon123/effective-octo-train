@@ -511,6 +511,13 @@ export class Ride {
     }
     t.assist = null;
     if (!this.alive) return false;
+    // stopped (or nearly): the foot stays on the brake until they are in. The idle creep used to roll
+    // the taxi well past them while they were still asking for the ride.
+    const hold = g.engine.onUpdate(() => {
+      t.physicsSim.input.brake = 1;
+      t.physicsSim.input.throttle = 0;
+    }, 11);
+    t.setControlsEnabled(false); // (the pedals would overwrite the held brake)
     // a word through the window before getting in (where to, may I)
     if (this.data.dialogue?.askRide) {
       try {
@@ -520,15 +527,13 @@ export class Ride {
       } catch (e) {
         console.warn('[ride] ask', e);
       }
-      if (!this.alive) return false;
+      if (!this.alive) {
+        hold();
+        return false;
+      }
     }
-    // board: the car holds still while they get in
+    // board
     this.phase = 'boarding';
-    const hold = g.engine.onUpdate(() => {
-      t.physicsSim.input.brake = 1;
-      t.physicsSim.input.throttle = 0;
-    }, 11);
-    t.setControlsEnabled(false);
     try {
       await p.board();
     } finally {
