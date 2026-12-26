@@ -44,6 +44,8 @@ function tick(dt) {
   if (!(dt > 0) || !g.fsm || !g.save) return;
   const st = g.fsm.currentName;
   if (!['intro', 'garage', 'tutorial', 'shift'].includes(st) || g.isDying?.()) return;
+  // hands full (wallet, rules paper): the hint would print across them, so it waits
+  if (g.economy?.busy || g.economy?.hand?.up || g.actions?.paper?.up) return;
   const v = g.player?.vehicle;
   const taxi = v === g.taxi && g.taxi?.controlsEnabled && !g.taxi.autopilotSpec;
   const bike = v === g.bike && g.bike?.controlsEnabled && !g.bike.autopilotSpec;
