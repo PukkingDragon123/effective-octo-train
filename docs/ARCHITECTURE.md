@@ -291,7 +291,7 @@ menu camera). `engine.timeScale` scales dt (slow motion in cinematics).
   * New keys (procedural fallbacks exist): `fabric_sarong` (pha khao ma check), `flower_atlas(_normal)`,
     `foliage_world(_normal)` (fallback is transparent: swap only when `hasPhotoTexture('foliage_world')`).
   * `WORLD_FOLIAGE` = the world's 5x5 slot layout (`slots` in SLOT order, `rect(slot)`): a photobashed
-    drop-in for `src/world/foliageAtlas.js` (reference-6 small-leaf clusters, rain tree, torn banana
+    drop-in for the old procedural foliage atlas (removed) (reference-6 small-leaf clusters, rain tree, torn banana
     blades, fern, bamboo, palm, grass, elephant ear, vines, shrub, dead twigs, epiphyte, tall grass).
   * `FLOWER_ATLAS` (generated `flowerLayout.js`, 2048 RGBA, 8x8 cells of 256 px): `cells[] = {name, kind,
     variant, view:'front'|'side', wilted, color, uv:[u0,v0,u1,v1], pivot:[u,v]}`; front = head face-on (pivot

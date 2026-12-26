@@ -315,7 +315,7 @@ class Interior:
             parts.append(ring)
             # square face quad (0..1 UV, u to the driver's right), dial centre = quad centre; the
             # game paints it with VT.gaugeTex (dial radius 0.47 of the quad)
-            face = dial_disc(f'gauge_{nm}', r + 0.0015, r)
+            face = dial_disc(f'gauge_{nm}', r, r)
             face.data.transform(M @ Matrix.Translation((gx, gy, -0.0055)))
             self.objs[face.name] = face
             needle = self.needle(f'needle_{"speedo" if nm == "speedo" else "tacho"}', r * 0.88)

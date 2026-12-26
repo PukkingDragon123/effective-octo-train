@@ -5,6 +5,7 @@
 // Every merged geometry has the same attribute layout (position, normal, uv, color +
 // index) so the world can further merge props per chunk by material if it wants.
 import * as THREE from 'three';
+import { clusterGroup, shellLOD } from './farmesh.js';
 import { makeRng, noise, smoothstep, clamp } from '../../core/math.js';
 import { fadeVariant } from './ditherFade.js';
 
@@ -322,34 +323,36 @@ export class Kit {
       mesh.updateMatrix();
       parent.add(mesh);
     };
-    for (const b of this.buckets.values()) mk(b, g, opts.shadows ?? true);
+    const shells = this.nearBuckets.size > 0;
+    if (!shells) for (const b of this.buckets.values()) mk(b, g, opts.shadows ?? true);
     for (const e of this.objects) if (!e.detail) g.add(e.object);
-    if (this.nearBuckets.size) {
-      // the switch is measured from the middle of the shell, a few metres outside it
-      const near = new THREE.Group(), far = new THREE.Group();
+    if (shells) {
+      // a modelled building: the full shell near by, a simplified one from a few metres outside it on;
+      // its own large parts (statues, robes, furniture) follow with a clustered copy
+      const near = new THREE.Group(), body = new THREE.Group();
       near.name = 'shellNear';
-      far.name = 'shellFar';
       for (const b of this.nearBuckets.values()) mk(b, near, opts.shadows ?? true);
-      for (const b of this.farBuckets.values()) mk(b, far, opts.shadows ?? true);
-      const ball = new THREE.Box3();
-      for (const m of near.children) ball.union(m.geometry.boundingBox);
-      const c = ball.getCenter(new THREE.Vector3()), r = ball.getSize(new THREE.Vector3()).length() / 2;
-      const lod = new THREE.LOD();
-      lod.name = (opts.name || 'prop') + ':shellLOD';
-      lod.position.copy(c);
-      for (const n of [near, far]) {
-        n.position.copy(c).negate();
-        n.updateMatrix();
+      for (const b of this.buckets.values()) mk(b, body, opts.shadows ?? true);
+      let far = null;
+      if (this.farBuckets.size) {
+        far = new THREE.Group();
+        far.name = 'shellFar';
+        for (const b of this.farBuckets.values()) mk(b, far, opts.shadows ?? true);
       }
-      lod.updateMatrix();
-      lod.addLevel(near, 0);
-      if (far.children.length) lod.addLevel(far, opts.shellDistance ?? r + (r < 3 ? 7 : 10), 0.06);
+      const lod = shellLOD(near, far, (opts.name || 'prop') + ':shellLOD', opts.shellMargin ?? 9);
       g.add(lod);
+      const bodyFar = far && clusterGroup(body, 0.012);
+      if (bodyFar) g.add(shellLOD(body, bodyFar, (opts.name || 'prop') + ':bodyLOD', opts.shellMargin ?? 9));
+      else for (const m of [...body.children]) g.add(m);
     }
     if (this.detailBuckets.size || this.objects.some((e) => e.detail)) {
       const near = new THREE.Group();
       near.name = 'details';
-      for (const b of this.detailBuckets.values()) mk(b, near, false, true);
+      const items = new THREE.Group();
+      for (const b of this.detailBuckets.values()) mk(b, items, false, true);
+      const far = clusterGroup(items, 0.01);
+      if (far) near.add(shellLOD(items, far, (opts.name || 'prop') + ':clutterLOD', opts.shellMargin ?? 9));
+      else for (const m of [...items.children]) near.add(m);
       for (const e of this.objects) if (e.detail) near.add(e.object);
       const lod = new THREE.LOD();
       lod.name = (opts.name || 'prop') + ':detailLOD';

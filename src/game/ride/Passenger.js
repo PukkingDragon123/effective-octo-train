@@ -191,6 +191,7 @@ export class Passenger {
     const h = this.humanoid;
     const far = () => Math.hypot(to.x - h.root.position.x, to.z - h.root.position.z);
     const p = h.walkTo(to, {});
+    if (h.walk) h.walk.speed = Math.max(h.walk.speed, Math.min(1.6, far() / (maxS * 0.8))); // round the car and in without dawdling
     const limit = Math.min(20, Math.max(maxS, (far() / Math.max(0.5, h.walk?.speed ?? 1)) * 1.5 + 1));
     const there = await Promise.race([p.then(() => true), until(() => h.disposed || far() < 0.14, limit)]);
     if (h.disposed) return;

@@ -170,7 +170,7 @@ export class KongKoi extends Beast {
         // hangs over the edge and lies along the raked windscreen, face to the glass
         const up = dirToBody(taxi, w.up, new THREE.Vector3()), n = dirToBody(taxi, w.normal, new THREE.Vector3());
         out.q.setFromAxisAngle(_X, Math.atan2(up.z, up.y) * 0.55);
-        out.p.set(-0.12, this._roofY - 0.02, edge.z).sub(_e.set(0, 0, EDGE).applyQuaternion(out.q)).addScaledVector(n, 0.045);
+        out.p.set(0.1, this._roofY - 0.02, edge.z).sub(_e.set(0, 0, EDGE).applyQuaternion(out.q)).addScaledVector(n, 0.03).addScaledVector(up, -0.17);
       }
       else out.p.set(0.05, this._roofY, edge.z + 0.62);
       return out;

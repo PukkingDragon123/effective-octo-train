@@ -13,6 +13,7 @@
 // HTMLImageElement + a canvas halving (flipY at upload). Colour maps are sRGB, *_normal / *_rough
 // / *_height are NoColorSpace data maps.
 import * as THREE from 'three';
+import { releaseAfterUpload } from '../render/imageRelease.js';
 
 const BASE = 'assets/textures/';
 let manifest = null;
@@ -136,7 +137,7 @@ function loadSource(e, half) {
         }
         if (bmp) {
           photoStats.bitmap++;
-          return { src: bmp, bitmap: true };
+          return { src: bmp, bitmap: true, drop: () => inflight.delete(key) };
         }
         return null;
       } catch (err) {
@@ -239,6 +240,8 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
     t.name = (section === 'textures' ? '' : section + ':') + key;
     t.userData = { ...(t.userData || {}), key, photo: true, alpha: !!e.alpha, placeholder: false };
     loaded.set(ck, t);
+    // the decoded image goes once it is on the GPU (decoded again from the browser cache if ever needed)
+    if (res.bitmap) releaseAfterUpload(t, () => loadSource(e, scale < 1).then((r) => r?.src), { onFree: res.drop });
     return t;
   });
   if (!into) pending.set(ck, { tex: t, promise });

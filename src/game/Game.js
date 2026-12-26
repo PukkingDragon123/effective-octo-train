@@ -35,6 +35,7 @@ import { DeathState } from './states/DeathState.js';
 import { EndingState } from './states/EndingState.js';
 import { ensureQTE } from './systems/QTE.js';
 import { ensureCameraFeel } from './systems/CameraFeel.js';
+import { takeRecovery, installContextRecovery } from './systems/ContextRecovery.js';
 
 /** Narrative data modules (src/game/data/*.js) merged into g.data by file name. */
 function loadData() {
@@ -54,7 +55,8 @@ export async function startGame(ctx) {
   g.params = params;
 
   ui.init(document.getElementById('ui'));
-  const skipLoading = params.get('skipLoading') === '1' || params.get('test') === '1';
+  const recovering = takeRecovery(); // the graphics context was lost: straight on from the last checkpoint
+  const skipLoading = params.get('skipLoading') === '1' || params.get('test') === '1' || recovering;
   ui.showLoading(0.02, 'กำลังเตรียมป่า…', 'Preparing the forest…');
 
   // Audio needs a user gesture; init lazily on the first one.
@@ -197,7 +199,11 @@ export async function startGame(ctx) {
     debug: true,
   };
   g.fsm.go(start, start === 'menu' ? {} : startParams);
-  if (start === 'menu') menuWatchdog();
+  installContextRecovery();
+  if (start === 'menu') {
+    menuWatchdog();
+    if (recovering) MenuState._onResume();
+  }
 }
 
 /**

@@ -53,7 +53,8 @@ export const run = (E) => runMonster(E, 'pret', (M) => {
         M.call('lowerHead', cabHead, { duration: 9, dist: 2.4 });
         M.call('setGhostMotion', 'tiltHold');
       }
-      const looking = d < 75 && S.lookPitchDeg() > 5 && S.isLooking(M.head(), 16);
+      // up into its face, or straight at it once the head has come down (the road itself is further off its line)
+      const looking = d < 75 && (S.isLooking(M.head(), 5) || (S.lookPitchDeg() > 5 && S.isLooking(M.head(), 16)));
       const stopped = d < 48 && S.speedKmh() < 7;
       lookT = looking ? lookT + dt : 0;
       stopT = stopped ? stopT + dt : 0;

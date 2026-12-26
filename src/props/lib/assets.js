@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { paintedMaterial } from '../../render/index.js';
+import { paintedMaterial, releaseGLTFImages } from '../../render/index.js';
 import { loadBuildings } from './buildings.js';
 
 /**
@@ -320,16 +320,17 @@ function loadIds(ids, base, onProgress) {
   loader.setMeshoptDecoder(MeshoptDecoder);
   let done = 0;
   return Promise.all(
-    ids.map((id) =>
-      loader
-        .loadAsync(new URL(base + (PROP_ASSETS[id]?.path || id + '.glb'), document.baseURI).href)
-        .then((gltf) => prepare(id, gltf))
+    ids.map((id) => {
+      const url = new URL(base + (PROP_ASSETS[id]?.path || id + '.glb'), document.baseURI).href;
+      return loader
+        .loadAsync(url)
+        .then((gltf) => prepare(id, releaseGLTFImages(gltf, url)))
         .catch((err) => {
           failed.add(id);
           console.warn('[props] asset failed', id, err?.message || err);
         })
-        .finally(() => onProgress?.(++done / ids.length)),
-    ),
+        .finally(() => onProgress?.(++done / ids.length));
+    }),
   );
 }
 

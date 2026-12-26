@@ -116,6 +116,7 @@ def compose(nm):
     # old, dusty animal: colour drained out of the coat, stripes gone brown
     c = mix(c, lum(c)[:, None] * np.array([1.06, 1.0, .88]), np.full(len(c), .26))
     if nm == 'B': l_ = lum(c); c = c * (np.where(l_ > .20, .20 + (l_ - .20) * .45, l_) / (l_ + 1e-4))[:, None]     # no bleached patches on the body
+    if nm == 'B': l_ = lum(c); w_ = sstep(.1, -.35, n[:, 1]) * sstep(-.35, -.55, p[:, 1]) * sstep(.30, .40, p[:, 2]); c = mix(c, c * (np.minimum(l_, .085 + (l_ - .085) * .18) / (l_ + 1e-4))[:, None] * np.array([1.12, .98, .82]), w_ * (l_ > .085))     # the backs of the thighs were lit in the photograph
     c = c * np.array([.56, .425, .31]) + np.array([.008, .006, .0045])
     n1, n2, n3 = fbm(p, 5, 4, seed=31), fbm(p, 17, 4, seed=32), fbm(p, 45, 3, seed=33); f_ = T3(furd, .115) * .65 + T3(furd, .06, (.3, .7, .1)) * .45; c = c * (1 + f_[:, None] * .75) * (1 + .30 * n2[:, None])
     # mange: bald, scabbed patches of grey skin on elbows, hips, spine, flank, neck

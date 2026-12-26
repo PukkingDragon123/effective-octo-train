@@ -116,40 +116,52 @@ export class Pret extends MonsterEntity {
     return this.m.playOver('scream', { hold: false }).then(() => this.mouth(0, 3));
   }
 
-  /** The neck: stretched as far as it must be, and bent (CCD) so the face arrives at the target. */
+  /** The neck: stretched as far as it must be ... */
   _neck(m, dt) {
     const R = this.reachT, w = R.w, goal = w > 0.001 ? pointOf(R.target, _g) : null;
-    this.faceAnchor.updateWorldMatrix(true, false);
-    const base = m.boneWorld('neck01', _a);
+    let to = 1;
     if (goal) {
-      const L = _b.subVectors(goal, base).length(), want = Math.max(0.05, L - R.dist);
-      _b.normalize();
-      _g.copy(base).addScaledVector(_b, want);
-      const len = this._len || (this._len = base.distanceTo(this.headPosition));
-      const need = clamp(want / (len * 0.97), 1, this.maxStretch);
-      this.stretchV += (1 + (need - 1) * w - this.stretchV) * Math.min(1, dt * 4);
-    } else this.stretchV += (1 - this.stretchV) * Math.min(1, dt * 2);
+      if (!this._neckLen) this._neckLen = ['neck02', 'neck03', 'head'].reduce((l, n) => l + m.bone(n).position.length(), 0) * m.model.getWorldScale(_a).x;
+      const L = goal.distanceTo(m.boneWorld('neck01', _a)) - R.dist - (this._faceOff || 0) * 0.6;
+      to = 1 + (clamp(L / (this._neckLen * 0.96), 1, this.maxStretch) - 1) * w;
+    }
+    this.stretchV += (to - this.stretchV) * Math.min(1, dt * (goal ? 5 : 2));
     if (this.stretchV > 1.002) for (const n of ['neck02', 'neck03', 'head']) m.bone(n)?.position.multiplyScalar(this.stretchV);
-    if (!goal) return;
-    const bones = NECK.map((n) => m.bone(n)).filter(Boolean), q0 = bones.map((b) => b.quaternion.clone());
+  }
+  /** ... and bent (CCD), after every other layer, so the face arrives at the target and looks it in the eye. */
+  late(m) {
+    const R = this.reachT, w = R.w, eye = w > 0.001 ? pointOf(R.target, _g) : null, head = m.bone('head');
+    if (!eye || !head) return;
     m.model.updateWorldMatrix(true, true);
-    for (let it = 0; it < 5; it++) {
+    const bones = NECK.map((n) => m.bone(n)).filter(Boolean), q0 = bones.map((b) => b.quaternion.clone());
+    const hq = head.getWorldQuaternion(new THREE.Quaternion()), hp = head.getWorldPosition(new THREE.Vector3());
+    const off = this.headPosition.clone().sub(hp).applyQuaternion(hq.clone().invert()); // the face, in the head's own frame
+    this._faceOff = off.length();
+    const base = m.boneWorld('neck01', new THREE.Vector3()), face = eye.clone().addScaledVector(_b.subVectors(base, eye).normalize(), R.dist);
+    // the head turns to the eye from where it is going to be (all bones rest unrotated: its own forward is -Z)
+    const f0 = _b.set(0, 0, -1).applyQuaternion(hq).clone(), want = _c.subVectors(eye, base).normalize().clone();
+    const turn = _q.setFromUnitVectors(f0, want).clone(), k = w * clamp(1.35 / Math.max(0.01, 2 * Math.acos(clamp(turn.w, -1, 1))), 0, 1);
+    hq.premultiply(new THREE.Quaternion().slerp(turn, k));
+    const goal = face.sub(_a.copy(off).applyQuaternion(hq)); // where the head bone has to be
+    for (let it = 0; it < 6; it++) {
       for (let j = bones.length - 1; j >= 0; j--) {
         const b = bones[j];
-        b.updateWorldMatrix(false, true);
+        b.updateWorldMatrix(true, true);
         _a.setFromMatrixPosition(b.matrixWorld);
-        _b.copy(this.headPosition).sub(_a);
-        _c.copy(_g).sub(_a);
+        _b.setFromMatrixPosition(head.matrixWorld).sub(_a);
+        _c.copy(goal).sub(_a);
         if (_b.lengthSq() < 1e-8 || _c.lengthSq() < 1e-8) continue;
         _q.setFromUnitVectors(_b.normalize(), _c.normalize());
         b.parent.getWorldQuaternion(_qp);
         b.quaternion.premultiply(_q2.copy(_qp).invert().multiply(_q).multiply(_qp));
         // a joint gives at most so much away from the pose
-        const lim = j === 0 ? 0.55 : 0.95, ang = b.quaternion.angleTo(q0[j]);
+        const lim = j === 0 ? 0.45 : 1.1, ang = b.quaternion.angleTo(q0[j]);
         if (ang > lim) b.quaternion.copy(_q2.copy(q0[j]).slerp(b.quaternion, lim / ang));
       }
     }
     bones.forEach((b, i) => b.quaternion.copy(_q.copy(q0[i]).slerp(b.quaternion, w)));
+    head.parent.updateWorldMatrix(true, false);
+    head.quaternion.copy(head.parent.getWorldQuaternion(_qp).invert().multiply(hq));
     m.model.updateWorldMatrix(true, true);
   }
 

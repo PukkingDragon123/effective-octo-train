@@ -9,3 +9,8 @@ old = 'sub = R.uniform(-1, 1, (9 if k != 1 else 6, 1)) * w'
 assert old in s
 s = s.replace(old, "sub = (np.linspace(-.86, .86, (4, 3, 3, 4)[k]) + R.normal(0, .07, (4, 3, 3, 4)[k]))[:, None] * w")
 exec(compile(s, 'hhairtex.py', 'exec'))
+# the empty parts take the colour of the nearest hair: otherwise the smaller mip levels draw a black line round every lock
+from scipy import ndimage as nd
+im = np.asarray(Image.open(out)).copy(); al = im[..., 3] > 60
+i = nd.distance_transform_edt(~al, return_distances=False, return_indices=True); fill = nd.gaussian_filter(im[i[0], i[1], :3].astype(np.float32), (6, 6, 0))
+im[..., :3] = np.where(al[..., None], np.maximum(im[..., :3], 70), fill); Image.fromarray(im).save(out)

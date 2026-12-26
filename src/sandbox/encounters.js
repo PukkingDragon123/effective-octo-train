@@ -32,7 +32,7 @@ function monsterBot(id, answer, t, { rig, qte }) {
   const right = answer === 'right';
   const M = () => g.director?.running?.get(id)?.debug;
   const speed = (kmh) => t.autopilotSpec && (t.autopilotSpec.speed = kmh / 3.6);
-  const key = (code, down = true) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+  const key = (code, down = true) => document.body.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
   const once = new Set();
   const aim = (p) => {
     const b = t.bodyInner, d = b.worldToLocal(p.clone()).sub(b.worldToLocal(g.engine.camera.getWorldPosition(new THREE.Vector3())));

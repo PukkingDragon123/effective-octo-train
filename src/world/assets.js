@@ -5,7 +5,7 @@
 // world simply uses its procedural rocks and roots.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { paintedMaterial } from '../render/index.js';
+import { paintedMaterial, releaseGLTFImages } from '../render/index.js';
 
 const SETS = {
   rocks: ['rock_moss_set_01', 'rock_moss_set_02'],
@@ -32,7 +32,8 @@ export function loadWorldAssets(onProgress = null) {
     await Promise.all(
       jobs.map(async ([kind, id]) => {
         try {
-          const gltf = await loader.loadAsync(`${base}assets/props/polyhaven/${id}.glb`);
+          const url = `${base}assets/props/polyhaven/${id}.glb`;
+          const gltf = releaseGLTFImages(await loader.loadAsync(url), url);
           WORLD_ASSETS[kind].push(...extract(gltf, id, kind));
         } catch (e) {
           console.warn('[world] optional asset', id, 'not loaded:', e?.message || e);

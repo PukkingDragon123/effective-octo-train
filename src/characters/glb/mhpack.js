@@ -9,6 +9,7 @@
 // teeth, tongue, hair styles, LOD bodies, clothing shells) bound to base vertices so they refit to
 // any blended body (see mhperson.js).
 import * as THREE from 'three';
+import { releaseAfterUpload } from '../../render/imageRelease.js';
 
 export const MH = { ready: false, meta: null, buf: null, tex: null, error: null };
 let _loading = null;
@@ -30,6 +31,7 @@ export const FABRICS = ['jersey', 'poplin', 'linen', 'denim', 'herringbone', 'sa
 // load nor the first GPU upload of a 2048 skin stalls a frame; <img> TextureLoader as the fallback
 const BITMAP_OK = typeof createImageBitmap === 'function' && typeof fetch === 'function' &&
   !(typeof navigator !== 'undefined' && /^((?!chrome|android).)*safari/i.test(navigator.userAgent || '') && !(Number((navigator.userAgent.match(/Version\/(\d+)/) || [])[1]) >= 17));
+const decodeFlipped = (b) => (b ? createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null);
 function setupTex(t, srgb, repeat = false) {
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 8;
@@ -58,13 +60,15 @@ function loadTex(file, srgb = true, dir = 'assets/characters/mh/tex/', repeat = 
     ? loadTexImg(url, srgb, file, repeat)
     : fetch(url)
         .then((r) => (r.ok ? r.blob() : null))
-        .then((b) => (b ? createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null))
+        .then(decodeFlipped)
         .then((bmp) => {
           if (!bmp) throw new Error('missing');
           const t = new THREE.Texture(bmp);
           t.flipY = false; // flipped by createImageBitmap (same orientation as TextureLoader's flipY)
           t.premultiplyAlpha = false;
-          return setupTex(t, srgb, repeat);
+          t.name = file;
+          // the decoded image goes once it is on the GPU (loaded again from the browser cache if ever needed)
+          return releaseAfterUpload(setupTex(t, srgb, repeat), () => fetch(url, { cache: 'force-cache' }).then((r) => (r.ok ? r.blob() : null)).then(decodeFlipped));
         })
         .catch(() => loadTexImg(url, srgb, file, repeat));
   texCache.set(url, p);

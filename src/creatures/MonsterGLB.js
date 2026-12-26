@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { paintedMaterial, skinMaterial, setPaintedParams, crispTexture } from '../render/index.js';
+import { paintedMaterial, skinMaterial, setPaintedParams, crispTexture, releaseGLTFImages } from '../render/index.js';
 import { engine } from '../core/Engine.js';
 import { noise, clamp } from './util.js';
 
@@ -81,7 +81,7 @@ export function preloadMonsters(ids = MONSTER_IDS) {
     if (!e) {
       e = { lib: null, promise: null, failed: false };
       LIB.set(id, e);
-      e.promise = loader().loadAsync(urlOf(id)).then((g) => (e.lib = prepare(id, g))).catch((err) => {
+      e.promise = loader().loadAsync(urlOf(id)).then((g) => (e.lib = prepare(id, releaseGLTFImages(g, urlOf(id))))).catch((err) => {
         e.failed = true;
         console.info('[monsters] no model for', id, String(err?.message || err).slice(0, 120));
         return null;

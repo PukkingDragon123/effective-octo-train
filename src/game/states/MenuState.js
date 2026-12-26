@@ -10,6 +10,7 @@ import { kongAway } from '../opening/kong.js';
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { wait } from '../util.js';
+import { PASSENGERS } from '../data/passengers.js';
 import { clamp, damp, easeInOut, smoothstep } from '../../core/math.js';
 import { ensurePlayerActions } from '../systems/PlayerActions.js';
 import { LoopStaging } from '../systems/LoopStaging.js';
@@ -157,7 +158,7 @@ export const MenuState = {
         g.fsm.go('garage', { resume: true, skipTalk: true });
         break;
       case 'shift': {
-        const ride = clamp(s.rideIndex ?? 0, 0, 8);
+        const ride = clamp(s.rideIndex ?? 0, 0, PASSENGERS.length - 1);
         g.fsm.go('shift', { ride, hour: s.hour ?? 21 + ride, resume: true });
         break;
       }
