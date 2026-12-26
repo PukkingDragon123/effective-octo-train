@@ -1,9 +1,8 @@
 // Blood on Ton's own eyes and face: the same liquid as on the glass (BloodSim), a few centimetres from the
 // lens, so always out of focus, more so toward the edge of the view. He blinks it away (the lids squeeze it to
-// the sides), then wipes it off with his hand; streaks stay and dry. The lids are the only "dark edge".
+// the sides), then rubs it off with his eyes shut; streaks stay and dry. The lids are the only "dark edge".
 //   faceBlood.splash(amount 0..1, { from: 'left'|'right'|'front', wipe: true })   0 = clean at once
 //   faceBlood.blink(times)   faceBlood.wipe()   faceBlood.flinch(hard 0..1): eyes squeezed shut for a moment
-//   faceBlood.onWipe = fn(seconds): the player's body lifts the hand
 // PostFX draws the blood (FACE_BLOOD_GLSL). `lid` (0 open .. 1 shut) is drawn by ui/Eyelids.js, see creatures/gore/PlayerHit.js.
 import * as THREE from 'three';
 import { BloodSim } from './BloodSim.js';
@@ -46,7 +45,6 @@ class FaceBlood {
     this.acts = []; // { t, kind }
     this.t = 0;
     this.left = 0;
-    this.onWipe = null;
   }
   splash(amount = 0.7, o = {}) {
     if (!(amount > 0)) {
@@ -85,7 +83,7 @@ class FaceBlood {
     for (let i = this.acts.length - 1; i >= 0; i--) {
       const q = this.acts[i], a = this.t - q.t;
       if (a < 0) continue;
-      const len = q.kind === 'wipe' ? 1.15 : q.kind === 'flinch' ? 0.35 + 0.5 * q.hard : 0.3;
+      const len = q.kind === 'wipe' ? 0.9 : q.kind === 'flinch' ? 0.35 + 0.5 * q.hard : 0.3;
       if (a >= len) {
         this.acts.splice(i, 1);
         continue;
@@ -96,10 +94,9 @@ class FaceBlood {
         if (!q.done && a > 0.07) (q.done = true), S?.wipeStroke(0.5, 0.95, 0.5 + (Math.random() - 0.5) * 0.1, 0.22, 0.17);
       } else if (q.kind === 'flinch') lid = Math.max(lid, a < 0.05 ? a / 0.05 : Math.min(1, (1 - a / len) * 2.2));
       else {
-        // the hand across both eyes, squeezed half shut while it passes, from one side to the other
-        if (!q.on) (q.on = true), this.onWipe?.(len);
-        lid = Math.max(lid, 0.5 * Math.min(1, a / 0.16, (len - a) / 0.3));
-        const k = clamp((a - 0.22) / 0.55, 0, 1), k0 = q.k ?? 0;
+        // across both eyes from one side to the other, all of it behind shut lids
+        lid = Math.max(lid, Math.min(1, a / 0.14, (len - a) / 0.3));
+        const k = clamp((a - 0.13) / 0.45, 0, 1), k0 = q.k ?? 0;
         if (k > k0) {
           S?.wipeStroke(0.98 - k0 * 0.96, 0.62 - 0.1 * k0, 0.98 - k * 0.96, 0.62 - 0.1 * k, 0.135);
           q.k = k;

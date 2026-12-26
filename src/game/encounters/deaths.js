@@ -292,7 +292,7 @@ export const DEATHS = {
     hand.setCurl(-0.25, 20);
     hand.spreadT = 1;
     const start = hand.mesh.position.clone();
-    const reach = eyeL.clone().addScaledVector(inward, -0.12).add(new THREE.Vector3(0, -0.05, 0));
+    const reach = eyeL.clone().addScaledVector(inward, -0.32).add(new THREE.Vector3(0, -0.05, 0));
     await anim(0.55, (k) => hand.mesh.position.lerpVectors(start, reach, ease(k)));
     hand.setCurl(1, 14);
     hand.spreadT = 0;

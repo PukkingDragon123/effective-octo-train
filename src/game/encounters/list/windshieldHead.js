@@ -4,8 +4,8 @@
 // too late to be alive. He blinks: no one there. The glass is only cracked, but some of the blood stays.
 // Never kills. Scheduling: Director._guaranteeHead (once a night, from ride 2, one big scare a ride).
 import * as THREE from 'three';
-import { WindshieldBody, prepareWipeHand, playerHit, prepareSurface, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
-import { faceBlood } from '../../../render/index.js';
+import { WindshieldBody, playerHit, prepareSurface, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
+import { faceBlood, goreReduced } from '../../../render/index.js';
 import { audio } from '../../../audio/index.js';
 import { CHARACTERS } from '../../data/characters.js';
 import { S, bloodDrip } from '../helpers.js';
@@ -30,7 +30,6 @@ export async function run(E) {
   const b = E.track(new WindshieldBody({ ...base, id: 'windshieldWoman', ghost: { ...base.ghost, pale: 0.6, wet: 1, decay: 0.22 } }));
   const h = b.h;
   E.debug = { b, h };
-  prepareWipeHand().catch(() => {});
   prepareSurface(t); // what the glass and her hair will lie on
   // she stands on the verge, side on, then walks into the lane as the lights reach her
   const v0 = Math.max(6, (t.speedKmh || 30) / 3.6), far = Math.max(26, v0 * 2.7);
@@ -144,7 +143,7 @@ export async function run(E) {
   });
   const dir = new THREE.Vector3();
   E.frame(() => rig?.setFocus?.(dir.copy(headW).sub(S.engine.camera.getWorldPosition(p)).multiplyScalar(8).add(p), 0.35)); // he can look away; it is hard to
-  if (!(await E.wait(4.6))) return;
+  if (!(await E.wait(goreReduced() ? 2.4 : 4.6))) return; // 'reduced': no lingering
   // ---- the eyes
   b.eyes(true);
   h.setGhost({ pupils: -0.4, stare: 1 }, 60);
@@ -155,7 +154,8 @@ export async function run(E) {
   if (!(await E.wait(1.5))) return;
   await E.until((dt, el) => {
     const k = Math.min(1, el / 1.5);
-    h.setExpression({ smile: 0.6 * k * k }); // more would lift the cheeks over her eyes
+    b.smile = k * k;
+    h.setExpression({ smile: 0.6 * b.smile }); // more would lift the cheeks over her eyes
     h.setGhost({ mouthStretch: 0.1 + 0.25 * k * k, stare: 1 - 0.4 * k }, 20);
     return el > 1.5;
   }, 2);

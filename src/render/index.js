@@ -27,7 +27,7 @@ import { lightPool, LIGHT_ACCENTS } from './LightPool.js';
 import { particles } from './Particles.js';
 import { createVolumetricBeam } from './Beams.js';
 import { silhouetteMaterial } from './Silhouette.js';
-import { bloodDecalMaterial, bloodLiquidMaterial, bloodRunMesh, GORE_UNIFORM } from './Blood.js';
+import { bloodDecalMaterial, bloodLiquidMaterial, bloodRunMesh, GORE_UNIFORM, goreReduced } from './Blood.js';
 import { BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas } from './BloodSim.js';
 import { bloodFX } from './BloodFX.js';
 import { faceBlood } from './FaceBlood.js';
@@ -45,7 +45,7 @@ export {
   GLOBAL_UNIFORMS, SHADER_GLOBALS, injectGlobals,
   paintedMaterial, foliageMaterial, skinMaterial, glowMaterial, setPaintedParams, getWindDepthMaterial, applyWindShadows, setMaterialDebug,
   postfx, sky, lightPool, particles, createVolumetricBeam, silhouetteMaterial, bloodDecalMaterial, GORE_UNIFORM, LIGHT_ACCENTS,
-  bloodLiquidMaterial, bloodRunMesh, BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas, bloodFX, faceBlood,
+  bloodLiquidMaterial, goreReduced, bloodRunMesh, BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas, bloodFX, faceBlood,
   brushTexture, canvasTexture, glowTexture,
   RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
   slimScenery, streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,

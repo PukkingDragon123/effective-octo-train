@@ -3,7 +3,7 @@
 //                spider-web rings: real thin ribbon geometry lying on the pane (mapped through the
 //                pane's own uv fit, so it follows the window's exact shape and catches the light)
 //   burst()      the tempered pane gives: the glass disappears from the frame except a jagged rim of
-//                fragments (the pane's own surface, subdivided and cut by a jagged hole), and ~400
+//                teeth left in the channel (sampled from the pane's own surface), and ~400
 //                small irregular glass nuggets fly in with gravity,
 //                bounce off the seats, the dash and the floor (body space, they ride with the car),
 //                tinkle and settle where they land for the rest of the night
@@ -15,7 +15,7 @@
 //   const b = breakPane(taxi, 'rr'); await b.crackAt({x:0.4,y:0.5}); b.burst({ from: worldPoint })
 import * as THREE from 'three';
 import { audio } from '../audio/index.js';
-import { paintedMaterial, particles, GLOBAL_UNIFORMS } from '../render/index.js';
+import { paintedMaterial } from '../render/index.js';
 import { settings } from '../core/Settings.js';
 import { Entity, rand, clamp, animate, TAU } from './util.js';
 import { paneFrame, dirToBody, toBody } from './taxiGeo.js';
@@ -157,27 +157,6 @@ function inPoly(poly, x, y) {
   }
   return inside;
 }
-/** Subdivide a (possibly indexed) pane geometry n times (1 -> 4 triangles), keeping position + uv1. */
-function subdivided(geo, n) {
-  const g0 = geo.index ? geo.toNonIndexed() : geo;
-  let P = Array.from(g0.attributes.position.array), U = Array.from((g0.attributes.uv1 || g0.attributes.uv).array);
-  for (let it = 0; it < n; it++) {
-    const P2 = [], U2 = [];
-    for (let t = 0; t < P.length / 9; t++) {
-      const p = (k) => P.slice(t * 9 + k * 3, t * 9 + k * 3 + 3), u = (k) => U.slice(t * 6 + k * 2, t * 6 + k * 2 + 2);
-      const mid = (a, b) => a.map((x, i) => (x + b[i]) / 2);
-      const [a, b, c] = [p(0), p(1), p(2)], [ua, ub, uc] = [u(0), u(1), u(2)];
-      const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a), uab = mid(ua, ub), ubc = mid(ub, uc), uca = mid(uc, ua);
-      for (const [x, y, z, ux, uy, uz] of [[a, ab, ca, ua, uab, uca], [ab, b, bc, uab, ub, ubc], [ca, bc, c, uca, ubc, uc], [ab, bc, ca, uab, ubc, uca]]) {
-        P2.push(...x, ...y, ...z);
-        U2.push(...ux, ...uy, ...uz);
-      }
-    }
-    P = P2;
-    U = U2;
-  }
-  return { P, U };
-}
 
 /** Thin lines on a surface: aSide = unit side vector, aLine = half width, alpha, glint. The shader keeps them >= 1 px. */
 function lineGeometry(lines) {
@@ -227,7 +206,6 @@ export class PaneBreak extends Entity {
     this.impacts = [];
     // fracture lines are real geometry: thin flat ribbons lying on the pane, in the pane mesh's space
     this.crackMat = crackMaterial();
-    this.rimMat = paintedMaterial({ color: 0xd8e6df, roughness: 0.04, metalness: 0.05, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, envReflect: 2.5, emissive: 0x070a09, brush: 0, puddles: 0 });
     this.group = new THREE.Group();
     this.group.name = 'paneBreak_' + id;
     if (this.pane?.mesh) {
@@ -238,7 +216,6 @@ export class PaneBreak extends Entity {
     this.rim = null;
     this.shards = null;
     this.wind = null;
-    this.drips = null;
     this._tink = 0;
     this._keep = new Set([nuggetGeometry()]);
   }
@@ -300,13 +277,18 @@ export class PaneBreak extends Entity {
       rays.push(r);
       main.push(r);
     }
-    for (const ring of [0.22, 0.45, 0.7]) {
-      const pts = main.map((r) => r.pts[Math.floor((r.pts.length - 1) * ring)]).filter(Boolean);
-      if (pts.length > 2) rays.push({ pts: [...pts, pts[0]], w: 0.00025, w1: 0.00025, a0: 0.6, a1: 0.6 });
+    // broken arcs between the rays, close together near the blow
+    for (const ring of [0.08, 0.14, 0.2, 0.28, 0.37, 0.48, 0.6, 0.75]) {
+      for (let i = 0; i < main.length; i++) {
+        if (Math.random() < ring * 0.8) continue;
+        const at = (r) => r.pts[Math.min(r.pts.length - 1, Math.max(1, Math.round((r.pts.length - 1) * (ring + rand(-0.05, 0.05)))))];
+        const A = at(main[i]), B = at(main[(i + 1) % main.length]);
+        rays.push({ pts: [A, [(A[0] + B[0]) / 2 + rand(-0.008, 0.008), (A[1] + B[1]) / 2 + rand(-0.008, 0.008)], B], w: 0.0004, w1: 0.0003, a0: 0.8 - ring * 0.5, a1: 0.7 - ring * 0.5 });
+      }
     }
     // the crushed star at the impact
-    for (let i = 0; i < 14; i++) {
-      const a = rand(0, TAU), l = rand(0.004, 0.02);
+    for (let i = 0; i < 60; i++) {
+      const a = rand(0, TAU), l = rand(0.004, 0.035);
       rays.push({ pts: [[cx, cy], [cx + Math.cos(a) * l, cy + Math.sin(a) * l]], w: 0.0012 });
     }
     this.impacts.push({ cx, cy, rays, strength });
@@ -341,37 +323,36 @@ export class PaneBreak extends Entity {
     this.state = 'broken';
     const imp = this.impacts[this.impacts.length - 1] || { cx: 0.5, cy: 0.5 };
     const icx = imp.cx, icy = imp.cy;
-    const hole = [];
-    const N = 46;
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * TAU;
-      const c = Math.cos(a), s = Math.sin(a);
-      const tx = c > 0 ? (1 - icx) / c : c < 0 ? -icx / c : Infinity;
-      const ty = s > 0 ? (1 - icy) / s : s < 0 ? -icy / s : Infinity;
-      const inset = 0.035 + Math.random() * 0.07 + (Math.random() < 0.22 ? rand(0.08, 0.2) : 0);
-      const r = Math.max(0.05, Math.min(tx, ty) - inset);
-      hole.push([icx + c * r, icy + s * r]);
+    // tempered glass leaves only crumbs in the channel: a thin uneven edge, here and there a longer tooth
+    this.sample ||= paneSampler(this.pane.mesh.geometry, this.pane.fit.nrm.clone().normalize());
+    const hole = [], edge = [], lip = [], n = 220, p = new THREE.Vector3(), m = new THREE.Vector3();
+    let tooth = 0, len = 1, h0 = 0, h1 = 0.02;
+    for (let i = 0; i < n; i++) {
+      const c = Math.cos((i / n) * TAU), s = Math.sin((i / n) * TAU);
+      let r = Math.min(c > 0 ? (1 - icx) / c : c < 0 ? -icx / c : Infinity, s > 0 ? (1 - icy) / s : s < 0 ? -icy / s : Infinity);
+      while (r > 0.06 && !this.sample(icx + c * r, icy + s * r, p, m)) r -= 0.008;
+      if (++tooth > len) tooth = 1, len = 2 + ((Math.random() * 6) | 0), h0 = h1, h1 = Math.random() < 0.09 ? rand(0.05, 0.1) : rand(0.006, 0.032);
+      const q = r - Math.max(0.004, h0 + (h1 - h0) * (tooth / len) + rand(-0.003, 0.003));
+      edge.push([p.clone(), m.clone()]);
+      const ok = this.sample(icx + c * q, icy + s * q, p, m);
+      lip.push(ok ? [p.clone(), m.clone()] : edge[i]);
+      hole.push([icx + c * q, icy + s * q]);
     }
     this.hole = hole;
     this.pane.mesh.visible = false;
-    // the rim: the pane's own triangles (subdivided), kept where they lie outside the hole
-    try {
-      const { P, U } = subdivided(this.pane.mesh.geometry, 3);
-      const keep = [];
-      for (let t = 0; t < P.length / 9; t++) {
-        const u = (U[t * 6] + U[t * 6 + 2] + U[t * 6 + 4]) / 3, v = (U[t * 6 + 1] + U[t * 6 + 3] + U[t * 6 + 5]) / 3;
-        if (!inPoly(hole, u, v)) keep.push(...P.slice(t * 9, t * 9 + 9));
-      }
-      const rg = new THREE.BufferGeometry();
-      rg.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
-      rg.computeVertexNormals();
-      this.rim = new THREE.Mesh(rg, this.rimMat);
-      this.rim.renderOrder = 6;
-      this.rim.frustumCulled = false;
-      this.group.add(this.rim);
-    } catch (e) {
-      console.warn('[shatter] rim', e);
+    const tri = [];
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n, [a, b, c, d] = [edge[i][0], edge[k][0], lip[k][0], lip[i][0]];
+      if (a.distanceTo(b) > 0.12) continue;
+      for (const v of [a, b, c, a, c, d, c, b, a, d, c, a]) tri.push(v.x, v.y, v.z);
     }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
+    rg.computeVertexNormals();
+    this.rim = new THREE.Mesh(rg, glassBitMaterial());
+    this.rim.renderOrder = 6;
+    this.rim.frustumCulled = false;
+    this.group.add(this.rim);
     // cracks survive only on the rim
     for (const m of this.crackMeshes) {
       m.geometry.dispose();
@@ -379,8 +360,13 @@ export class PaneBreak extends Entity {
     }
     this.crackMeshes = [];
     const rays = this.impacts.flatMap((i) => i.rays);
-    if (rays.length) {
-      const { g } = this._ribbons(rays, (u, v) => !inPoly(hole, u, v));
+    {
+      const { g } = this._ribbons(rays, (u, v) => !inPoly(hole, u, v)), broken = this._ribbons([{ pts: [...hole, hole[0]], w: 0.0007, w1: 0.0007, a0: 0.7, a1: 0.7 }]).g;
+      const lm = new THREE.Mesh(broken, this.crackMat); // the broken edge catches the light
+      lm.renderOrder = 7;
+      lm.frustumCulled = false;
+      this.group.add(lm);
+      this.crackMeshes.push(lm);
       const m = new THREE.Mesh(g, this.crackMat);
       m.renderOrder = 7;
       m.frustumCulled = false;
@@ -596,24 +582,14 @@ export class PaneBreak extends Entity {
   }
 
   _weather() {
-    // wind (and rain, when it rains) comes in through the hole
+    // the wind comes in through the hole
     this.wind = audio.loop('amb_wind_trees', { object: this.group, volume: 0.35 });
-    this.anchor = new THREE.Object3D();
-    const f = paneFrame(this.taxi, this.id);
-    this.anchor.position.copy(toBody(this.taxi, f.center.clone().addScaledVector(f.up, f.h * 0.45), new THREE.Vector3()));
-    (this.taxi.bodyInner || this.taxi.root).add(this.anchor);
-    try {
-      this.drips = particles.emit('drips', { object: this.anchor, radius: Math.max(0.15, f.w * 0.4), height: 0.9, intensity: 0 });
-    } catch (e) {
-      this.drips = null;
-    }
   }
 
   step(dt) {
     if (this.state !== 'broken' && this.pane?.mesh) this._follow();
     this._tink = Math.max(0, this._tink - dt * 20);
     if (this.shards && this.shards.awake !== 0) this._writeShards(dt);
-    if (this.drips) this.drips.setIntensity((GLOBAL_UNIFORMS.uRain?.value ?? 0) > 0.12 ? 1 : 0);
     // the wind rises and falls with the car's speed
     if (this.wind) this.wind.setVolume(0.15 + clamp((this.taxi.speedKmh || 0) / 80, 0, 1) * 0.5, 0.3);
   }
@@ -623,8 +599,6 @@ export class PaneBreak extends Entity {
     this.heal();
     if (this.pane?.mesh) this.pane.mesh.visible = true;
     this.wind?.stop(0.5);
-    this.drips?.dispose();
-    this.anchor?.removeFromParent();
     if (this.shards) {
       this.shards.mesh.removeFromParent();
       this.shards = null;
@@ -633,7 +607,6 @@ export class PaneBreak extends Entity {
     this.rim?.geometry.dispose();
     this.group.removeFromParent();
     this.crackMat.dispose();
-    this.rimMat.dispose();
     this.lipMat?.dispose();
     const reg = REGISTRY.get(this.taxi);
     if (reg?.get(this.id) === this) reg.delete(this.id);

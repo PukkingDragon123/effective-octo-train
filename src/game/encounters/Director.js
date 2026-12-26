@@ -270,12 +270,13 @@ export class EncounterDirector {
 
   /**
    * The windscreen (list/windshieldHead.js): once a night, from ride 2 on, in a ride drawn when the night starts,
-   * never in one that already had the window smash (one big scare a ride). It wants open road at speed.
+   * never in one that already had the window smash or has a monster of its own (one big scare a ride): a ride
+   * that cannot take it passes it on to the next. It wants open road at speed.
    */
   _guaranteeHead(index) {
     if (!(index >= 1)) return;
-    const s = (this._head ||= { done: false, ride: (g.save?.loops || 0) > 0 ? 1 + ((Math.random() * 4) | 0) : 3 });
-    if (s.done || index < s.ride || this.onceNight.has('windshieldHead')) return;
+    const s = (this._head ||= { done: false, ride: (g.save?.loops || 0) > 0 ? 1 + ((Math.random() * 8) | 0) : 3 });
+    if (s.done || index < s.ride || monsterRide() || this.onceNight.has('windshieldHead')) return;
     const ride = g.ride, smashed = this.lastEnd.get('windowSmash');
     let next = engine.time + 40 + Math.random() * 50;
     const off = engine.onUpdate(() => {
@@ -284,7 +285,7 @@ export class EncounterDirector {
       if (now < next) return;
       next = now + 1;
       if (this.running.has('windowSmash') || this.lastEnd.get('windowSmash') !== smashed) return off(); // this ride has had its scare
-      if (!this.enabled || g.isDying?.() || g.qte?.active || g.engine?.paused || g.dialogue?.busy) return;
+      if (!this.enabled || g.monster || g.isDying?.() || g.qte?.active || g.engine?.paused || g.dialogue?.busy) return;
       if (!g.fsm?.is?.('shift') || ride.phase !== 'riding' || S.speedKmh() < 28) return;
       if ([...this.running.values()].some((e) => SCARY.has(e.def.kind)) || now - this._lastScareEnd < 25) return;
       if (!RUNNERS.windshieldHead?.canStart?.({ def: this.defs.windshieldHead })) return;

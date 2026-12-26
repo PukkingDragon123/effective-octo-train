@@ -13,11 +13,25 @@ import { WetHair } from './WetHair.js';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _e = new THREE.Euler();
 /** Turn a bone by the world rotation R (kept about its joint). */
-function turnBone(b, R) {
+export function turnBone(b, R) {
   b.parent.getWorldQuaternion(_p);
   b.getWorldQuaternion(_q);
   b.quaternion.copy(_p.invert().multiply(R).multiply(_q));
   b.updateMatrixWorld(true);
+}
+
+/** Turn a humanoid's face to a world point, k 0..1, tilted by `roll` (call after its own update, order > 20). */
+export function faceTo(h, eyeW, k = 1, roll = 0) {
+  const B = h.bones.Head, sk = h.body.skeleton, inv = sk.boneInverses[sk.bones.indexOf(B)];
+  const f = new THREE.Vector3(0, 0, 1).transformDirection(inv), c = new THREE.Vector3(0, 1, 0).transformDirection(inv);
+  h.root.updateWorldMatrix(true, true); // the car may have moved since the last frame was drawn
+  const q = B.getWorldQuaternion(new THREE.Quaternion());
+  f.applyQuaternion(q); c.applyQuaternion(q);
+  const d = eyeW.clone().sub(B.getWorldPosition(new THREE.Vector3())).normalize(), u = new THREE.Vector3(0, 1, 0).applyAxisAngle(d, roll);
+  u.addScaledVector(d, -u.dot(d)).normalize();
+  const M = (up, fw) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, fw).normalize(), up, fw));
+  turnBone(B, new THREE.Quaternion().slerp(M(u, d).multiply(M(c, f).invert()), k));
+  B.updateMatrixWorld(true);
 }
 
 export class WindshieldBody extends Entity {
@@ -94,7 +108,7 @@ export class WindshieldBody extends Entity {
     b.gash([at(-0.036, 0.03), at(-0.024, 0.052), at(-0.004, 0.068), at(0.014, 0.088)], 0.013, up);
     b.stamp(at(-0.022, 0.082), up, 0.1, 'pool', { amount: 0.85, rot: 0.6 });
     b.stamp(at(0.01, 0.0), F, 0.24, 'spatter1', { amount: 1.5 });
-    b.stamp(at(0.045, -0.045), new THREE.Vector3(0.7, 0, 1), 0.1, 'smear1', { amount: 0.55, rot: 1.1 });
+    this.lips = b.stamp(at(0.045, -0.045), new THREE.Vector3(0.7, 0, 1), 0.1, 'smear1', { amount: 0.55, rot: 1.1 });
     b.shards(at(0.004, 0.035), 5, 0.03);
     for (const [x, y, len, w, t] of [[-0.03, 0.04, 0.17, 0.0052, 0], [-0.018, 0.055, 0.13, 0.0042, 0.05], [-0.006, 0.062, 0.16, 0.0062, 0], [0.008, 0.078, 0.2, 0.0045, 0.12], [-0.04, 0.022, 0.13, 0.0036, 0.2], [0.0, 0.05, 0.1, 0.0032, 0.3]]) b.run(at(x, y), len, { width: w, gravity: G, dir: up, at: t });
     b.run(at(-0.008, -0.043), 0.09, { width: 0.004, gravity: G, dir: F, at: 0.1 });
@@ -151,9 +165,10 @@ if (this.seen) {
       const yaw = clamp(Math.atan2(to.dot(sd), to.dot(fw)), -0.7, 0.7), pitch = clamp(Math.asin(clamp(to.dot(cr), -1, 1)), -0.5, 0.5);
       for (const [n, sgn] of [['eye_l', -1], ['eye_r', 1]]) {
         const i = h.t.index[n];
-        if (i !== undefined) h.rig.bones[i].quaternion.copy(h.t.restQuat[i]).multiply(_q.setFromEuler(_e.set(-pitch, yaw + sgn * 0.06, 0, 'YXZ')));
+        if (i !== undefined) h.rig.bones[i].quaternion.copy(h.t.restQuat[i]).multiply(_q.setFromEuler(_e.set(-pitch - 0.26 * s - 0.16 * (this.smile || 0), yaw + sgn * 0.06, 0, 'YXZ')));
       }
     }
+    if (this.lips) this.lips.position.set(0, 0.0045 * (this.smile || 0), 0.001 * (this.smile || 0)); // the stain goes with the mouth
     // the car carries her by the head: the body follows from it
     const at = this.headAt.clone();
     at.y -= 0.03 * (1 - s) * k;

@@ -67,7 +67,7 @@ export class WetHair {
     g.setIndex(idx);
     const map = this.h.U?.uHairMap || { value: null };
     this.mat = paintedMaterial({
-      color: 0x070505, roughness: 0.34, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 0.25, atmoRim: 0.08, side: THREE.DoubleSide, alphaTest: 0.42, name: 'wetHair', _key: 'wetHair',
+      color: 0x070505, roughness: 0.34, gloss: 0.6, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 0.25, atmoRim: 0.08, side: THREE.DoubleSide, alphaTest: 0.42, name: 'wetHair', _key: 'wetHair',
       _patch: (sh) => {
         sh.uniforms.tHair = map;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLock = uv;');

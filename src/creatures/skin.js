@@ -264,7 +264,7 @@ normal = crPerturb(-vViewPosition, normal, vec2(dFdx(crH), dFdy(crH)) * crBump, 
 export function glowFleshMaterial(opts = {}) {
   return creatureMaterial({
     detail: 'organ', detailScale: opts.detailScale ?? 9, detailAmount: 0.9, bump: 0.8, ao: false,
-    vertexColors: false, color: opts.color ?? 0x8a3a2c, roughness: 0.28, wet: 1, brush: 0.25, sss: 0.9, skin: true,
+    vertexColors: false, color: opts.color ?? 0x8a3a2c, roughness: 0.28, gloss: 0.5, wet: 1, brush: 0.25, sss: 0.9, skin: true,
     emissive: opts.emissive ?? 0x9cff6a, emissiveIntensity: opts.emissiveIntensity ?? 0.6, puddles: 0,
   });
 }

@@ -127,7 +127,7 @@ export class SkinBlood {
     if (rows.length < 6) return;
     // across the split: skin level, the swollen lip, its torn inner edge, then the bed
     const prof = [[-1.7, 0.02], [-1.25, 0.5], [-0.9, 0.85], [-0.62, 0.62], [-0.5, 0.05]];
-    const flesh = paintedMaterial({ color: 0x5c1713, roughness: 0.22, brush: 0.05, wet: 0.2, puddles: 0, envReflect: 0.8, side: THREE.DoubleSide, name: 'tornSkin' });
+    const flesh = paintedMaterial({ color: 0x5c1713, roughness: 0.22, gloss: 1, brush: 0.05, wet: 0.2, puddles: 0, envReflect: 0.8, side: THREE.DoubleSide, name: 'tornSkin' });
     flesh.polygonOffset = true; // over the stains, which are pulled towards the eye
     flesh.polygonOffsetFactor = -4;
     flesh.polygonOffsetUnits = -16000;

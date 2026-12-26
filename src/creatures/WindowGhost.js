@@ -14,6 +14,7 @@ import { cameraRig } from '../core/CameraRig.js';
 import { LAYERS } from '../core/layers.js';
 import { SPECS, human, groundAt } from './humans.js';
 import { HandRig } from './hand.js';
+import { HeroHand, heroSkinMaterial, HAND_SHAPES } from '../characters/HeroHand.js';
 import { paneFrame, panePoint, bodyOf, toBody, dirToBody, quatFromBasis, humanoidFacing } from './taxiGeo.js';
 import { Entity, animate, sleep, noise, worldPos, clamp, easeInOut, easeOut, easeIn, rand } from './util.js';
 
@@ -410,15 +411,17 @@ export class WindowGhost extends Entity {
   /** Long grey arm through an open window: grabs at the driver (death cinematics use it). */
   armThroughWindow(taxi, pane = 'fr') {
     if (!this.hand) {
-      this.hand = new HandRig({ shape: { fingerScale: 1.5, bony: 0.9, nails: 0.12, forearm: 4.2, thickness: 0.82, cell: 0.026 }, pale: 0.62, twitch: 0.5, detailScale: 22 });
-      this.hand.mesh.scale.setScalar(0.105);
+      // the scanned hand (HeroHand), long and thin, grey, dirt in the creases
+      this.hand = new HeroHand({ shape: { ...HAND_SHAPES.old, long: 1.3, nail: 0.04, arm: 7 }, side: 'R', twitch: 0.5, material: heroSkinMaterial({ tone: [0.20, 0.205, 0.195], pale: 0.6, vein: 0.7, relief: 1, dirt: 0.6, blood: 0, seed: 0.3, armFade: [-9, -8] }) });
+      this.hand.mesh.scale.setScalar(0.1);
+      this.hand.b.m2 = this.hand.bones[11]; // middle finger, second joint (the death shot looks at it)
     }
     const H = this.hand;
     const body = bodyOf(taxi);
     body.add(H.mesh);
     H.mesh.visible = true;
     const f = paneFrame(taxi, pane);
-    const N = dirToBody(taxi, f.normal, new THREE.Vector3()).normalize();
+    const N = dirToBody(taxi, f.normal, new THREE.Vector3()).setY(0).normalize(); // (the glass leans in: its own normal points at the sky)
     const c = toBody(taxi, f.center, new THREE.Vector3());
     // fingers point inward (-N), palm down
     const Y = N.clone().negate(), Z = new THREE.Vector3(0, -1, 0);
@@ -432,8 +435,8 @@ export class WindowGhost extends Entity {
   dispose() {
     if (this.hand) {
       this.hand.mesh.removeFromParent();
-      this.hand.material.dispose();
-      this.hand.rig.skeleton.dispose();
+      if (this.hand.rig) this.hand.material.dispose(), this.hand.rig.skeleton.dispose();
+      else this.hand.dispose();
     }
     if (this.ownsHumanoid) this.h.dispose();
     super.dispose();
