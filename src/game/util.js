@@ -6,12 +6,13 @@ import { clamp, easeInOut } from '../core/math.js';
 export function wait(seconds) {
   return new Promise((resolve) => {
     let t = 0;
+    let done = false;
     const off = engine.onUpdate((dt) => {
       t += dt;
-      if (t >= seconds) {
-        off();
-        resolve();
-      }
+      if (done || t < seconds) return;
+      done = true;
+      queueMicrotask(off); // (leaving mid-frame would make the engine skip the callback after this one)
+      resolve();
     }, -50);
   });
 }
@@ -20,13 +21,14 @@ export function wait(seconds) {
 export function waitReal(seconds) {
   return new Promise((resolve) => {
     let t = 0;
+    let done = false;
     const off = engine.onUpdate(
       (dt) => {
         t += dt;
-        if (t >= seconds) {
-          off();
-          resolve();
-        }
+        if (done || t < seconds) return;
+        done = true;
+        queueMicrotask(off);
+        resolve();
       },
       -50,
       { always: true },
@@ -38,7 +40,9 @@ export function waitReal(seconds) {
 export function until(predicate, timeout = Infinity) {
   return new Promise((resolve) => {
     let t = 0;
+    let done = false;
     const off = engine.onUpdate((dt) => {
+      if (done) return;
       t += dt;
       let ok = false;
       try {
@@ -46,13 +50,10 @@ export function until(predicate, timeout = Infinity) {
       } catch (e) {
         console.error(e);
       }
-      if (ok) {
-        off();
-        resolve(true);
-      } else if (t >= timeout) {
-        off();
-        resolve(false);
-      }
+      if (!ok && t < timeout) return;
+      done = true;
+      queueMicrotask(off);
+      resolve(!!ok);
     }, -40);
   });
 }

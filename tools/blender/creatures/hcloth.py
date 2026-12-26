@@ -185,18 +185,29 @@ def skirt_weights(x, top, knee, ankle, split=.05):
     return W
 
 
-def skirt(zt, zb, nu, nv, ease_=.012, pleats=6, pdepth=.012, pspan=.42, flare=1.0, spare=1.02, hipz=None, taper=0.0, pin=2, steps=260, **kw):
+def skirt(zt, zb, nu, nv, ease_=.012, pleats=6, pdepth=.012, pspan=.42, flare=1.0, spare=1.02, hipz=None, taper=0.0, pin=2, steps=260, front=0, **kw):
     """a wrapped tube: gathered at the waist, a bundle of pleats in front"""
     zs = zt + (zb - zt) * np.linspace(0, 1, nv) ** 1.0
     hipz = hipz or J('upperleg01.R')[2]
     a = np.linspace(0, 2 * np.pi, nu, endpoint=False)
+    sec = section
+    if front:      # most of the columns go into the pleats, few around the plain back
+        nf_ = int(front) // 2 * 2
+        a = np.r_[np.linspace(0, pspan * 1.08, nf_ // 2, endpoint=False), np.linspace(pspan * 1.08, 2 * np.pi - pspan * 1.08, nu - nf_, endpoint=False), np.linspace(2 * np.pi - pspan * 1.08, 2 * np.pi, nf_ // 2, endpoint=False)]
+
+        def sec(z, n, off):
+            q = section(z, 360, off)
+            i = a / (2 * np.pi) * 360
+            j = i.astype(int)
+            f = (i - j)[:, None]
+            return q[j % 360] * (1 - f) + q[(j + 1) % 360] * f
     aw = np.minimum(a, 2 * np.pi - a) * np.where(a > np.pi, -1, 1)
     zig = np.where(np.abs(aw) < pspan, np.cos(aw / pspan * np.pi * pleats) * np.clip(np.cos(aw / pspan * np.pi / 2), 0, 1) ** .5, 0) * pdepth if pleats else a * 0
-    hip = section(hipz, nu, ease_)
+    hip = sec(hipz, nu, ease_)
     ctr = np.array([0, J('spine04')[1]])
     rows = []
     for z in zs:
-        s_ = section(max(z, hipz - .02), nu, ease_)
+        s_ = sec(max(z, hipz - .02), nu, ease_)
         if z < hipz:
             k = (hipz - z) / (hipz - zb)
             s_ = hip.copy()

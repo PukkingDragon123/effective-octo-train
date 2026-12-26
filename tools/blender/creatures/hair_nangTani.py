@@ -3,6 +3,9 @@ top = scalp * (v[:, 2] > lm('jawR')[2] + .015)
 ear = (lm('tempR') + lm('jawR')) / 2
 
 
+hl = v[:, 1] - headc[1]
+
+
 def comb(p, n):
     side = np.sign(p[0]) or 1
     fr = np.clip((p[1] - headc[1]) / .09, -1, 1)
@@ -18,27 +21,26 @@ sh = J('upperarm01.R')[2]
 
 def back(p, t):
     if p[2] > sh + .02 and p[1] > ear[1] - .02:
-        return np.array([np.sign(p[0]) * .03, -.17, 0])
+        return np.array([-np.sign(p[0]) * .04 * (p[2] < sh + .14), -.30, 0])
     if p[2] < sh + .10 and p[2] > sh - .12:      # over the shoulders to the back, drawn together
-        return np.array([-p[0] * 1.2, -.10 if p[1] > J('neck01')[1] - .03 else 0, 0])
+        return np.array([-p[0] * 2.6, -.22 if p[1] > J('neck01')[1] - .03 else 0, 0])
     if p[2] < sh - .12:
         return np.array([-p[0] * .5, .02, 0])
 
 
 for lay, (n, lift, tile, wd, L0, L1) in enumerate(((66, .005, 0, .055, .70, .84), (64, .011, 0, .050, .74, .92), (34, .016, 2, .040, .74, .96))):
-    for k, i in enumerate(roots(n, top, seed=3 + lay)):
+    for k, i in enumerate(roots(n, top * ((scalp > .97) | (hl < .03)), seed=3 + lay)):
         p, nn = v[i], vn[i]
         P = grow(p - nn * .002, comb(p, nn), R.uniform(L0, L1), lift * R.uniform(.8, 1.2), gravity=R.uniform(.09, .14), wander=.006 + .005 * lay, seed=100 * lay + k, field=back)
         # hair rests on the cloth, not on the skin under it
         body_ = sstep(sh + .03, sh - .03, P[:, 2])[:, None]
         P = P + np.array([0, -.016, 0]) * body_
-        card(P, wd * R.uniform(.85, 1.15), tile, segs=11, taper=R.uniform(.5, .8), flip=R.rand() < .5, twist=R.normal(0, .15), wroot=.8)
+        card(P, wd * R.uniform(.85, 1.15), tile, segs=12, taper=R.uniform(.5, .8), flip=R.rand() < .5, twist=R.normal(0, .15), wroot=.8, dense=1.7)
 parting(0, comb, 13, (.70, .88), .046, 0, .006, gravity=.11, wander=.006, field=back)
-hl = v[:, 1] - headc[1]
-for k, i in enumerate(roots(40, top * (hl > .045) * (scalp < .92), seed=21)):
+for k, i in enumerate(roots(70, top * (hl > .02) * (scalp < .97), seed=21)):
     p, nn = v[i], vn[i]
     P = grow(p - nn * .001, comb(p, nn), R.uniform(.18, .30), .0048, gravity=.09, wander=.01, seed=900 + k, field=back)
-    card(P, R.uniform(.018, .028), 2, segs=7, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
+    card(P, R.uniform(.014, .024), 2 if k % 3 else 3, segs=9, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
 
 
 def front(p, t):

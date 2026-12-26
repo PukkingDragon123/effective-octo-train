@@ -108,22 +108,22 @@ class Engine {
    */
   onUpdate(fn, order = 0, opts = {}) {
     const entry = { fn, order, always: !!opts.always };
-    this.updates.push(entry);
-    this.updates.sort((a, b) => a.order - b.order);
+    // copy on write: a callback may add or remove callbacks while the frame loop walks the list
+    this.updates = [...this.updates, entry].sort((a, b) => a.order - b.order);
     return () => {
-      const i = this.updates.indexOf(entry);
-      if (i >= 0) this.updates.splice(i, 1);
+      entry.removed = true;
+      this.updates = this.updates.filter((e) => e !== entry);
     };
   }
 
   /** Callback run right before the main render (mirrors, reflection probes). fn(renderer, scene, camera, dt) */
   onPreRender(fn, order = 0) {
     const entry = { fn, order };
-    this.preRender.push(entry);
-    this.preRender.sort((a, b) => a.order - b.order);
+    // copy on write: a callback may add or remove callbacks while the frame loop walks the list
+    this.preRender = [...this.preRender, entry].sort((a, b) => a.order - b.order);
     return () => {
-      const i = this.preRender.indexOf(entry);
-      if (i >= 0) this.preRender.splice(i, 1);
+      entry.removed = true;
+      this.preRender = this.preRender.filter((e) => e !== entry);
     };
   }
 
@@ -157,6 +157,7 @@ class Engine {
     this.fpsSmoothed += (1 / Math.max(rawDt, 1e-4) - this.fpsSmoothed) * 0.05;
     input.update(rawDt);
     for (const u of this.updates) {
+      if (u.removed) continue;
       if (this.paused && !u.always) continue;
       try {
         u.fn(u.always ? rawDt : dt, this.time);
@@ -171,6 +172,7 @@ class Engine {
     const { renderer, scene, camera } = this;
     renderer.info.reset();
     for (const p of this.preRender) {
+      if (p.removed) continue;
       try {
         p.fn(renderer, scene, camera, dt);
       } catch (err) {

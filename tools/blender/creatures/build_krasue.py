@@ -13,7 +13,7 @@ from hlib import fbm
 _q = np.stack([np.cos(_a) * 2, np.sin(_a) * 2, _a * 0], 1)
 _edge = float(O['Z0']) + .004 + .016 * fbm(_q, 1.4, 4, .7, 5) + .006 * np.sin(_a * 7 + 1)
 _t = lo[:, 2] - _edge
-cfg['brow_tilt'] = 0.14
+cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
 cfg['hide'] = lambda lo_, F_, fc, part: ((_t[F_].mean(1) < 0) | ((lo_[F_][..., 0].__abs__().max(1) > .10) & (lo_[F_][..., 2].max(1) < O['Z0'] + .05))) & (part != 2)
 
 

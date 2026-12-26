@@ -355,6 +355,63 @@ def merge_doubles(ob, dist=1e-5):
     ob.data.update()
 
 
+def orient_solids(ob):
+    """Flip closed or tube-like islands whose faces look inward (the game culls back faces). Open sheets
+    and wide-mouthed bowls are left alone: their side is a modelling decision."""
+    src = bmesh.new()
+    src.from_mesh(ob.data)
+    src.faces.ensure_lookup_table()
+    src.faces.index_update()
+    seen, flips = set(), []
+    for f0 in src.faces:
+        if f0.index in seen:
+            continue
+        stack, isl = [f0], []
+        seen.add(f0.index)
+        while stack:
+            f = stack.pop()
+            isl.append(f)
+            for e in f.edges:
+                if len(e.link_faces) == 2:
+                    for g in e.link_faces:
+                        if g.index not in seen:
+                            seen.add(g.index)
+                            stack.append(g)
+        vid = {}
+        vs, fs = [], []
+        for f in isl:
+            for v in f.verts:
+                if v not in vid:
+                    vid[v] = len(vs)
+                    vs.append(v.co)
+            fs.append([vid[v] for v in f.verts])
+        area = sum(f.calc_area() for f in isl)
+        t = bmesh.new()
+        tv = [t.verts.new(c) for c in vs]
+        for q in fs:
+            try:
+                t.faces.new([tv[i] for i in q])
+            except ValueError:
+                pass
+        rim = [e for e in t.edges if len(e.link_faces) == 1]
+        if rim:
+            r = bmesh.ops.holes_fill(t, edges=rim, sides=0)
+            cap = sum(f.calc_area() for f in r['faces'])
+            if cap > 0.22 * area or any(len(e.link_faces) == 1 for e in t.edges):
+                t.free()
+                continue
+        vol = t.calc_volume(signed=True)
+        t.free()
+        if vol < 0:
+            flips += isl
+    if flips:
+        bmesh.ops.reverse_faces(src, faces=flips)
+        src.to_mesh(ob.data)
+    n = len(flips)
+    src.free()
+    return n
+
+
 def recalc_normals(ob, inside=False):
     bm = bmesh.new()
     bm.from_mesh(ob.data)

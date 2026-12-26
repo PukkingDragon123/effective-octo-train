@@ -485,7 +485,7 @@ export function createShrineMaRuay(opts = {}) {
   for (const s of [-1, 1]) {
     lanternPts.push(...lanternString(k, V(s * (poleX - 0.1), poleH - 0.35, poleZ), V(s * 3.3, y0 + 3.6, pzCol + 0.2), { count: 4, sag: 0.45, seed: seed + 3 + s }));
     // string out toward the nose of the wedge (over the approach)
-    lanternPts.push(...lanternString(k, V(s * (poleX - 0.1), poleH - 0.4, poleZ), V(s * 1.6, 2.9, noseZ + 0.2), { count: 5, sag: 0.6, seed: seed + 6 + s, size: 0.95 }));
+    lanternPts.push(...lanternString(k, V(s * (poleX - 0.1), poleH - 0.4, poleZ), V(s * 0.85, 2.28, noseZ - 1.44), { count: 5, sag: 0.6, seed: seed + 6 + s, size: 0.95 }));
   }
   lanternPts.forEach((p, i) => out.lanternAnchors.push(anchor(group, 'lantern' + i, p.x, p.y, p.z)));
   // a subset of lanterns become pooled lights
@@ -498,16 +498,18 @@ export function createShrineMaRuay(opts = {}) {
   // ---- signposts at the Y -------------------------------------------------------------------
   // the wedge nose: a little mound with moss and old offerings around the posts
   k.add(mat('soil'), G('nose', () => blob(2.0, 1.0, 5, 20, 0.25)), { p: [0, 0.02, noseZ - 0.4], color: 0x4a4434, w: { mossLow: 0.6, mossH: 0.1 } });
-  forkSignpost(k, [-1.25, 0, noseZ], -1, rng);
-  forkSignpost(k, [1.25, 0, noseZ + 0.3], 1, rng);
-  out.leftSignAnchor = anchor(group, 'signL', -1.25, 1.82, noseZ + 0.1, 0);
-  out.rightSignAnchor = anchor(group, 'signR', 1.25, 1.82, noseZ + 0.4, 0);
-  out.colliders.push({ x: -1.25, z: noseZ, r: 0.12 }, { x: 1.25, z: noseZ + 0.3, r: 0.12 });
+  // the posts stand back from the tip: about 1.5 m of clear ground to the asphalt of both branches
+  const sgX = 0.85, sgZ = noseZ - 1.5;
+  forkSignpost(k, [-sgX, 0, sgZ], -1, rng);
+  forkSignpost(k, [sgX, 0, sgZ], 1, rng);
+  out.leftSignAnchor = anchor(group, 'signL', -sgX, 1.82, sgZ + 0.1, 0);
+  out.rightSignAnchor = anchor(group, 'signR', sgX, 1.82, sgZ + 0.1, 0);
+  out.colliders.push({ x: -sgX, z: sgZ, r: 0.12 }, { x: sgX, z: sgZ, r: 0.12 });
   k.details(() => {
     // zebras + old garlands at the foot of the posts
     for (const s of [-1, 1]) {
       bottle(k, { p: [s * 0.95, 0.02, noseZ + 0.35], straw: true, color: PAL.sodaRed });
-      garland(k, { p: [s * 1.25 + 0.06, 1.3, noseZ + 0.08 + (s > 0 ? 0.3 : 0)], len: 0.18, color: s < 0 ? 0xe8e4dc : PAL.jasmine });
+      garland(k, { p: [s * sgX + 0.06, 1.3, sgZ + 0.08], len: 0.18, color: s < 0 ? 0xe8e4dc : PAL.jasmine });
     }
     incensePot(k, { p: [0, 0.02, noseZ + 0.45], rad: 0.09, color: 0x8a2418, sticks: 14, seed: seed + 21 });
   });

@@ -29,23 +29,23 @@ parting(PX, comb, 13, (.50, .72), .044, 0, .005, gravity=.13, wander=.012, field
 parting(PX, comb, 9, (.44, .66), .036, 1, .009, gravity=.13, wander=.02, field=back)
 hl = v[:, 1] - headc[1]
 for lay, (n, lift, tile, wd, L0, L1) in enumerate(((60, .004, 0, .050, .46, .66), (56, .008, 1, .036, .52, .76), (24, .011, 2, .030, .48, .80))):
-    for k, i in enumerate(roots(n, top, seed=3 + lay)):
+    for k, i in enumerate(roots(n, top * ((scalp > .97) | (hl < .03)), seed=3 + lay)):
         p, nn = v[i], vn[i]
         L = R.uniform(L0, L1)
         P = grow(p - nn * .002, comb(p, nn), L, lift * R.uniform(.7, 1.25), gravity=R.uniform(.09, .16), wander=.012 + .012 * lay, seed=100 * lay + k, field=back)
-        card(P, wd * R.uniform(.8, 1.2), tile, segs=9, taper=R.uniform(.45, .8), flip=R.rand() < .5, twist=R.normal(0, .35), wroot=.75)
+        card(P, wd * R.uniform(.8, 1.2), tile, segs=12, taper=R.uniform(.45, .8), flip=R.rand() < .5, twist=R.normal(0, .35), wroot=.75, dense=1.7)
 # the hairline: small locks lying close, so the forehead never ends in a hard edge
-for k, i in enumerate(roots(34, top * (hl > .045) * (scalp < .92), seed=21)):
+for k, i in enumerate(roots(64, top * (hl > .02) * (scalp < .97), seed=21)):
     p, nn = v[i], vn[i]
-    P = grow(p - nn * .001, comb(p, nn), R.uniform(.20, .42), .0045, gravity=.10, wander=.02, seed=900 + k, field=back)
-    card(P, R.uniform(.016, .026), 2, segs=7, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
+    P = grow(p - nn * .001, comb(p, nn), R.uniform(.20, .42), .0040, gravity=.10, wander=.02, seed=900 + k, field=back)
+    card(P, R.uniform(.014, .024), 2 if k % 3 else 3, segs=9, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
 # wet strands that stick to the forehead, cheek and mouth
 for k, (x, z, dx, L) in enumerate(((-.030, .100, .05, .25), (.044, .092, -.10, .30), (.052, .085, .05, .30), (-.050, .088, -.06, .34), (.018, .104, .16, .20))):
     p = np.array([x, .2, lm('glab')[2] + z * .62])
     f = v[idx]
     j = idx[np.argmin(((f - p) ** 2) @ np.array([1, .05, 1]) + 10 * (f[:, 1] < headc[1]))]
     P = grow(v[j], np.array([dx, .1, -1.]), L, .0016, gravity=.14, wander=.035, seed=50 + k)
-    card(P, .016, 3 if k % 2 else 2, segs=11, taper=.5, curve=.05, wroot=.6)
+    card(P, .013, 3, segs=13, taper=.45, curve=.0, wroot=.7, flip=k % 2 == 0)
 for k, i in enumerate(roots(14, top, seed=77)):
     p, nn = v[i], vn[i]
     P = grow(p, comb(p, nn) + nn * .12, R.uniform(.4, .7), .013, gravity=.09, wander=.05, seed=300 + k, field=back)

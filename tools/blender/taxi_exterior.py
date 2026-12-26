@@ -511,7 +511,9 @@ class Ext:
 
         P, st = self.param_loop(self.W, -ue, ue, tb_front, tt_front, n_s=80, n_end=8, round_s=0.02)
         Nn = self.normals_at(P)
-        out['body'].append(cookie_cutter('c_fband', P, Nn, 0.04, 0.04))
+        # the band wraps around the nose: a fan-capped prism folds through itself there and the boolean
+        # left the paint sheet standing in front of the lamps and the grille, so cut with a grid prism
+        out['body'].append(self.band_cutter('c_fband', -ue, ue, tb_front, tt_front))
         out['_loops']['front_band'] = (P, Nn, st)
         self.tt_front, self.tb_front = tt_front, tb_front
         # rear band: tail lights + garnish
@@ -636,6 +638,47 @@ class Ext:
             # orient profile b axis outward of the hole: flip if needed
             assign_mat(s, 'rubber')
             self.objs[nm] = s
+
+    def band_cutter(self, name, s0, s1, tbf, ttf, ns=96, nt=4, depth=0.03):
+        """Closed prism following the body surface between two t(s) curves (inner and outer grids + walls)."""
+        inner, outer = [], []
+        for i in range(ns + 1):
+            s = lerp(s0, s1, i / ns)
+            for j in range(nt + 1):
+                loc, n = self.nearest(self.W(s, lerp(tbf(s), ttf(s), j / nt)))
+                loc, n = np.array(loc), np.array(n)
+                inner.append(loc - n * depth)
+                outer.append(loc + n * depth)
+        m = len(inner)
+        k = nt + 1
+        grid = [(i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1) for i in range(ns) for j in range(nt)]
+        faces = grid + [tuple(m + q for q in f[::-1]) for f in grid]
+        rim = [i * k for i in range(ns + 1)] + [ns * k + j for j in range(1, k)] + \
+              [i * k + nt for i in range(ns - 1, -1, -1)] + [j for j in range(nt - 1, 0, -1)]
+        faces += [(a, b, m + b, m + a) for a, b in zip(rim, rim[1:] + rim[:1])]
+        ob = new_mesh_obj(name, inner + outer, faces, smooth=False)
+        recalc_normals(ob)
+        return ob
+
+    def face_out(self, names, tol=0.0025):
+        """Painted sheets must face out: flip every face that lies on the body surface but looks inward."""
+        for nm in names:
+            ob = self.objs.get(nm)
+            if ob is None:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(ob.data)
+            bm.normal_update()
+            bad = []
+            for f in bm.faces:
+                loc, n, _, d = self.bvh.find_nearest(f.calc_center_median())
+                if d is not None and d < tol and f.normal.dot(n) < -0.3:
+                    bad.append(f)
+            if bad:
+                bmesh.ops.reverse_faces(bm, faces=bad)
+                log('face_out', nm, len(bad), 'of', len(bm.faces))
+            bm.to_mesh(ob.data)
+            bm.free()
 
     def _clear_inside(self, ob, P, tag, inset=0.004, sheet_d=0.012):
         c = P.mean(axis=0)

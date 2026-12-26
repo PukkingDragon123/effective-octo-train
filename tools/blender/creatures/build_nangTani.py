@@ -7,7 +7,7 @@ cfg['morphs'] = {
 cfg['eye'] = {'iris': 1.22}
 
 
-cfg['brow_tilt'] = 0.16
+cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
 cfg['hide'] = cloaked(S_['bhead'][src.index('foot.R')][2] + .20, S_['bhead'][src.index('upperarm01.R')][2] - .105, ['skirt', 'breast'])
 
 
@@ -115,7 +115,7 @@ def jasmine():
 def build():
     add_hair((.026, .021, .019), .42)
     gr, go = fabric('cloth_green', 'green'), fabric('cloth_gold', 'gold', metal=1.0)
-    add_cloth('skirt', [gr, go], lod=.13, dec=.55)
+    add_cloth('skirt', [gr, go], lod=.13, dec=.60)
     add_cloth('breast', gr, lod=.07, dec=.40)
     add_cloth('sabai', [gr, go], lod=.16, dec=.8, chain=('tail', 'tail_w', 'tail_chain', 'spine03'))
     add_cloth('belt', [gr, go], lod=.25, dec=.8)

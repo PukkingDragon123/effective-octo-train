@@ -75,19 +75,22 @@ export class Encounter {
   wait(s) {
     return new Promise((res) => {
       let t = 0;
+      let done = false;
       const off = engine.onUpdate((dt) => {
         t += dt;
-        if (t >= s || !this.alive) {
-          off();
-          res(this.alive);
-        }
+        if (done || (t < s && this.alive)) return;
+        done = true;
+        queueMicrotask(off); // (see util.js wait)
+        res(this.alive);
       }, -50);
     });
   }
   until(pred, timeout = Infinity) {
     return new Promise((res) => {
       let t = 0;
+      let done = false;
       const off = engine.onUpdate((dt) => {
+        if (done) return;
         t += dt;
         let ok = false;
         try {
@@ -96,7 +99,8 @@ export class Encounter {
           console.error(`[encounter ${this.id}]`, e);
         }
         if (ok || t >= timeout || !this.alive) {
-          off();
+          done = true;
+          queueMicrotask(off);
           res(ok && this.alive);
         }
       }, -40);

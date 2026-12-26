@@ -1,6 +1,7 @@
 # Step 5 (python3): low meshes + baked maps + hair, cloth, organs + skeleton + clips -> GLB (then gltfpack: quantised, meshopt)
 #   NODE_DIR=<dir with gltfpack + meshoptimizer in node_modules> python3 hbuild.py <work> <id> <out.glb> <packs> [--noclips]
-import sys, os, json, subprocess, numpy as np
+import sys
+from PIL import Image, os, json, subprocess, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from hrig import *
@@ -170,7 +171,7 @@ def add_hair(color, rough=.45, size=1024, lod=.22, double=True):
     W = np.zeros((len(h['v']), len(names)), f32)
     for k, n in enumerate(h['wn']):
         W[:, names.index(str(n))] += h['w'][:, k]
-    m = material('hair', f'{work}/hair.png', rough=rough, alpha=.36, double=double, color=color, size=size, q=(82, 0, 0))
+    m = material('hair', f'{work}/hair.png', nor=f'{work}/hair_nor.png', nstr=.8, rough=rough, alpha=.36, double=double, color=color, size=size, q=(82, 0, 0))
     mesh(who + '_hair', h['v'].astype(float), h['F'], h['UV'], m, W=W, N=h['N'].astype(float), lod=lod, err=.3)
     return h
 
@@ -276,8 +277,19 @@ oldm = G_['FUV']
 uvb[mo] = (oldm[mo] - np.array([.758, .012])) / .1665 * np.array([.4, .4]) + np.array([.0, .02])
 uvb[part == 3] = np.array([.05, .05]) + .02 * (oldm[part == 3] - oldm[part == 3].mean((0, 1)))
 lipin = S_['g_lips']
+if who == 'krasue':      # all that is left of her body is a hand's breadth of neck: only that piece of the body picture ships
+    nq = sel & (part == 1)
+    q0, q1 = uvb[nq].reshape(-1, 2).min(0) - .004, uvb[nq].reshape(-1, 2).max(0) + .004
+    for k in ('col', 'nor', 'orm'):
+        im = Image.open(f'{work}/{who}_body_{k}.png').convert('RGB')
+        w_ = im.size[0]
+        im.crop((int(q0[0] * w_), int((1 - q1[1]) * w_), int(q1[0] * w_), int((1 - q0[1]) * w_))).resize((768, 384), Image.LANCZOS).save(f'{work}/{who}_neck_{k}.png')
+    uvb[nq] = (uvb[nq] - q0) / (q1 - q0)
+    print('neck uv', q0, q1)
 mats = [material('skinhead', *[f'{work}/{who}_head_{k}.png' for k in ('col', 'nor', 'orm')])]
-if os.path.exists(f'{work}/{who}_body_col.png') and who != 'krasue':
+if who == 'krasue':
+    mats.append(material('skinneck', *[f'{work}/{who}_neck_{k}.png' for k in ('col', 'nor', 'orm')]))
+elif os.path.exists(f'{work}/{who}_body_col.png'):
     mats.append(material('skinbody', *[f'{work}/{who}_body_{k}.png' for k in ('col', 'nor', 'orm')]))
 else:
     mats.append(mats[0])
@@ -342,10 +354,13 @@ tc = S_['p_teeth_co'].astype(float)
 if 'teeth' in cfg:
     tc, TF, TU = cfg['teeth'](tc, TF, TU)
 v_, F_, w_ = compact(tc, TF, merge(G_['p_teeth_W']))
-mesh(who + '_teeth', v_, F_, TU, mouth_m, W=w_, dec=.36, err=.2)
+# no light reaches the back of a mouth: teeth darken with their distance from the lips
+lipy = float(lo[LM['lipUp']][1])
+dk = lambda q: np.repeat(np.clip(.80 * np.exp(-np.clip(lipy - .008 - q[:, 1], 0, 1) / .016) + .10, 0, 1)[:, None], 3, 1)
+mesh(who + '_teeth', v_, F_, TU, mouth_m, W=w_, dec=.36, err=.2, col=dk(v_))
 GF, GU = G_['p_tongue_F'], G_['p_tongue_UV'].astype(float) * .4 + np.array([.0, .6])
 v_, F_, w_ = compact(S_['p_tongue_co'].astype(float), GF, merge(G_['p_tongue_W']))
-mesh(who + '_tongue', v_, F_, GU, mouth_m, W=w_)
+mesh(who + '_tongue', v_, F_, GU, mouth_m, W=w_, col=dk(v_))
 # ---------------------------------------------------------------- lashes and brows
 if cfg.get('lash', True) and 'p_eyelashes_F' in G_:
     lash_m = material('lash', f'{work}/lash.png', rough=.5, alpha=.38, double=True, color=cfg.get('lash_color', (.02, .016, .014)))
@@ -360,8 +375,13 @@ if cfg.get('lash', True) and 'p_eyelashes_F' in G_:
         # the lids carry the lashes through the blink
         near_ = np.argmin(((c[:, None] - lo[None, used]) ** 2).sum(-1), 1) if len(c) < 3000 else None
         md = {n: d[used][near_] for n, d in mz.items()} if near_ is not None else None
-        v_, F_ = compact(c, G_[f'p_{k}_F'])
-        use = np.unique(G_[f'p_{k}_F'][G_[f'p_{k}_F'] >= 0])
+        Fl = G_[f'p_{k}_F'].copy()
+        if k == 'eyelashes':      # the upper lids only: lower lashes read as smudged ink from a metre away
+            zc = np.where(c[Fl[:, 0]][:, 0] > 0, eyec[0][2], eyec[1][2])
+            keep_ = c[Fl[:, :3]].mean(1)[:, 2] > zc
+            Fl, u = Fl[keep_], u[keep_]
+        v_, F_ = compact(c, Fl)
+        use = np.unique(Fl[Fl >= 0])
         W_ = merge(G_[f'p_{k}_W'])[use]
         mesh(f'{who}_{k}', v_, F_, u, lash_m, W=W_, morphs={n: d[use] for n, d in md.items()} if md else None)
 

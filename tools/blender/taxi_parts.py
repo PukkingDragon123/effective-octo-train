@@ -27,7 +27,7 @@ def orient_out(ob, ref_dir):
         return ob
     n = np.mean([p.normal[:] for p in me.polygons], axis=0)
     if np.dot(n, ref_dir) < 0:
-        recalc_normals(ob, inside=True)
+        me.flip_normals()  # (recalculating an open sheet picks a side at random)
     return ob
 
 

@@ -4,8 +4,8 @@ TILE = (.28, .2838)
 yc = J('spine04')[1]
 BORDER = .085
 # ---- skirt
-nu, nv = 112, 44
-G = skirt(zw, an + .085, nu, nv, ease_=.008, pleats=7, pdepth=.013, pspan=.36, flare=.93, spare=1.03, hipz=hz + .01, pin=2, steps=420, thick=.005, bend=.14)
+nu, nv = 150, 40
+G = skirt(zw, an + .085, nu, nv, ease_=.008, pleats=7, pdepth=.010, pspan=.46, front=84, flare=.96, spare=1.0, hipz=hz + .01, pin=2, steps=420, thick=.005, bend=.14)
 x = G.x.copy()
 base = grid_faces(nv, nu, True)
 Fo = outward(base, x)

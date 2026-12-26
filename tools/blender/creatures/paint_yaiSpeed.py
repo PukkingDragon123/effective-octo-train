@@ -4,7 +4,7 @@ def shade(T, nm):
     ph = crisp(ph, None, 0.6, T, 2.0)
     ph2 = photo(A1 + 'old_african_male/old_darkskinned_male_diffuse.png', T['old'])
     L = lum(ph)[..., None]
-    col = mix(ph, L, 0.52) * hexl('d8bb9f') / hexl('d8bb9f').max() * 0.60
+    col = mix(ph, L, 0.52) * hexl('d8bb9f') / hexl('d8bb9f').max() * 0.50
     col = mix(col, mix(ph2, lum(ph2)[..., None], .3) * 1.7, 0.20)
     # blotches: sun spots (two sizes) and pale scars, broken up by noise
     big, mid = nz(T, 38, 3, 11), nz(T, 150, 3, 12)
@@ -19,7 +19,7 @@ def shade(T, nm):
     # creases hold dirt and shadow, ridges are rubbed paler
     cr = np.clip(T['cav'] / 0.00028, -1, 1)
     crw = np.clip(T['cavw'] / 0.0012, -1, 1)
-    col = col * np.exp(-0.38 * np.clip(cr, 0, 1) - 0.26 * np.clip(crw, 0, 1) + 0.22 * np.clip(-cr, 0, 1) + 0.10 * np.clip(-crw, 0, 1))[..., None]
+    col = col * np.exp(-0.55 * np.clip(cr, 0, 1) - 0.48 * np.clip(crw, 0, 1) + 0.22 * np.clip(-cr, 0, 1) + 0.10 * np.clip(-crw, 0, 1))[..., None]
     col = mix(col, col * np.array([.80, .84, .98]) * .9, np.clip(get(T, 'vein') * 0.8, 0, 1))
     # reddened lids, nose, ears; dark hollow around the eyes
     lp = np.clip(T['lips'], 0, 1)
@@ -33,6 +33,9 @@ def shade(T, nm):
         sn = nz(T, 900, 2, 9, scale=(1, .10, .10)) * np.abs(T['N'][..., 1]) + nz(T, 900, 2, 19, scale=(.1, .10, 1)) * np.abs(T['N'][..., 0]) + nz(T, 900, 2, 29, scale=(1, .1, .1)) * np.abs(T['N'][..., 2])
         sc = sstep(.45, .85, np.clip(T['scalp'], 0, 1) + .6 * sn)
         col = mix(col, hexl('a39b8d') * (.62 + 1.1 * np.clip(sn + .25, 0, 1))[..., None], sc * 0.86)
+        lt, seam = LIPS(T)
+        col = mix(col, hexl('200a08'), seam * .9)
+        col = mix(col, hexl('8f877c'), BROWS(T) * .55)
     nl_ = np.clip(T['nails'], 0, 1)
     col = mix(col, hexl('8a6c48') * (0.8 + 0.5 * nz(T, 300, 3, 6, scale=(1, 1, .3)))[..., None], nl_ * 0.75)
     # micro height: leathery cells + pores

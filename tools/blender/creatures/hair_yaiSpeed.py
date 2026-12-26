@@ -39,7 +39,7 @@ for k in range(16):
 # what came loose: temples, nape, crown
 for k, i in enumerate(roots(26, top * ((v[:, 2] < lm('browR')[2] + .05) | (v[:, 1] > headc[1] + .05)), seed=51)):
     p, nn = v[i], vn[i]
-    P = grow(p, unit(nn * .30 + np.array([0, -.8, R.uniform(-.7, .3)])), R.uniform(.10, .26), .006, ds=.010, gravity=.07, wander=.045, seed=700 + k)
-    card(P, R.uniform(.014, .024), 3, segs=8, taper=.8, wroot=.5, twist=R.normal(0, .6))
+    P = grow(p, unit(nn * .30 + np.array([0, -.8, R.uniform(-.7, .3)])), R.uniform(.06, .15), .005, ds=.008, gravity=.10, wander=.10, seed=700 + k)
+    card(P, R.uniform(.010, .017), 3, segs=8, taper=.8, wroot=.5, twist=R.normal(0, .6))
 chains = []
 extra = dict(bun=bun)

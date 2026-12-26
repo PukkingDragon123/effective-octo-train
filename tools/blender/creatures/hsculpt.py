@@ -363,5 +363,5 @@ m = {k: np.asarray(x, f32) for k, x in masks.items()}
 np.savez(f'{work}/{who}_sculpt.npz', hco=v.astype(f32), lo=lo.astype(f32), bhead=bh, btail=bt, eye=(parts['eyes'].min(0) + parts['eyes'].max(0)) / 2,
          **{f'p_{k}_co': p.astype(f32) for k, p in parts.items()}, **{'m_' + k: x for k, x in m.items()}, **{'r_' + k: x.astype(f32) for k, x in R.items()},
          **{'morph_' + k: np.asarray(x, f32) for k, x in morphs.items()}, F0=F0,
-         g_lips=grp('lips').astype(f32), g_nails=np.clip(grp('fingernails') + grp('toenails'), 0, 1).astype(f32), g_scalp=grp('scalp').astype(f32), g_nipple=grp('nipple').astype(f32))
+         g_lips=grp('lips').astype(f32), g_nails=np.clip(grp('fingernails') + grp('toenails'), 0, 1).astype(f32), g_scalp=np.clip((lowpass(grp('scalp'), 5, .7) - .5) * 1.5 + .5, 0, 1).astype(f32), g_nipple=grp('nipple').astype(f32))
 print('SCULPT', who, 'max move mm', float(np.linalg.norm(v - g['hco'], axis=1).max() * 1000))

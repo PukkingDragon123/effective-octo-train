@@ -107,7 +107,7 @@ def dent(ob, center, radius, depth):
 DECIMATE = {
     'wheel_fl': 0.34, 'wheel_fr': 0.34, 'wheel_rl': 0.34, 'wheel_rr': 0.34, 'grille': 0.42,
     'roof_sign_base': 0.42, 'bumper_inserts': 0.45, 'underbody': 0.3, 'exhaust': 0.45, 'wiper_l': 0.5,
-    'wiper_r': 0.5, 'seal_ws': 0.5, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
+    'wiper_r': 0.5, 'seal_ws': 0.75, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
     'floor': 0.5, 'centre_stack': 0.8, 'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75,
     'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 0.7,
     'light_head_r': 0.7, 'headlamp_unit_l': 0.55, 'headlamp_unit_r': 0.55, 'tail_unit_l': 0.55,
@@ -116,7 +116,7 @@ DECIMATE = {
 KEEP = {'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'dash', 'cluster', 'meter_box',
         'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display', 'cluster_glass',
         'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver', 'seatframe_pass',
-        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass'}
+        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw'}
 
 
 def decimate_part(o, ratio):
@@ -169,6 +169,16 @@ def main():
     parts_tris = sorted(((n, vlib.tri_count(o)) for n, o in list(X.items()) + list(IN.items())
                          if o.type == 'MESH'), key=lambda x: -x[1])
     log('PARTS', ' '.join(f'{n}:{c}' for n, c in parts_tris[:60]))
+    # every solid must look outward and every painted sheet must face out (the game culls back faces)
+    E.face_out([n for n in X if n in ('body', 'hood', 'trunk', 'bumper_f', 'bumper_r') or
+                n in ('door_fl', 'door_fr', 'door_rl', 'door_rr')])
+    for pool in (X, IN):
+        for n, o in pool.items():
+            if o.type == 'MESH' and not n.startswith(('glass_', 'gauge_', 'mirror_left', 'mirror_right', 'light_')) \
+                    and n not in ('glove_cav', 'body', 'hood', 'trunk', 'door_fl', 'door_fr', 'door_rl', 'door_rr'):
+                k = vlib.orient_solids(o)
+                if k:
+                    log('orient', n, k, 'of', len(o.data.polygons))
     apply_budget(X)
     apply_budget(IN)
     handles = [tuple(centroid(X[f'handle_{k}'])) for k in ('fl', 'fr', 'rl', 'rr')]

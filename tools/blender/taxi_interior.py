@@ -25,7 +25,7 @@ def orient(ob, ref_dir):
     if len(me.polygons):
         n = np.mean([p.normal[:] for p in me.polygons], axis=0)
         if np.dot(n, ref_dir) < 0:
-            recalc_normals(ob, inside=True)
+            me.flip_normals()
     return ob
 
 
@@ -282,7 +282,7 @@ class Interior:
         up = -up if up[2] < 0 else up
         self.cl_frame = (ctr, nrm, right, up)
         M = frame_matrix(ctr, right, up, nrm)   # local x right, y up, z toward the eye
-        panel = extrude_outline('cluster_panel', rounded_rect_2d(-0.215, -0.075, 0.215, 0.075, 0.025, 6), -0.03, 0.0,
+        panel = extrude_outline('cluster_panel', rounded_rect_2d(-0.215, -0.075, 0.215, 0.075, 0.025, 6), -0.03, -0.0068,
                                 plane='XY')
         add_bevel(panel, 0.003, 2, angle=30)
         apply_modifiers(panel)
@@ -335,7 +335,7 @@ class Interior:
             self.pivots[nm] = (piv, tuple(-nrm), (0, 90), 'needle')
         # warning-light strip between the dials
         strip = quad('warn_strip', (0, 0, 0), (1, 0, 0), (0, 1, 0), 0.05, 0.012, 'plastic_black')
-        strip.data.transform(M @ Matrix.Translation((0.0, -0.058, 0.0005)))
+        strip.data.transform(M @ Matrix.Translation((0.0, -0.058, -0.0062)))
         parts.append(strip)
         cl = join(parts, name='cluster')
         self.objs['cluster'] = cl
@@ -920,9 +920,13 @@ class Interior:
         bm = bmesh.new()
         bm.from_mesh(o.data)
 
+        # clean edges: cut along the limits first (deciding per face left saw teeth on the C pillars)
+        for co, no in (((0, -1.50, 0), (0, 1, 0)), ((0, 0.86, 0), (0, 1, 0)), ((0, 0, 0.86), (0, 0, 1))):
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
+
         def keep(f):
             c = f.calc_center_median()
-            return -1.12 < c.y < 0.86 and abs(c.x) < 0.87 and c.z > 0.86
+            return -1.50 < c.y < 0.86 and abs(c.x) < 0.87 and c.z > 0.86
 
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f)], context='FACES')
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')

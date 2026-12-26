@@ -392,8 +392,9 @@ class Cabin(ti.Interior):
         super().inner_trim()
         # moulded garnish around both glass openings: hides the pinch weld and the painted flange
         for nm, (P, Nn) in (('garnish_ws', self.E.ws_loop), ('garnish_rw', self.E.rw_loop)):
-            path = smooth_loop(resample(np.vstack([P, P[:1]]), 201)[:-1], 2)
-            nn = smooth_loop(self.E.normals_at(path), 7, 3)
+            path = smooth_loop(resample(np.vstack([P, P[:1]]), 401)[:-1], 4)
+            nn = smooth_loop(self.E.normals_at(path), 14, 3)
+            path, nn = path[::3], nn[::3]
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             c = path.mean(axis=0)
             prof = [(-0.0035, 0.007), (-0.0035, -0.011), (-0.008, -0.017), (-0.015, -0.017), (-0.0195, -0.010), (-0.020, 0.004),

@@ -67,7 +67,7 @@ def mouth(name, tooth, gum, tongue, cavity, plaque=.6):
     sv(o, f'{work}/{name}_mouth.png')
 
 
-mouth('yaiSpeed', '2a1712', '5a2a26', '6e3a34', '3a1614', 1.2)
+mouth('yaiSpeed', '1a0d0a', '5a2a26', '6e3a34', '3a1614', 1.2)
 mouth('pret', '8f7a4c', '4a2420', '4b2a2a', '260f0e', 1.4)
 mouth('krasue', 'cfc0a4', '8a3230', '9a4440', '5c1b1a', .7)
 mouth('nangTani', 'd9cfbb', '6e2c2c', '7c3a3a', '1c0908', .6)

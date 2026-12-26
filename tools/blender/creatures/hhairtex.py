@@ -34,12 +34,12 @@ for k, (n, w, clump, stray, fat) in enumerate(LOCKS):
             b = nv + a * 3 + q
             F += [np.stack([b, b + 1, b + 3], 1), np.stack([b + 1, b + 4, b + 3], 1)]
         V.append(ring.reshape(-1, 3))
-        C_.append(np.repeat((R.uniform(.55, 1.0) * (.72 + .28 * t))[:, None], 3, 1).reshape(-1))
+        C_.append(np.repeat(((R.uniform(.30, 1.0) ** 1.2) * (.72 + .28 * t))[:, None], 3, 1).reshape(-1))
         nv += len(P) * 3
 V, F, C_ = np.concatenate(V), np.concatenate(F), np.concatenate(C_)
 b = BVH(V, F)
 SS = 4
-acc, al = np.zeros((N * N, 3)), np.zeros(N * N)
+acc, al, an = np.zeros((N * N, 3)), np.zeros(N * N), np.zeros((N * N, 3))
 rj = np.random.RandomState(1)
 for s in range(SS * SS):
     ox, oy = ((s % SS) + .5) / SS, ((s // SS) + .5) / SS
@@ -56,6 +56,7 @@ for s in range(SS * SS):
     c = C_[tr].mean(1) * lit * (.55 + .45 * np.clip((z + .035) / .07, 0, 1))     # deeper hairs sit in the shade of the others
     acc[h] += c[:, None]
     al[h] += 1
+    an[h] += n
 rgb = acc / np.maximum(al, 1)[:, None]
 a = al / (SS * SS)
 rgb = rgb.reshape(N, N, 3)
@@ -64,4 +65,10 @@ rgb = dilate(rgb, m)
 # keep thin hairs alive through the alpha test and the mip levels
 a = np.clip(a.reshape(N, N) * 1.7, 0, 1)
 Image.fromarray((np.dstack([np.clip(rgb, 0, 1) ** .4545, a]) * 255 + .5).astype(np.uint8)).save(out)
+n = an.reshape(N, N, 3)
+n = dilate(n / np.maximum(al.reshape(N, N), 1)[..., None], m)
+n[..., :2] *= .62
+n[..., 2] = np.maximum(n[..., 2], .35)
+n /= np.linalg.norm(n, axis=-1, keepdims=True)
+Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)).save(out.replace('.png', '_nor.png'))
 print('HAIRTEX', out, 'cover', a.mean().round(3))

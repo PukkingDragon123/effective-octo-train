@@ -89,26 +89,33 @@ Rebuild: `python3 -I tools/photobash/fetch.py --raw <dir>` then
 | Smear002 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Smear002> | blood_smear* |
 | Smear005 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Smear005> | blood_smear* |
 | Fingerprints004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Fingerprints004> | blood_handprint* |
-| LeafSet024 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet024> | foliage atlases (small ovate leaves, reference 6) |
-| LeafSet022 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet022> | foliage atlases (elongated leaves) |
-| LeafSet023 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet023> | foliage atlases (pointed leaves) |
-| LeafSet018 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet018> | foliage atlases (broad leaves) |
-| LeafSet013 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet013> | foliage atlases (lanceolate leaflets) |
-| LeafSet004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet004> | foliage atlases (heart leaves, vines) |
+| LeafSet024 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet024> | foliage_world (small ovate leaves) |
+| LeafSet022 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet022> | foliage_world (elongated leaves) |
+| LeafSet023 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet023> | foliage_world (pointed leaves) |
+| LeafSet018 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet018> | foliage_world (broad leaves) |
+| LeafSet013 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet013> | foliage_world (lanceolate leaflets) |
+| LeafSet004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet004> | foliage_world (heart leaves: creepers, hanging vines) |
 | LeafSet017 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet017> | vine atlas (ivy) |
 | LeafSet030 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet030> | dead leaves (foliage_world dead-twig slot) |
 | LeafSet012 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet012> | dead leaves (foliage_world dead-twig slot) |
-| Foliage001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage001> | grass_card* (blades) |
-| Foliage002 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage002> | grass_card* (seed heads) |
-| Foliage006 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage006> | grass_card* (strands) |
-| StickSet001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=StickSet001> | foliage atlases (twigs) |
+| Foliage001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage001> | grass_card*, foliage_world (blades) |
+| Foliage002 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage002> | grass_card*, foliage_world (seed heads) |
+| Foliage006 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage006> | grass_card*, foliage_world (strands) |
+| StickSet001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=StickSet001> | foliage atlases, foliage_world (twigs) |
+| LeafSet008 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet008> | foliage_world (leaves) |
+| LeafSet011 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet011> | foliage_world (leaves) |
+| LeafSet014 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet014> | foliage_world (leaves) |
+| Foliage008 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Foliage008> | foliage_world (undergrowth) |
 | anthurium_botany_01 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/anthurium_botany_01> | leaf_tropical*, foliage_world (broad tropical leaves) |
-| fern_02 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/fern_02> | leaf_fern*, foliage_world fern / epiphyte |
-| jacaranda_tree | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/jacaranda_tree> | foliage_world rain-tree slot (bipinnate leaves) |
+| fern_02 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/fern_02> | leaf_fern*, foliage_world (ferns, epiphytes) |
+| jacaranda_tree | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/jacaranda_tree> | foliage_world (rain tree: bipinnate leaves) |
+| island_tree_01 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/island_tree_01> | foliage_world (glossy broad tree leaves) |
+| pachira_aquatica_01 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/pachira_aquatica_01> | foliage_world (palmate kapok leaves) |
+| weed_plant_02 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/weed_plant_02> | foliage_world (undergrowth herb) |
 | island_tree_02 | Poly Haven | Rob Tuytel, Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/island_tree_02> | leaf_tropical*, foliage clusters |
-| potted_plant_02 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/potted_plant_02> | foliage_world elephant-ear slot, leaf_tropical heart |
-| shrub_02 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/shrub_02> | leaf_bamboo* (narrow leaves) |
-| shrub_04 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/shrub_04> | foliage clusters (small leaves) |
+| potted_plant_02 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/potted_plant_02> | foliage_world (taro / elephant ear), leaf_tropical heart |
+| shrub_02 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/shrub_02> | leaf_bamboo*, foliage_world (narrow leaves) |
+| shrub_04 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/shrub_04> | foliage clusters, foliage_world (small leaves) |
 | dry_branches_medium_01 | Poly Haven | Rico Cilliers | CC0 1.0 | <https://polyhaven.com/a/dry_branches_medium_01> | twig bark in foliage atlases |
 | FlowerSet001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=FlowerSet001> | flower_atlas (white daisy heads: chrysanthemum, jasmine petal texture, centres) |
 | flower_gazania | Poly Haven | James Ray Cock, Jenelle van Heerden | CC0 1.0 | <https://polyhaven.com/a/flower_gazania> | flower_atlas (petal scans: chrysanthemum, rose, lotus, jasmine petals) |

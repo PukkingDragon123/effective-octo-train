@@ -155,7 +155,6 @@ def face_z(x, y, r=.012): k = (np.abs(SKQ[:, 0] - x) < r) & (np.abs(SKQ[:, 1] - 
 for m in (1, -1):
     for z0, w_, c_ in ((-.070, .040, 2), (-.098, .034, 9)):
         q = np.array([hd(m * .078, -.015, z0 + .035), hd(m * .070, .06, z0 - .005), hd(m * .052, .15, z0 - .018), hd(m * .030, .235, z0 + .002), hd(m * .020, .275, z0 + .014)]); s = np.linspace(0, 1, 14); p = np.stack([spline(s, np.c_[np.linspace(0, 1, 5), q[:, i]]) for i in range(3)], 1); strip(p, np.repeat((RP @ V3(m, 0, -.25))[None], 14, 0), w_ * SKS * .95, 'jaw', c_, 7, thick=.012, jag=(.02, .02), tint=.85)
-    s = np.linspace(0, 1, 10); xs, ys = np.interp(s, [0, .5, 1], [m * .046, m * .044, m * .026]), np.interp(s, [0, 1], [-.045, .150]); zs = np.array([face_z(x, y) for x, y in zip(xs, ys)]); zs = np.convolve(np.pad(zs, 2, 'edge'), np.ones(5) / 5, 'valid') + .007; p = np.stack([hd(*c) for c in zip(xs, ys, zs)]); strip(p, np.repeat((RP @ V3(m * .35, .1, 1))[None], 10, 0), .036 * SKS, 'head', 5, 5, jag=(.03, .05), tint=.8)
     p = np.stack([np.linspace(0, 1, 10)] * 3, 1) * (hd(m * .082, .09, -.02) - hd(m * .108, -.05, .02)) + hd(m * .108, -.05, .02); strip(p, np.repeat((RP @ V3(m, 0, .1))[None], 10, 0), .030 * SKS, 'head', 10, 4, jag=(.03, .06), tint=.9)
 for y_ in (.15, .17, .235): coil(hd(0, y_, -.030), RP @ V3(0, 1, .1), .10, 2, 'jaw' if y_ > .2 else 'head', rt=.0075 if y_ > .2 else .009, seg=16, sides=4, ell=(.70 if y_ < .2 else .42, .85 if y_ < .2 else .28), side=RP @ V3(0, 0, 1), jit=.02)
 # red thread: neck, muzzle, horn roots, across the body, frayed ends hanging
@@ -179,6 +178,7 @@ for m, S_ in ((1, 'R'), (-1, 'L')):
         for a in rng.uniform(-1.3, 1.3, 3): d = V3(m * np.cos(a), np.sin(a), 0); nail(c * [m, 1, 1] + d * r + V3(0, 0, rng.uniform(-.05, .05)), d, b_ + S_, rng.uniform(.008, .012))
 for x_, y_ in ((.03, .0), (-.035, .02), (.012, .07), (-.01, -.04)): nail(hd(x_, y_, .100), RP @ V3(0, .1, 1), 'head', .011)
 
+HP = np.array([(.050, 1.335, 1.330), (.150, 1.335, 1.372), (.34, 1.295, 1.410), (.54, 1.205, 1.465), (.70, 1.060, 1.550), (.770, .880, 1.655), (.735, .690, 1.765), (.635, .540, 1.865)])
 # ------------------------------------------------------------------ cloth: scraps of an old cotton yantra cloth (blank: no drawing is made up), alpha-cut ragged edges
 CL = dict(V=[], F=[], UV=[], N=[], B=[], T=[]); cn = 0
 def cloth(p0, u_, v_, n_, w, L, bone, nu=6, nv_=9, cell=0, wt=None):
@@ -187,7 +187,7 @@ def cloth(p0, u_, v_, n_, w, L, bone, nu=6, nv_=9, cell=0, wt=None):
 p, n = neck_pt(np.array(2.6), np.array(.50), .05); cloth(p, V3(.2, .95, .1), V3(.2, 0, -1), norm(n), .26, .34, 'neck1', cell=0)
 p, n = neck_pt(np.array(-1.9), np.array(.42), .055); cloth(p, V3(0, 1, .1), V3(-.4, 0, -1), norm(n), .20, .30, 'neck1', cell=1)
 for th, y, w, L, c in ((1.15, -.12, .30, .42, 2), (-.95, .24, .24, .36, 3), (-1.25, -.48, .26, .34, 0), (.35, -.80, .22, .30, 1)): cloth(torso_pt(np.array(th), np.array(y), .062), V3(0, 1, 0), np.cross(V3(0, 1, 0), torso_n(np.array(th), np.array(y))) * (1 if th > 0 else -1), torso_n(np.array(th), np.array(y)), w, L, None, cell=c, wt=(RIBS, wt_rib))
-cloth(hd(.0, -.02, .125), RP @ V3(1, 0, 0), RP @ V3(0, 1, -.1), RP @ V3(0, 0, 1), .17, .30, 'head', cell=2)
+for m, L_ in ((1, .30), (-1, .22)): cloth(HP[1] * [m, 1, 1] + V3(m * .05, .055, -.05), V3(1, 0, 0), V3(0, .1, -1), V3(0, 1, 0), .10, L_, 'head', nu=4, cell=2 if m > 0 else 1)
 
 # ------------------------------------------------------------------ core: packed ash, resin and hair, hooves, coals; high mesh for the bake
 def sd_torso(p):
@@ -209,9 +209,8 @@ def coal(c, r, n=3, seed=0):
     t = (1 + 5 ** .5) / 2; v = np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)], float); f = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
     for _ in range(n): v, f = subdiv(v, f)[:2]
     v = norm(v); v = v * (1 + .30 * fbm(v * 1.0 + seed, 1.6, 4, seed=seed))[:, None]; return c + v * r, f
-COALS = [coal(hd(m * .046, .020, .050), .0235 * SKS, 4, 5 + m) for m in (1, -1)] + [coal(hd(0, .03, -.055), .040 * SKS, 4, 9), coal(hd(0, .10, -.060), .026 * SKS, 4, 12)]
+COALS = [coal(hd(m * .058, .016, .050), .0265 * SKS, 4, 5 + m) for m in (1, -1)] + [coal(hd(0, .03, -.055), .040 * SKS, 4, 9), coal(hd(0, .10, -.060), .026 * SKS, 4, 12)]
 # horns: a water buffalo's flat, ridged crescent, wide and swept back
-HP = np.array([(.050, 1.335, 1.330), (.150, 1.335, 1.372), (.34, 1.295, 1.410), (.54, 1.205, 1.465), (.70, 1.060, 1.550), (.770, .880, 1.655), (.735, .690, 1.765), (.635, .540, 1.865)])
 def horn(m, nu, nw, hi):
     s = np.linspace(0, 1, nu); k = np.linspace(0, 1, len(HP)); from scipy.interpolate import CubicSpline
     cs = CubicSpline(k, HP); c = cs(s); t = norm(cs(s, 1)); up = V3(0, .15, 1); n = norm(up - t * (t @ up)[:, None]); b = np.cross(t, n); a = np.linspace(0, 2 * np.pi, nw, endpoint=False); r = np.interp(s, [0, .06, .25, .6, .9, 1], [.070, .072, .062, .045, .018, .003]); tri_ = 1 + .16 * np.cos(3 * a) + .06 * np.cos(2 * a); tw = .5 * s; L = np.linalg.norm(np.diff(c, axis=0), axis=1).sum(); R_ = r[:, None] * tri_[None]

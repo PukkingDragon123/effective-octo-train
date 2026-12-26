@@ -17,7 +17,7 @@ def drift(r, t):
     r.move('neck01', [.030 * loopn(t, T, 1), .015 * loopn(t, T, 2), .035 * loopn(t, T, 3, 2)])
     head(r, 12 * loopn(t, T, 4), -4 + 5 * loopn(t, T, 5), 9 * loopn(t, T, 6))
     eyes(r, 7 * loopn(t, T, 7, 5), 3 * loopn(t, T, 8, 5))
-    jaw(r, 1.5 + 1.5 * loopn(t, T, 9, 4))
+    jaw(r, .5 + .5 * loopn(t, T, 9, 4))
 
 
 def sniff(r, t):

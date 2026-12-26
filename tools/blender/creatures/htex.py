@@ -254,6 +254,46 @@ def NOSE(T):
     return near(T, (L_('alarR') + L_('alarL') + L_('noseTip')) / 3, .55 * UNIT, (1, .6, 1))
 
 
+def BROWS(T, tilt=0., lift=0., pic='eyebrow010'):
+    """the MakeHuman brow strips pressed onto the skin: hair coverage 0..1 per texel"""
+    c = s['p_eyebrows_co'].astype(np.float64).copy()
+    c[:, 2] += lift - tilt * (np.abs(c[:, 0]) - .030)
+    F_, U_ = g['p_eyebrows_F'], g['p_eyebrows_UV'].astype(np.float64)
+    q = F_[:, 3] >= 0
+    f3 = np.concatenate([F_[:, [0, 1, 2]], F_[q][:, [0, 2, 3]]])
+    u3 = np.concatenate([U_[:, [0, 1, 2]], U_[q][:, [0, 2, 3]]])
+    m = T['mask'] & (np.minimum(np.linalg.norm(T['P'] - L_('browR'), axis=-1), np.linalg.norm(T['P'] - L_('browL'), axis=-1)) < 1.4 * UNIT)
+    p, n = T['P'][m].astype(np.float64), T['NL'][m].astype(np.float64)
+    t, i = BVH(c, f3).rays(p - n * .006, n, 0, .016)
+    out, h = np.zeros(m.sum(), f32), i >= 0
+    k = i[h]
+    x = (p - n * .006 + n * t[:, None])[h]
+    A_, e1, e2 = c[f3[k, 0]], c[f3[k, 1]] - c[f3[k, 0]], c[f3[k, 2]] - c[f3[k, 0]]
+    q_ = x - A_
+    a, b2, d_, e, f_ = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1), (q_ * e1).sum(1), (q_ * e2).sum(1)
+    dn = a * d_ - b2 * b2 + 1e-30
+    v1, v2 = (d_ * e - b2 * f_) / dn, (a * f_ - b2 * e) / dn
+    uv = (u3[k] * np.stack([1 - v1 - v2, v1, v2], 1)[..., None]).sum(1)
+    al = np.asarray(Image.open(packs + f'/makehuman_system_assets_cc0/eyebrows/{pic}/{pic}.png').convert('RGBA'), f32)[..., 3] / 255
+    H, W = al.shape
+    out[h] = map_coordinates(al, [(1 - uv[:, 1]) * H - .5, uv[:, 0] * W - .5], order=1, mode='nearest')
+    r = np.zeros(T['mask'].shape, f32)
+    r[m] = out
+    return r
+
+
+def LIPS(T):
+    """(tint 0..1 strongest at the lip line and fading outward, darkness of the line where the lips meet)"""
+    a, b_ = (L_('lipUp') + L_('lipLo')) / 2, (L_('mouthR') + L_('mouthL')) / 2
+    xm = abs(L_('mouthR')[0] - L_('mouthL')[0]) / 2
+    x = T['P'][..., 0] - b_[0]
+    d = T['P'][..., 2] - (a[2] + (b_[2] - a[2]) * np.clip(x / xm, -1, 1) ** 2)
+    lp = np.clip(T['lips'], 0, 1)
+    k = sstep(.30, 1.0, lp) * (.45 + .55 * gauss(d, .0052 * UNIT / .030))
+    inside = sstep(.30, .06, np.clip(T['ao'], 0, 1)) * near(T, a, .75 * UNIT, (.7, .5, 1.6))
+    return k, np.clip(inside, 0, 1)
+
+
 exec(open(f'{os.path.dirname(os.path.abspath(__file__))}/paint_{who}.py').read())
 
 ONLY = os.environ.get('ONLY', '')

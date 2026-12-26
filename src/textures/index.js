@@ -27,6 +27,7 @@ import {
   loadPhotoManifest, photoEntry, photoLoaded, loadPhoto, loadPhotos, photoStats, photoManifest,
   setPhotoTexturesEnabled, photoTexturesEnabled, placeholderTexture, swapTextureImage, photoPendingTexture, photoPendingPromise,
 } from './photo.js';
+import { CARDS } from '../world/foliageSlots.js'; // plain data, no imports
 
 export { FONTS, FOLIAGE_ATLAS, ROAD_MARKINGS, FLOWER_ATLAS, PRINTED_CATALOGUE, setPhotoTexturesEnabled };
 /** Linear mean of the tintable photo detail maps (galv, plastic_worn, rubber_worn, ceramic, paper_worn, stem_fibre). */
@@ -34,22 +35,17 @@ export { DETAIL_MEAN } from './mat_extra.js';
 export const fontsReady = loadFonts;
 
 /**
- * Photobashed world foliage atlas tex('foliage_world'): the SAME 5x5 slot layout as
- * src/world/foliageAtlas.js (slot i at column i % 5, row floor(i / 5) from the top; slot = 1/5 of the
- * texture; base at the slot's bottom centre, vines hang from the top, banana midribs run bottom->top).
- * Swap it in only when hasPhotoTexture('foliage_world') (its procedural fallback is transparent).
+ * World foliage atlas tex('foliage_world'): sprays of scanned leaves baked at true scale by tools/foliage
+ * (card table with uv rects, metres and anchors: src/world/foliageSlots.js).
  */
 export const WORLD_FOLIAGE = {
   key: 'foliage_world',
   normalKey: 'foliage_world_normal',
-  grid: 5,
-  slots: ['broadA', 'broadB', 'rain', 'fig', 'bamboo', 'banana', 'bananaDead', 'palm', 'fern', 'grass',
-    'elephant', 'vines', 'shrub', 'deadTwigs', 'epiphyte', 'tallGrass', 'small', 'smallDark'],
-  /** uv rect {u0,v0,u1,v1} of a slot index or name (same as world slotRect, inset 1 texel at 2048). */
+  slots: Object.keys(CARDS),
+  /** uv rect {u0,v0,u1,v1} of a slot index or name. */
   rect(slot) {
-    const i = typeof slot === 'string' ? this.slots.indexOf(slot) : slot;
-    const g = this.grid, x = i % g, y = Math.floor(i / g), e = 1 / 2048;
-    return { u0: x / g + e, u1: (x + 1) / g - e, v0: 1 - (y + 1) / g + e, v1: 1 - y / g - e };
+    const [u0, v0, u1, v1] = CARDS[typeof slot === 'string' ? slot : this.slots[slot]];
+    return { u0, v0, u1, v1 };
   },
 };
 

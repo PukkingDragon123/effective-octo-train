@@ -88,16 +88,16 @@ V, FF, U, NN, W, CH = [], [], [], [], [], []
 nv = 0
 
 
-def resample(P, n):
+def resample(P, n, pw=1.0):
     s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-    t = np.linspace(0, s_[-1], n)
+    t = np.linspace(0, 1, n) ** pw * s_[-1]
     return np.stack([np.interp(t, s_, P[:, k]) for k in range(3)], 1), s_[-1]
 
 
-def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, twist=0., flip=False, vr=(0, 1), wroot=1.0, across=3, both=False):
+def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, twist=0., flip=False, vr=(0, 1), wroot=1.0, across=3, both=False, dense=1.35):
     """a strip along P: `across` vertices wide, bowed outward; normals blend from the skull to the strip so the light rolls over the lock"""
     global nv
-    P, L = resample(P, segs + 1)
+    P, L = resample(P, segs + 1, dense)       # shorter spans where it bends over the skull
     if both:      # a short first span, so the turn in the picture falls on a row of vertices
         q = np.r_[0, .08, .16, np.linspace(.16, 1, segs)[1:]]
         P = np.stack([np.interp(q, np.linspace(0, 1, len(P)), P[:, k]) for k in range(3)], 1)
@@ -116,17 +116,23 @@ def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, t
     if twist:
         a = np.linspace(0, twist, len(P))[:, None]
         nn, S = nn * np.cos(a) + S * np.sin(a), S * np.cos(a) - nn * np.sin(a)
-    t = np.linspace(0, 1, len(P)) if not both else q
+    t = np.linspace(0, 1, len(P)) ** dense if not both else np.interp(q, np.linspace(0, 1, 40), np.linspace(0, 1, 40) ** dense)
     w = width * (np.clip(t / .08, 0, 1) * (1 - wroot) + wroot) * (1 - (1 - taper) * t)
     x = np.linspace(-1, 1, across)
     pts = P[:, None] + S[:, None] * (x[None, :, None] * w[:, None, None] / 2) - nn[:, None] * ((x ** 2)[None, :, None] * curve * w[:, None, None])
-    nr = nn[:, None] + S[:, None] * (x[None, :, None] * .75)
+    q_ = pts.reshape(-1, 3)
+    sq, nq, _ = surface(q_)
+    sc_ = np.repeat(np.clip(surface(P)[0], .0012, .03), across)
+    want = np.maximum(sc_ * (1 - .35 * np.tile(x ** 2, len(P))), .0012)
+    push = np.where((np.repeat(sd, across) < .03) & (sq < want) & (sq > -.03), want - sq, 0)
+    pts = (q_ + nq * push[:, None]).reshape(pts.shape)
+    nr = nn[:, None] + S[:, None] * (x[None, :, None] * (.22 + .5 * far)[:, None])
     nr /= np.linalg.norm(nr, axis=-1, keepdims=True)
     u0 = tile * .25 + .006
     uu = (x * (-1 if flip else 1) * .5 + .5) * .238 + u0
     tv = vr[0] + (vr[1] - vr[0]) * t
     if both:      # single hairs at the root too: start in the ragged end of the picture, turn back, run to the end again
-        tv = np.where(t < .16, .97 - .42 * t / .16, .55 + .45 * (t - .16) / .84)
+        tv = np.where(q < .16, .97 - .42 * q / .16, .55 + .45 * (q - .16) / .84)
     uv = np.stack(np.broadcast_arrays(uu[None], (1 - tv)[:, None]), -1)
     V.append(pts.reshape(-1, 3))
     NN.append(nr.reshape(-1, 3))
@@ -146,12 +152,12 @@ def parting(px, comb, n=13, L=(.4, .6), wd=.046, tile=0, lift=.006, **k):
     y0, y1 = v[hl_][:, 1].max(), headc[1] - .055
     for sg in (-1, 1):
         for q in range(n):
-            y = y0 + (y1 - y0) * q / (n - 1)
+            y = y0 - .004 + (y1 - y0) * q / (n - 1)
             c = hl_[np.argmin(np.abs(v[hl_][:, 1] - y) - v[hl_][:, 2] * .02)]
             p = np.array([px + sg * .0015, v[c][1], v[c][2]])
             d = np.array([sg, -.25 - .5 * (q == n - 1), .15])
             P = grow(p, d, R.uniform(*L), lift * (1 + .3 * (q % 2)), seed=1500 + q + 40 * (sg > 0), **k)
-            card(P, wd * R.uniform(.9, 1.1), tile, segs=11, taper=R.uniform(.5, .8), flip=R.rand() < .5, wroot=1.0)
+            card(P, wd * R.uniform(.9, 1.1), 2 if q == 0 else tile, segs=12, taper=R.uniform(.5, .8), flip=R.rand() < .5, wroot=1.0, dense=1.7, both=q < 2)
 
 
 exec(open(f'{HERE}/hair_{who}.py').read())
