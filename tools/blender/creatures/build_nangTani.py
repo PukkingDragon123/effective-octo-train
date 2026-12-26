@@ -7,7 +7,7 @@ cfg['morphs'] = {
 cfg['eye'] = {'iris': 1.22}
 
 
-cfg['body_dec'] = (1, .46, 1)
+cfg['body_dec'] = (1, .66, 1)      # (the hands fill the screen in a grab)
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
 _hc = cloaked(S_['bhead'][src.index('foot.R')][2] + .20, S_['bhead'][src.index('upperarm01.R')][2] - .105, ['skirt', 'breast'])
 # the pleats of the sabai sink between shoulder and neck: the skin right under it is left out, away from its two edges
@@ -15,7 +15,7 @@ _sb = _cl['sabai_v'].astype(float)
 _nc = 29
 _d, _i = cKDTree(_sb).query(lo)
 _col = _i % _nc
-_cv = (_d < .028) & (_col >= 3) & (_col <= _nc - 4) & (lo[:, 2] > S_['bhead'][src.index('upperarm01.R')][2] - .12)
+_cv = (_d < .030) & (_col >= 4) & (_col <= _nc - 5) & (lo[:, 2] > S_['bhead'][src.index('upperarm01.R')][2] - .12)
 
 
 def _hide(lo_, F_, fc, part):
@@ -123,14 +123,14 @@ def jasmine():
         W[nh:, names.index('hairF_1')] = f
         W[nh:, names.index('head')] = 1 - f
     m = material('cloth_jasmine', rough=.62, double=True)
-    mesh(who + '_jasmine', V_, F_, np.zeros((len(F_), 4, 2)), m, W=W, N=N_, col=np.clip(C_, 0, 1), lod=.10, err=.9, dec=.74)
+    mesh(who + '_jasmine', V_, F_, np.zeros((len(F_), 4, 2)), m, W=W, N=N_, col=np.clip(C_, 0, 1), lod=.10, err=.9, dec=.66)
 
 
 def build():
     add_hair((.026, .021, .019), .42, lod=.15)
     gr, go = fabric('cloth_green', 'green'), fabric('cloth_gold', 'gold', metal=1.0)
-    add_cloth('skirt', [gr, go], lod=.13, dec=.50)
-    add_cloth('breast', gr, lod=.07, dec=.40)
-    add_cloth('sabai', [gr, go], lod=.16, dec=.8, chain=('tail', 'tail_w', 'tail_chain', 'spine03'))
+    add_cloth('skirt', [gr, go], lod=.13, dec=.42)
+    add_cloth('breast', gr, lod=.07, dec=.30)
+    add_cloth('sabai', [gr, go], lod=.16, dec=.66, chain=('tail', 'tail_w', 'tail_chain', 'spine03'))
     add_cloth('belt', [gr, go], lod=.25, dec=.8)
     jasmine()

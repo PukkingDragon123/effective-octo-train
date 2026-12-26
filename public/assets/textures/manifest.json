@@ -1989,7 +1989,7 @@
   },
   "foliage_world": {
    "alpha": true,
-   "bytes": 2390774,
+   "bytes": 2389298,
    "file": "foliage/foliage_world.webp",
    "size": [
     4096,
@@ -1999,7 +1999,7 @@
    "wrap": "clamp"
   },
   "foliage_world_normal": {
-   "bytes": 373962,
+   "bytes": 373672,
    "file": "foliage/foliage_world_normal.webp",
    "size": [
     2048,
@@ -2831,6 +2831,6 @@
    "srgb": false
   }
  },
- "totalBytes": 43458836,
+ "totalBytes": 43457070,
  "version": 1
 }

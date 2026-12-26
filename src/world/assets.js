@@ -5,7 +5,7 @@
 // world simply uses its procedural rocks and roots.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { paintedMaterial, releaseGLTFImages } from '../render/index.js';
+import { paintedMaterial, streamGLTF, dropParser } from '../render/index.js';
 
 const SETS = {
   rocks: ['rock_moss_set_01', 'rock_moss_set_02'],
@@ -24,7 +24,7 @@ let _loading = null;
 export function loadWorldAssets(onProgress = null) {
   if (_loading) return _loading;
   _loading = (async () => {
-    const loader = new GLTFLoader();
+    const loader = streamGLTF(new GLTFLoader()); // pictures are decoded near the camera (render/textureStream.js)
     const base = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) || './';
     const jobs = [];
     for (const [kind, ids] of Object.entries(SETS)) for (const id of ids) jobs.push([kind, id]);
@@ -33,7 +33,7 @@ export function loadWorldAssets(onProgress = null) {
       jobs.map(async ([kind, id]) => {
         try {
           const url = `${base}assets/props/polyhaven/${id}.glb`;
-          const gltf = releaseGLTFImages(await loader.loadAsync(url), url);
+          const gltf = dropParser(await loader.loadAsync(url));
           WORLD_ASSETS[kind].push(...extract(gltf, id, kind));
         } catch (e) {
           console.warn('[world] optional asset', id, 'not loaded:', e?.message || e);

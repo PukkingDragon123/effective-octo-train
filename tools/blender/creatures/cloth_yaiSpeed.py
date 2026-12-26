@@ -13,9 +13,22 @@ UV = skirt_uv(G, x, 1, TILE)
 if (F_ != grid_faces(nv, nu, True)).any():
     UV = UV[:, ::-1]
 shade = 1 - .25 * sstep(.75, 1, rowk) * (.6 + fbm(x, 18, 3, seed=3))
-_ws = body_weights(x, 26)
-_k = (.80 * sstep(hz + .03, hz - .06, x[:, 2]))[:, None]
-piece('sarong', x, F_, UV, skirt_weights(x, hz + .02, kn, an, .055) * (1 - _k) + _ws * _k, np.c_[shade, shade * .97, shade * .92])
+# made to run in: each leg carries its own half of the cloth, the middle is drawn between them like a pulled-up sarong,
+# and the back of the hem gives way to the calf
+from scipy.ndimage import gaussian_filter
+_leg = sstep(hz + .035, hz - .055, x[:, 2])
+_r = sstep(-.075, .075, x[:, 0])
+_fr = sstep(-.03, .03, x[:, 1] - J('lowerleg01.R')[1])
+_lw = sstep(kn + .05, kn - .05, x[:, 2]) * (.55 * (1 - _fr) + .04)
+_W = np.zeros((len(x), len(bones)))
+_W[:, bones.index('root')] = 1 - _leg
+for _q, _s in (('R', _r), ('L', 1 - _r)):
+    _u = sstep(hz - .06, hz - .14, x[:, 2])
+    _W[:, bones.index('upperleg01.' + _q)] = _leg * _s * (1 - _lw) * (1 - _u)
+    _W[:, bones.index('upperleg02.' + _q)] = _leg * _s * (1 - _lw) * _u
+    _W[:, bones.index('lowerleg01.' + _q)] = _leg * _s * _lw
+_W = gaussian_filter(_W.reshape(nv, nu, -1), (1.2, 2.2, 0), mode=('nearest', 'wrap', 'nearest')).reshape(len(x), -1)
+piece('sarong', x, F_, UV, _W / _W.sum(1, keepdims=True), np.c_[shade, shade * .97, shade * .92])
 # ---- the rolled waist, tucked in at the front
 n = 72
 wr = section(zw - .002, n, .010)
@@ -89,6 +102,11 @@ for q in 'RL':      # the arms must not drag the cloth along
     for b_ in ('upperarm01.', 'upperarm02.', 'shoulder01.', 'lowerarm01.', 'lowerarm02.', 'wrist.'):
         wb[:, bones.index('spine01')] += wb[:, bones.index(b_ + q)]
         wb[:, bones.index(b_ + q)] = 0
+for b_ in bones:      # nor the thighs: the hem hangs from the hips
+    if b_.startswith('upperleg'):
+        wb[:, bones.index('root')] += .8 * wb[:, bones.index(b_)]
+        wb[:, bones.index(b_)] *= .2
+wb = gaussian_filter(wb.reshape(nv, nu, -1), (1, 1.5, 0), mode=('nearest', 'wrap', 'nearest')).reshape(len(x), -1)
 piece('blouse', x, Fo, UV, wb, np.c_[shade, shade * .96, shade * .86])
 # ---- the two straps over the shoulders
 for sg in (1, -1):

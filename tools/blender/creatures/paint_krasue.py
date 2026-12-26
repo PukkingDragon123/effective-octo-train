@@ -22,7 +22,8 @@ def shade(T, nm):
     col = mix(col, hexl('17100e'), np.clip(br * 2.2, 0, 1) * .88)
     # scalp black under wet hair
     sn = strands(T, (.75, -.55, -.45), 9)
-    sc = sstep(.34, .72, np.clip(T['scalp'], 0, 1) + .50 * sn + .14 * nz(T, 60, 2, 39))
+    _sp = np.clip(T['scalp'], 0, 1)
+    sc = sstep(.20, .52, _sp + (.50 * sn + .14 * nz(T, 60, 2, 39)) * sstep(.02, .30, _sp))
     col = mix(col, hexl('17120f') * (1 + 1.1 * sn)[..., None], sc * .97)
     cr = np.clip(T['cav'] / 0.00025, -1, 1)
     col = col * np.exp(-0.30 * np.clip(cr, 0, 1) + 0.05 * np.clip(-cr, 0, 1))[..., None]

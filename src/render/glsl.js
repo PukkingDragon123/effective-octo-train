@@ -295,9 +295,10 @@ vec3 dlbApplyFog(vec3 col, vec3 wp, vec2 fragXY) {
   // ground mist rolls in drifts: much stronger contrast than the fog above it
   float nmG = mix(1.0, 0.08 + 2.0 * nn * nn, min(dlbFogNoise * 1.3, 1.0));
   vec2 o2 = dlbFogOptical2(ro, rd, d);
-  // slightly clearer air right around the viewer (cabin, hood, first metres of road); beyond
-  // ~5 m the density is the physical one, so fog thickens naturally with distance
-  o2 = max(o2 - dlbFogOptical2(ro, rd, min(d, 5.0)) * 0.5, vec2(0.0));
+  // no mist inside the cabin or on the hands (first 2 m), thinner air over the hood and the first
+  // metres of road; beyond ~5 m the density is the physical one, so fog thickens with distance
+  float dn = min(d, 5.0);
+  o2 = max(o2 - dlbFogOptical2(ro, rd, dn) * (0.5 + 0.5 * min(2.0 / max(dn, 1e-3), 1.0)), vec2(0.0));
   float od = o2.x * nm + o2.y * nmG;
   float T = exp(-od);
 #ifdef DLB_FOG_ADDITIVE

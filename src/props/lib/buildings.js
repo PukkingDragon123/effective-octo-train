@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { paintedMaterial, releaseGLTFImages } from '../../render/index.js';
+import { paintedMaterial, streamGLTF, dropParser } from '../../render/index.js';
 import { mat } from './materials.js';
 
 const DIR = 'assets/props/buildings/';
@@ -97,9 +97,9 @@ function floats(src, matrix) {
 export async function loadBuildings(addModel, dir = DIR) {
   // ?buildings=0 keeps the procedural fallbacks (before / after comparisons)
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('buildings') === '0') return false;
-  const loader = new GLTFLoader();
+  const loader = streamGLTF(new GLTFLoader()); // pictures are decoded near the camera (render/textureStream.js)
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const get = (f) => loader.loadAsync(new URL(dir + f, document.baseURI).href).then((gltf) => releaseGLTFImages(gltf, new URL(dir + f, document.baseURI).href)).catch((e) => (console.warn('[props] building file failed', f, e?.message || e), null));
+  const get = (f) => loader.loadAsync(new URL(dir + f, document.baseURI).href).then(dropParser).catch((e) => (console.warn('[props] building file failed', f, e?.message || e), null));
   const [mats, geo, clutter] = await Promise.all([loadMaterials(loader, dir), get('buildings.glb'), get('clutter.glb')]);
   if (clutter) for (const node of [...clutter.scene.children]) {
     const wrap = new THREE.Group();
@@ -125,7 +125,7 @@ async function loadMaterials(loader, dir) {
     const url = new URL(dir + 'materials.glb', document.baseURI).href;
     const gltf = await loader.loadAsync(url);
     const list = await gltf.parser.getDependencies('material');
-    releaseGLTFImages(gltf, url);
+    dropParser(gltf);
     for (const m of list) {
       const s = (SETS[m.name] = { map: m.map, normalMap: m.normalMap, ormMap: m.roughnessMap });
       for (const t of [s.map, s.normalMap, s.ormMap]) if (t) t.anisotropy = 16;

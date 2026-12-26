@@ -15,6 +15,51 @@ const SPEC = (id) => ({ ...(CHARACTERS[id]?.appearance || {}), id });
 const ACTS = ['hail', 'wai', 'point', 'wave', 'giveItem', 'pay', 'nod', 'laugh'];
 const HOLD = ['paper', 'keys', 'coffee', 'phone', null];
 
+/** The real rules sheet, held up exactly as PlayerActions does it (n rules); the reading eye is in __eyeP / __eyeQ. */
+export async function holdSheet(engine, scene, player, n) {
+  const { rulesSheetGeometry, rulesSheetMaterial, registerHeldSheet, SHEET_TEX } = await import('../characters/glb/rulesSheet.js');
+  const { drawRulesPaper } = await import('../ui/RulesPaper.js');
+  const { loadFonts } = await import('../ui/fonts.js');
+  const { RULES } = await import('../game/data/index.js');
+  await loadFonts();
+  const W = 0.205, H = 0.282, geo = rulesSheetGeometry(W, H), grp = new THREE.Group(), root = new THREE.Group();
+  const mk = (rules) => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = SHEET_TEX;
+    drawRulesPaper(c.getContext('2d', { willReadFrequently: true }), c.width, c.height, { rules, paper: rules.length ? undefined : { title: '', footer: '' } });
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    return rulesSheetMaterial(tx);
+  };
+  const F = new THREE.Mesh(geo, mk(RULES.slice(0, n)));
+  const bm = mk([]);
+  bm.side = THREE.BackSide;
+  const B = new THREE.Mesh(geo, bm);
+  B.position.z = -0.0003;
+  grp.add(F, B);
+  root.add(grp);
+  const corner = new THREE.Object3D();
+  corner.position.set(W * 0.42, -H * 0.4, 0.004);
+  root.add(corner);
+  scene.add(root);
+  registerHeldSheet(root, W, H);
+  const qE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, 0.025)), v = new THREE.Vector3();
+  player.reach(corner, { hand: 'R', duration: 0.3, hold: 1e6, press: false });
+  engine.onUpdate(() => {
+    const h = player.humanoid;
+    h.holdReq = { side: 'L', at: 'read' };
+    // the driver's eye, looking a little down
+    player.eye.getWorldPosition(v);
+    root.quaternion.setFromEuler(new THREE.Euler(-0.32, 0, 0));
+    root.position.copy(v).add(new THREE.Vector3(0.006, -0.02, -0.33).applyQuaternion(root.quaternion));
+    window.__eyeQ = root.quaternion.clone();
+    window.__eyeP = v.clone();
+    root.quaternion.multiply(qE);
+    root.updateMatrixWorld(true);
+  }, 17);
+  return [F, B];
+}
+
 export default async function ({ engine, cameraRig, params }) {
   await loadCharacterAssets();
   const scene = engine.scene;
@@ -71,49 +116,7 @@ export default async function ({ engine, cameraRig, params }) {
   scene.add(player.root);
   player.enterVehicle({ kind: 'taxi', anchors: { driverSeat: seat, steeringWheel: pivot }, parts: { steering: { spin } }, steeringRadius: 0.19 });
 
-  // ---- ?sheet=<rules>: the real rules sheet, held up exactly as PlayerActions does it
-  if (params.get('sheet')) {
-    const { rulesSheetGeometry, rulesSheetMaterial, registerHeldSheet, SHEET_TEX } = await import('../characters/glb/rulesSheet.js');
-    const { drawRulesPaper } = await import('../ui/RulesPaper.js');
-    const { loadFonts } = await import('../ui/fonts.js');
-    const { RULES } = await import('../game/data/index.js');
-    await loadFonts();
-    const W = 0.205, H = 0.282, geo = rulesSheetGeometry(W, H), grp = new THREE.Group(), root = new THREE.Group();
-    const mk = (rules) => {
-      const c = document.createElement('canvas');
-      [c.width, c.height] = SHEET_TEX;
-      drawRulesPaper(c.getContext('2d', { willReadFrequently: true }), c.width, c.height, { rules, paper: rules.length ? undefined : { title: '', footer: '' } });
-      const tx = new THREE.CanvasTexture(c);
-      tx.colorSpace = THREE.SRGBColorSpace;
-      return rulesSheetMaterial(tx);
-    };
-    const F = new THREE.Mesh(geo, mk(RULES.slice(0, Number(params.get('sheet')))));
-    const bm = mk([]);
-    bm.side = THREE.BackSide;
-    const B = new THREE.Mesh(geo, bm);
-    B.position.z = -0.0003;
-    grp.add(F, B);
-    root.add(grp);
-    const corner = new THREE.Object3D();
-    corner.position.set(W * 0.42, -H * 0.4, 0.004);
-    root.add(corner);
-    scene.add(root);
-    registerHeldSheet(root, W, H);
-    const qE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, 0.025)), v = new THREE.Vector3();
-    player.reach(corner, { hand: 'R', duration: 0.3, hold: 1e6, press: false });
-    engine.onUpdate(() => {
-      const h = player.humanoid;
-      h.holdReq = { side: 'L', at: 'read' };
-      // the driver's eye, looking a little down
-      player.eye.getWorldPosition(v);
-      root.quaternion.setFromEuler(new THREE.Euler(-0.32, 0, 0));
-      root.position.copy(v).add(new THREE.Vector3(0.006, -0.02, -0.33).applyQuaternion(root.quaternion));
-      window.__eyeQ = root.quaternion.clone();
-      window.__eyeP = v.clone();
-      root.quaternion.multiply(qE);
-      root.updateMatrixWorld(true);
-    }, 17);
-  }
+  if (params.get('sheet')) await holdSheet(engine, scene, player, Number(params.get('sheet')));
 
   // ---- cycle
   let t = 0, ai = -1, hi = -1;

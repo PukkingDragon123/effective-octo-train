@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { paintedMaterial, skinMaterial, setPaintedParams, crispTexture, releaseGLTFImages } from '../render/index.js';
+import { paintedMaterial, skinMaterial, setPaintedParams, crispTexture, streamGLTF, dropParser, forgetPictures } from '../render/index.js';
 import { engine } from '../core/Engine.js';
 import { noise, clamp } from './util.js';
 
@@ -29,7 +29,7 @@ const LIB = new Map(); // id -> { promise, gltf | null, clips: Map, restQ: Map, 
 let _loader = null;
 function loader() {
   if (!_loader) {
-    _loader = new GLTFLoader();
+    _loader = streamGLTF(new GLTFLoader(), { full: true }); // pictures are decoded when it comes near (render/textureStream.js)
     _loader.setMeshoptDecoder(MeshoptDecoder);
   }
   return _loader;
@@ -81,7 +81,7 @@ export function preloadMonsters(ids = MONSTER_IDS) {
     if (!e) {
       e = { lib: null, promise: null, failed: false };
       LIB.set(id, e);
-      e.promise = loader().loadAsync(urlOf(id)).then((g) => (e.lib = prepare(id, releaseGLTFImages(g, urlOf(id))))).catch((err) => {
+      e.promise = loader().loadAsync(urlOf(id)).then((g) => (e.lib = prepare(id, dropParser(g)))).catch((err) => {
         e.failed = true;
         console.info('[monsters] no model for', id, String(err?.message || err).slice(0, 120));
         return null;
@@ -89,6 +89,20 @@ export function preloadMonsters(ids = MONSTER_IDS) {
     }
     return e.promise;
   }));
+}
+/** Let go of the loaded monsters that nobody is using, except `keep` (called after a ride; a later need loads it again). */
+export function unloadMonsters(keep = []) {
+  for (const [id, e] of LIB) {
+    if (!e.lib || e.lib.live > 0 || keep.includes(id) || !MONSTER_IDS.includes(id)) continue;
+    LIB.delete(id);
+    const mats = new Set();
+    e.lib.gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      for (const m of [].concat(o.material)) mats.add(m);
+    });
+    forgetPictures(mats);
+  }
 }
 /** true when the GLB of `id` is loaded (then `new MonsterGLB(id)` is complete at once). */
 export const monsterReady = (id) => !!LIB.get(id)?.lib;
@@ -224,6 +238,7 @@ export class MonsterGLB {
 
   _build(lib) {
     this.lib = lib;
+    lib.live = (lib.live || 0) + 1; // (unloadMonsters leaves it alone while somebody wears it)
     const model = cloneSkinned(lib.gltf.scene);
     this.model = model;
     const skels = new Map(), mats = new Map();
@@ -590,6 +605,7 @@ export class MonsterGLB {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.lib) this.lib.live--;
     this.mixer?.stopAllAction();
     this.mixer?.uncacheRoot(this.model);
     for (const m of Object.values(this.materials)) m.dispose();

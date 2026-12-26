@@ -71,7 +71,7 @@ function leafRelief(m, normalTex, k) {
  * sampled mip level (factors measured on the atlas: coverage at the cutoff stays that of the full-size
  * scan), then alpha-to-coverage (MSAA) or the alpha test cuts a clean edge. No thinning, no shimmer.
  * Cards made of strands (vines, aerial roots, bare twigs) keep every strand about a pixel wide as they
- * shrink and then dissolve as a whole, instead of breaking up into the dots of their leaflets.
+ * shrink, instead of breaking up into dots; hanging strands retract into the crown before that (LOD morph).
  */
 const THIN = ['hangA', 'hangB', 'roots', 'twigsA', 'twigsB'].map((n) => CARDS[n]);
 function crispAlpha(m, key, k = 0.3, thin = true) {
@@ -94,8 +94,6 @@ function crispAlpha(m, key, k = 0.3, thin = true) {
         ${thin ? `if (vThin > 0.5) {
           vec2 tp = vec2(exp2(mipL) * 0.6) / tsz;
           float ta = max(diffuseColor.a, max(textureLod(map, vMapUv + vec2(tp.x, 0.0), mipL).a, textureLod(map, vMapUv - vec2(tp.x, 0.0), mipL).a));
-          float tn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.00583715, 0.06711056))));
-          if (tn < smoothstep(2.7, 4.0, mipL)) discard;
           diffuseColor.a = clamp(ta * (1.0 + mipL * 0.55), 0.0, 1.0);
         } else` : ''}
         diffuseColor.a = clamp(diffuseColor.a * (1.0 + mipL * ${k.toFixed(3)}), 0.0, 1.0);
@@ -173,18 +171,20 @@ function triplanarDetail(m, key, normalTex, roughTex, scale = 0.45, strength = 1
 }
 
 // species groups used by the scatter + LOD rules
-// b0 / b1 / bc: metres over which LOD0 dissolves into LOD1, LOD1 into the impostor, the last one into nothing
+// Transition bands in metres (what happens inside them: see ForestBatch). LOD0 leaves turn into LOD1 over
+// [m0 * lod0, lod0]; wood and stems swap over the last b0; trees -> impostor over b1; bc: leaves thin out to
+// nothing before `cull`, bs: the same for stems and stones.
 const KIND_LOD = {
-  big: { lod0: W.lod.big0, b0: 6, lod1: W.lod.big1, b1: 12, impostor: true, keepMin: 0.7 },
-  mid: { lod0: W.lod.small0, b0: 5, lod1: 66, b1: 11, impostor: true, keepMin: 0.55 },
-  small: { lod0: 24, b0: 5, lod1: 76, cull: 76, bc: 20, impostor: false, keepMin: 0.4 },
-  ground: { lod0: 13, b0: 4, lod1: 46, cull: 46, bc: 16, impostor: false, keepMin: 0.25 },
-  mat: { lod0: 11, b0: 4, lod1: 60, cull: 60, bc: 18, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
-  rock: { lod0: 24, b0: 5, lod1: 62, cull: 62, bc: 14, impostor: false, keepMin: 0.8 },
-  vine: { lod0: 58, b0: 1, lod1: 58, cull: 58, bc: 14, impostor: false, keepMin: 0.6 },
-  edge: { lod0: 40, b0: 1, lod1: 40, cull: 40, bc: 14, impostor: false, keepMin: 0.6 }, // road-edge litter: near field only
+  big: { lod0: W.lod.big0, m0: 0.5, b0: 2.5, lod1: W.lod.big1, b1: 9, impostor: true, keepMin: 0.7 },
+  mid: { lod0: W.lod.small0, m0: 0.5, b0: 2.5, lod1: 66, b1: 8, impostor: true, keepMin: 0.55 },
+  small: { lod0: 22, m0: 0.5, b0: 2.5, lod1: 58, cull: 58, bc: 15, bs: 9, impostor: false, keepMin: 0.4 },
+  ground: { lod0: 13, m0: 0.4, b0: 2, lod1: 44, cull: 44, bc: 14, bs: 6, impostor: false, keepMin: 0.25 },
+  mat: { lod0: 11, m0: 0.4, b0: 2, lod1: 60, cull: 60, bc: 15, bs: 6, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
+  rock: { lod0: 24, m0: 0.5, b0: 2.5, lod1: 62, cull: 62, bc: 9, bs: 9, impostor: false, keepMin: 0.8 },
+  vine: { lod0: 55, b0: 1, lod1: 55, cull: 55, bc: 15, bs: 9, impostor: false, keepMin: 0.6 },
+  edge: { lod0: 40, b0: 1, lod1: 40, cull: 40, bc: 9, bs: 9, impostor: false, keepMin: 0.6 }, // road-edge litter: near field only
 };
-const FAR_BAND = 24; // trees dissolve in over this many metres before the draw distance
+const FAR_BAND = 24; // trees thin out over this many metres before the draw distance
 const SEL_MARGIN = 4.5; // instances are selected this much beyond their fade range (the player moves between selections)
 const _r = [0, 0, 0, 0];
 
@@ -309,7 +309,7 @@ export class Forest {
         if (!geo) continue;
         const cast = this._partCast(rec, li);
         const pool = this._pool(this._partMat(rec, part), cast);
-        list.push({ pool, li: pool.add(geo), cast, alt: -1, part });
+        list.push({ pool, li: pool.add(geo), cast, alt: -1, part, leaf: !!geo.attributes.wMorph });
       }
       return { batched: true, parts: list, count: 0 };
     });
@@ -491,7 +491,7 @@ export class Forest {
     renderer.setClearColor(new THREE.Color(0.035, 0.05, 0.025), 0);
     renderer.clear(true, true, true);
     list.forEach((rec, i) => {
-      const parts = rec.built.lods[0];
+      const parts = rec.built.lods[rec.built.lods.length - 1];
       const meshes = [];
       const box = new THREE.Box3();
       for (const [part, geo] of Object.entries(parts)) {
@@ -565,6 +565,17 @@ export class Forest {
   _impostorMeshes() {
     const list = this.variants.filter((r) => r.impostorInfo);
     const base = crispAlpha(foliageMaterial({ name: 'impostor', map: this.impostorRT.texture, alphaTest: 0.5, vertexColors: false, ...SWAY, translucency: 0.3, roughness: 0.85, brush: 0.12, headlightBoost: 0.12 }), 'crisp', 0.08, false);
+    // fog flattens a far crown to one tone: keep its light and dark leaf masses (from the baked shading, against the
+    // mean of the tree) on top of it, the way lit mist shows them
+    chainPatch(base, 'impMass', (shader) => {
+      shader.fragmentShader = inject(shader.fragmentShader, '#include <dithering_fragment>', `
+{
+  vec4 ma = textureLod(map, vMapUv, 2.6), mb = textureLod(map, vMapUv, 6.0);
+  const vec3 ml = vec3(0.3, 0.6, 0.1);
+  float mg = (dot(ma.rgb, ml) / max(ma.a, 0.1)) / max(dot(mb.rgb, ml) / max(mb.a, 0.1), 1e-4);
+  gl_FragColor.rgb *= mix(1.0, clamp(mg, 0.35, 1.8), 0.42);
+}`);
+    });
     if (this.batched) {
       const mat = (this.mats.impostor = unflipNormals(base, 'unflip'));
       const pool = this._pool(mat, false);
@@ -1383,20 +1394,20 @@ export class Forest {
       if (rec.impostor) rec.impostor.count = 0;
       const k = rec.rule.keepMin;
       rec._keep = k + (1 - k) * Math.min(1, dens);
-      rec._l0 = rec.rule.lod0 * scaleD;
+      rec._l0 = (rec.name === 'ph_roots' ? 12 : rec.rule.lod0) * scaleD; // (the scanned root cluster is heavy)
       rec._l1 = rec.rule.lod1 * scaleD;
       rec._cull = Math.min(dd, (rec.rule.cull ?? dd) * (rec.rule.cull ? Math.max(0.75, scaleD) : 1));
       if (rec.lods[0].batched) {
-        const { b0, b1 = 0, bc = FAR_BAND } = rec.rule, last = rec.lods[rec.lodCount - 1], end = [rec._cull - bc, rec._cull];
-        let at = [-2, -1]; // no near limit
-        rec._segs = [];
-        const add = (slot, out) => {
-          rec._segs.push({ slot, r: [at[0], at[1], out[0], out[1]] });
-          at = out;
-        };
-        if (rec.lodCount > 1) add(rec.lods[0], [rec._l0 - b0, rec._l0]);
-        if (rec.impostor) add(last, [rec._l1 - b1, rec._l1]);
-        add(rec.impostor || last, end);
+        const { m0 = 0.5, b0, b1 = 0 } = rec.rule, l0 = rec._l0, l1 = rec._l1, end = rec._cull, kc = rec.rule.cull ? end / rec.rule.cull : 1, bc = rec.rule.bc * kc, bs = rec.rule.bs * kc;
+        const G = (rec._segs = []), two = rec.lodCount > 1, imp = rec.impostor, last = rec.lods[rec.lodCount - 1];
+        // per LOD: range of its leaf cards, range of its solid parts
+        if (two) G.push({ slot: rec.lods[0], leaf: [-2, -1, 1000 + l0 * m0, l0], solid: [-2, -1, l0 - b0 / 2, l0] });
+        const inL = two ? [l0 - 0.01, l0] : [-2, -1], inS = two ? [l0 - b0, l0 - b0 / 2] : [-2, -1];
+        if (imp) {
+          G.push({ slot: last, leaf: [...inL, l1 - b1 / 2, l1], solid: [...inS, l1 - b1 / 2, l1] });
+          const r = [l1 - b1, l1 - b1 / 2, end - FAR_BAND, end];
+          G.push({ slot: imp, leaf: r, solid: r });
+        } else G.push({ slot: last, leaf: [...inL, 2000 + end - bc, end], solid: [...inS, end - bs, end] });
       }
     }
     const fx = focus.x, fz = focus.z;
@@ -1425,13 +1436,15 @@ export class Forest {
             if (rec.lods[0].batched) {
               // every LOD whose fade range covers this distance (two of them inside a cross-fade band)
               for (const g of rec._segs) {
-                if (d < g.r[0] - SEL_MARGIN || d > g.r[3] + SEL_MARGIN) continue;
                 const parts = g.slot.parts;
+                let any = 0;
                 for (let q = 0; q < parts.length; q++) {
-                  const pt = parts[q];
-                  pt.pool.push(pt.li, rec.m, i * 16, g.r, pt.cast, pt.alt, rec.rule.cull != null);
+                  const pt = parts[q], r = pt.leaf ? g.leaf : g.solid;
+                  if (d < r[0] - SEL_MARGIN || d > r[3] + SEL_MARGIN) continue;
+                  pt.pool.push(pt.li, rec.m, i * 16, r, pt.cast, pt.alt, rec.rule.cull != null);
+                  any = 1;
                 }
-                g.slot.count++;
+                g.slot.count += any;
               }
               continue;
             }
@@ -1578,7 +1591,7 @@ export class Forest {
     if (!f) return;
     _r[0] = -2;
     _r[1] = -1;
-    _r[2] = R - 40;
+    _r[2] = R - FAR_BAND;
     _r[3] = R;
     for (let i = 0; i < f.x.length; i++) {
       const dx = f.x[i] - fx, dz = f.z[i] - fz;

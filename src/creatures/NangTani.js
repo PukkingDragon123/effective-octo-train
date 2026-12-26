@@ -27,7 +27,7 @@ export class NangTani extends MonsterEntity {
       },
       springs: (m) => new Springs(m, [
         ...['hair0', 'hair1', 'hair2'].map((n) => chain(n, 5, { stiff: 0.03, drag: 0.09, gravity: 7, back: 'spine01' })),
-        chain('hairF', 5, { stiff: 0.05, drag: 0.1, gravity: 7, wind: 0.6, front: 'spine01' }),
+        chain('hairF', 5, { stiff: 0.05, drag: 0.1, gravity: 7, wind: 0.6, front: 'spine01', gap: 0.016, cone: 0.7 }),
         chain('tail', 5, { stiff: 0.035, drag: 0.07, gravity: 6, wind: 1.3 }),
       ], { maxLag: 2.5, wind: 1.4, follow: 'spine01', colliders: [{ bone: 'spine01', offset: [0, 0, 0.0], r: 0.115 }, { bone: 'spine03', offset: [0, 0, 0], r: 0.125 }, { bone: 'root', offset: [0, -0.08, 0], r: 0.165 }] }),
     });

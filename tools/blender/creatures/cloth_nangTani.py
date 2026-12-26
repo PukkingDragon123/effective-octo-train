@@ -155,7 +155,11 @@ uB = np.stack([np.tile(tt[:, None] / (.032 * 4), (1, nc)), np.tile(np.where(np.a
 endb = np.repeat(np.arange(nl - 1) >= nl - 6, nc - 1)
 UV[mat == 1] = uB[Fo][mat == 1]
 shade = np.clip(.86 + .25 * fbm(x, 7, 3, seed=28) + .14 * (np.tile(zig, nl) - .5) - .20 * np.repeat(sstep(.85, 1, tt / tt[-1]), nc), .3, 1.1)
-wb = noarms(body_weights(x, 12))
+wb = body_weights(x, 12)
+wb[:, bones.index('clavicle.L')] += .7 * wb[:, bones.index('shoulder01.L')]      # it rides on the shoulder when the arm comes down
+wb[:, bones.index('shoulder01.L')] *= .3
+wb = noarms(wb)
+x = x + vnormals(x, Fo) * (.0035 * sstep(SH[2] - .04, SH[2] + .02, x[:, 2]) * (1 - np.repeat(hang[:, 0], nc)))[:, None]
 # the end that hangs free belongs to its own chain of bones
 hk = np.repeat(sstep(dd[8], dd[10], tt), nc)
 CH = np.array([CubicSpline(dd, C0)(q) for q in np.linspace(dd[8] + .02, dd[-1], 6)])

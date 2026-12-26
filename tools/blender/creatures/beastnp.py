@@ -25,6 +25,12 @@ def smooth(A, x, it=1, k=.5, mask=None):
     m = k if mask is None else k * (mask[:, None] if x.ndim == 2 else mask)
     for _ in range(it): x = x + m * (A @ x - x)
     return x
+def relax_fold(V, F, c, r, side=1):
+    """smooths a torn or folded patch away: every vertex within r of c that hangs together with the outermost one is solved for least bending"""
+    import scipy.sparse.linalg as sla
+    A = adj(F, len(V)); V = V.copy(); B = np.linalg.norm(V - np.array(c) * [side, 1, 1], axis=1) < r; i0 = np.nonzero(B)[0]; i0 = i0[np.argmax(V[i0, 0] * side)]; S = np.zeros(len(V), bool); S[i0] = 1; n = 0
+    while S.sum() != n: n = S.sum(); S = (A @ S.astype(float) > 0) & B | S
+    L = sp.identity(len(V), format='csr') - A; Q = (L.T @ L).tocsr(); I, O = np.nonzero(S)[0], np.nonzero(~S)[0]; V[I] = sla.spsolve(Q[I][:, I].tocsc(), -(Q[I][:, O] @ V[O])); return V
 def seg(p, a, b):
     a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; t = np.clip(((p - a) @ d) / (d @ d), 0, 1); return np.linalg.norm(p - a - t[:, None] * d, axis=1), t
 def polyline(p, pts):
@@ -141,7 +147,7 @@ def cards(P, N, D, L, Wd, seg=3, droop=.35, lift=.35, curl=.15, rng=None, ucells
     tw = rng.uniform(-.6, .6, n)[:, None]; cell = rng.randint(0, ucells, n) if cells is None else rng.choice(ucells, n, p=np.array(cells) / sum(cells)); B2 = B * np.cos(tw) + N * np.sin(tw); u0 = cell * (1 / ucells) + rng.uniform(0, 1 / ucells - uw if uw < 1 / ucells else 0, n); fl = rng.rand(n) < .5; cu = rng.uniform(-curl, curl, n)[:, None]; p = P - N * (.006 * 0 + L[:, None] * .04); d = T * np.cos(lift) + N * np.sin(lift); vid = 0
     for k in range(seg + 1):
         t = k / seg; w = Wd[:, None] * (1 - .55 * t ** 1.5) * .5
-        for s in (-1, 1): V.append(p + B2 * w * s); UV.append(np.stack([np.where(fl, u0 + uw * (s * .5 + .5), u0 + uw * (.5 - s * .5)), np.full(n, t)], 1)); R.append(np.arange(n))
+        for s in (-1, 1): V.append(p + B2 * w * s); UV.append(np.stack([np.where(fl, u0 + uw * (s * .5 + .5), u0 + uw * (.5 - s * .5)), np.full(n, .012 + .955 * t)], 1)); R.append(np.arange(n))      # (stays off both ends of the picture: the tips must not blend with the roots)
         d = d + np.array([0, 0, -1.]) * droop / seg + B * cu / seg - N * .18 / seg; d /= np.linalg.norm(d, axis=1, keepdims=True); p = p + d * (L[:, None] / seg)
     i = np.arange(n)
     for k in range(seg): a, b_, c, e = i + 2 * k * n, i + (2 * k + 1) * n, i + (2 * k + 3) * n, i + (2 * k + 2) * n; F += [np.stack([a, c, b_], 1), np.stack([a, e, c], 1)]     # front face = outward, or double-sided shading flips the normals black

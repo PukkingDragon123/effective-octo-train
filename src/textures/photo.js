@@ -13,7 +13,7 @@
 // HTMLImageElement + a canvas halving (flipY at upload). Colour maps are sRGB, *_normal / *_rough
 // / *_height are NoColorSpace data maps.
 import * as THREE from 'three';
-import { releaseAfterUpload } from '../render/imageRelease.js';
+import { streamingOn, streamTexture } from '../render/textureStream.js';
 
 const BASE = 'assets/textures/';
 let manifest = null;
@@ -137,7 +137,7 @@ function loadSource(e, half) {
         }
         if (bmp) {
           photoStats.bitmap++;
-          return { src: bmp, bitmap: true, drop: () => inflight.delete(key) };
+          return { src: bmp, bitmap: true };
         }
         return null;
       } catch (err) {
@@ -210,7 +210,9 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
   if (!e) return Promise.resolve(null);
   const t0 = performance.now();
   const t = into || (section === 'textures' ? new THREE.Texture() : placeholderTexture(!!e.alpha));
-  const promise = loadSource(e, scale < 1 && typeof document !== 'undefined').then((res) => {
+  // streamed (render/textureStream.js): only the file's bytes are fetched now, decoded when it is needed near the camera
+  const file = streamingOn && fetch(BASE + e.file, { cache: 'force-cache' }).then((r) => (r.ok ? r.blob() : null)).then((blob) => blob && { blob, bitmap: true }).catch(() => null);
+  const promise = (file || loadSource(e, scale < 1 && typeof document !== 'undefined')).then((res) => {
     pending.delete(ck);
     if (!res) {
       photoStats.failed++;
@@ -223,7 +225,7 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
     photoStats.files++;
     photoStats.bytes += e.bytes || 0;
     photoStats.ms += performance.now() - t0;
-    swapTextureImage(t, res.src);
+    if (!res.blob) swapTextureImage(t, res.src);
     const srgb = section !== 'textures' ? true : e.srgb !== false;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     const wrap = section === 'textures' && e.wrap !== 'clamp' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -240,8 +242,11 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
     t.name = (section === 'textures' ? '' : section + ':') + key;
     t.userData = { ...(t.userData || {}), key, photo: true, alpha: !!e.alpha, placeholder: false };
     loaded.set(ck, t);
-    // the decoded image goes once it is on the GPU (decoded again from the browser cache if ever needed)
-    if (res.bitmap) releaseAfterUpload(t, () => loadSource(e, scale < 1).then((r) => r?.src), { onFree: res.drop });
+    if (res.blob) {
+      t.dispose(); // (a placeholder may be on the GPU at another size)
+      const [width, height] = (e.size && e.size[0] > 16 ? e.size : e.px) || [0, 0];
+      streamTexture(t, { blob: res.blob, width, height, alpha: !!e.alpha, flip: true, half: true });
+    }
     return t;
   });
   if (!into) pending.set(ck, { tex: t, promise });

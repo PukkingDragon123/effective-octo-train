@@ -8,7 +8,7 @@
 //                 sharpen/upscale output (PostShaders.js); Perf.js dynamic resolution + first-run
 //                 auto quality; pixel ratio capped at 1.0 x resolutionScale (installRendering)
 //   Shadows.js    shadow budget: one sun caster, map size by preset, small casters excluded
-//   imageRelease.js  frees decoded images once they are on the GPU (loaded again if ever needed)
+//   textureStream.js  pictures stay compressed, are decoded near the camera at the size needed, then freed
 //   caps.js       renderer caps, max-anisotropy helpers (applied to every material at compile)
 //   Sky.js        sky dome, time of day, lights, weather, grade targets
 //   LightPool.js  pooled real lights + glows + ground pools + flicker; Beams.js volumetric cones
@@ -34,7 +34,7 @@ import { brushTexture, canvasTexture, glowTexture } from './noiseTex.js';
 import { RENDER_CAPS, captureCaps, crispTexture, crispMaterialTextures } from './caps.js';
 import { installShadowBudget } from './Shadows.js';
 import { setHeadlightBeam } from './ShaderPatches.js';
-import { releaseAfterUpload, releaseGLTFImages, imageReleaseStats, bindImageRelease } from './imageRelease.js';
+import { streamingOn, streamTexture, streamGLTF, dropParser, forgetPictures, texturesReady, boostTextureStream, updateTextureStream, bindTextureStream, textureStreamStats, textureStreamList } from './textureStream.js';
 import { clamp } from '../core/math.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
@@ -46,7 +46,7 @@ export {
   paintBloodDecal, bloodDecalImage, preloadBloodDecals, whenBloodDecalsReady, bloodDecalTexture, bloodFX,
   brushTexture, canvasTexture, glowTexture,
   RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
-  releaseAfterUpload, releaseGLTFImages, imageReleaseStats,
+  streamingOn, streamTexture, streamGLTF, dropParser, forgetPictures, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,
 };
 
 const _dir = new THREE.Vector3();
@@ -88,7 +88,7 @@ export function installRendering(engine) {
   installFogChunks();
   installMaterialInjection();
   const { renderer, scene } = engine;
-  bindImageRelease(renderer); // decoded images are freed once this renderer has them on the GPU
+  bindTextureStream(renderer, engine); // pictures are decoded when something that wears them comes near
   captureCaps(renderer); // max anisotropy for every material texture (see caps.js)
   // fog defines must be active for every built-in material: values are driven by Sky
   scene.fog = new THREE.FogExp2(GLOBAL_UNIFORMS.uFogColor.value.getHex(), GLOBAL_UNIFORMS.uFogDensity.value);
@@ -120,6 +120,7 @@ export function installRendering(engine) {
   const viewportHeight = () => (postfx.enabled && postfx.renderHeight > 1 ? postfx.renderHeight : engine.height * engine.pixelRatio);
   particles.setViewportHeight(viewportHeight());
   installShadowBudget(engine);
+  engine.onUpdate((dt) => updateTextureStream(dt), 95, { always: true }); // after everything has moved; also in the pause menu
   engine.onUpdate(
     (dt) => {
       updateGlobalUniforms(engine);

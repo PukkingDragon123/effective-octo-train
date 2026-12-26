@@ -9,7 +9,7 @@
 // teeth, tongue, hair styles, LOD bodies, clothing shells) bound to base vertices so they refit to
 // any blended body (see mhperson.js).
 import * as THREE from 'three';
-import { releaseAfterUpload } from '../../render/imageRelease.js';
+import { streamingOn, streamTexture } from '../../render/textureStream.js';
 
 export const MH = { ready: false, meta: null, buf: null, tex: null, error: null };
 let _loading = null;
@@ -60,15 +60,16 @@ function loadTex(file, srgb = true, dir = 'assets/characters/mh/tex/', repeat = 
     ? loadTexImg(url, srgb, file, repeat)
     : fetch(url)
         .then((r) => (r.ok ? r.blob() : null))
-        .then(decodeFlipped)
-        .then((bmp) => {
-          if (!bmp) throw new Error('missing');
-          const t = new THREE.Texture(bmp);
+        .then((blob) => (streamingOn ? blob : decodeFlipped(blob)))
+        .then((img) => {
+          if (!img) throw new Error('missing');
+          const t = new THREE.Texture(streamingOn ? null : img);
           t.flipY = false; // flipped by createImageBitmap (same orientation as TextureLoader's flipY)
           t.premultiplyAlpha = false;
           t.name = file;
-          // the decoded image goes once it is on the GPU (loaded again from the browser cache if ever needed)
-          return releaseAfterUpload(setupTex(t, srgb, repeat), () => fetch(url, { cache: 'force-cache' }).then((r) => (r.ok ? r.blob() : null)).then(decodeFlipped));
+          // decoded when somebody who wears it comes near, always at full size (render/textureStream.js)
+          if (streamingOn) streamTexture(t, { blob: img, flip: true, full: true });
+          return setupTex(t, srgb, repeat);
         })
         .catch(() => loadTexImg(url, srgb, file, repeat));
   texCache.set(url, p);

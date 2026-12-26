@@ -63,6 +63,11 @@ export function installMonsterNight() {
   if (installed) return;
   installed = true;
   engine.onUpdate(tick, 6);
+  // the last ride's monster is let go (model, clips, pictures) when the next ride starts
+  bus.on('ride:start', (e) => {
+    preloaded = null;
+    Creatures.unloadMonsters?.([MONSTER_NIGHT[e?.id]?.id]);
+  });
   bus.on('encounter:end', (e) => {
     if (Object.values(MONSTER_NIGHT).some((p) => p.id === e?.id)) last = engine.time;
   });

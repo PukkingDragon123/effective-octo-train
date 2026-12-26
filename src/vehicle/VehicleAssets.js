@@ -5,7 +5,7 @@
 // broken files fall back silently.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { paintedMaterial, releaseGLTFImages } from '../render/index.js';
+import { paintedMaterial, streamGLTF, dropParser } from '../render/index.js';
 import { maxAnisotropy } from './VehicleTextures.js';
 
 const ASSETS = { taxi: null, moto: null, loaded: false, errors: [] };
@@ -22,10 +22,10 @@ async function fetchGLB(url) {
   const buf = await res.arrayBuffer();
   // binary glTF magic 'glTF'
   if (buf.byteLength < 20 || new DataView(buf).getUint32(0, true) !== 0x46546c67) return null;
-  const loader = new GLTFLoader();
+  const loader = streamGLTF(new GLTFLoader(), { full: true }); // decoded near the camera (render/textureStream.js)
   const base = url.slice(0, url.lastIndexOf('/') + 1);
   return new Promise((resolve) => {
-    loader.parse(buf, base, (gltf) => resolve(releaseGLTFImages(gltf, url)), (err) => {
+    loader.parse(buf, base, (gltf) => resolve(dropParser(gltf)), (err) => {
       ASSETS.errors.push(String(err?.message || err));
       console.warn('[vehicle] could not parse', url, err);
       resolve(null);

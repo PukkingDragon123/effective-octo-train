@@ -26,19 +26,27 @@ export function canBatch(renderer) {
   }
 }
 
-// ---- LOD cross-fade --------------------------------------------------------------------------
-// Every instance carries the distance range it is drawn in: it dissolves in over [in0, in1] and out over
-// [out0, out1] metres from the player. Neighbouring LODs share a band and use complementary halves of the
-// same screen-door pattern, so one turns into the other without a hole, a jump or a second draw call. The
-// distance is evaluated per frame in the shader (and in _cull), not at the coarser re-selection steps.
+// ---- LOD transitions --------------------------------------------------------------------------
+// Every instance carries the distance range it is drawn in: [in0, in1, mode * 1000 + out0, out1] metres from
+// the player, evaluated per frame in the shader (and in _cull), not at the coarser re-selection steps.
+// Leaf cards never cross-fade between LODs: they MORPH (attribute wMorph = xyz move / MORPH_R, w = what for):
+//   mode 1 (LOD0 -> LOD1)  cards LOD1 lacks shrink into their twig one after the other (own phase w 0..0.45),
+//                          the others (w = -1) turn into their LOD1 shape, so the switch itself shows nothing;
+//   mode 2 (-> nothing)    all cards (w 0.5..0.95) shrink into their stalk one after the other;
+//   mode 0                 (wood, stems, stones; trees <-> impostors; far edge) the coverage fades. Neighbouring
+//                          LODs overlap: the new one is complete before the old one starts to go.
+export const MORPH_R = 8;
 const lodTexOf = new WeakMap(); // material -> its { value: range texture } uniform
+const lodMsaa = { value: 0 }; // 1 while a multisampled target is drawn
 export const lodFocus = { value: new THREE.Vector2(1e9, 1e9) };
 
 function lodFade(material, tex) {
+  material.alphaToCoverage = true;
   chainPatch(material, 'lodFade', (shader) => {
     shader.uniforms.wLodTex = tex;
     shader.uniforms.wLodFocus = lodFocus;
-    let v = inject(shader.vertexShader, '#include <common>', 'uniform highp sampler2D wLodTex;\nuniform vec2 wLodFocus;\nvarying vec2 vLodFade;');
+    shader.uniforms.wLodMsaa = lodMsaa;
+    let v = inject(shader.vertexShader, '#include <common>', 'uniform highp sampler2D wLodTex;\nuniform vec2 wLodFocus;\nvarying vec2 vLodFade;\nvec2 wMode = vec2(0.0);');
     v = inject(v, '#include <batching_vertex>', `
 vLodFade = vec2(0.0, 1.0);
 #ifdef USE_BATCHING
@@ -46,17 +54,44 @@ vLodFade = vec2(0.0, 1.0);
   int li = int(getIndirectIndex(gl_DrawID)), ls = textureSize(wLodTex, 0).x;
   vec4 lr = texelFetch(wLodTex, ivec2(li % ls, li / ls), 0);
   float ld = distance(batchingMatrix[3].xz, wLodFocus);
-  vLodFade = vec2(1.0 - clamp((ld - lr.x) / max(lr.y - lr.x, 0.01), 0.0, 1.0), 1.0 - clamp((ld - lr.z) / max(lr.w - lr.z, 0.01), 0.0, 1.0));
+  wMode.x = floor(lr.z / 1000.0);
+  lr.z -= wMode.x * 1000.0;
+  wMode.y = clamp((ld - lr.z) / max(lr.w - lr.z, 0.01), 0.0, 1.0);
+  vLodFade = vec2(1.0 - clamp((ld - lr.x) / max(lr.y - lr.x, 0.01), 0.0, 1.0), wMode.x > 0.5 ? 1.0 : 1.0 - wMode.y);
 }
 #endif`);
     shader.vertexShader = v;
-    let f = inject(shader.fragmentShader, '#include <common>', 'varying vec2 vLodFade;');
-    f = inject(f, '#include <clipping_planes_fragment>', `
+    let f = inject(shader.fragmentShader, '#include <common>', 'varying vec2 vLodFade;\nuniform float wLodMsaa;');
+    // the fade goes into the MSAA coverage: an even veil instead of a screen-door pattern (which is only the
+    // fallback without MSAA); a little noise smooths the few coverage steps
+    f = inject(f, '#include <alphatest_fragment>', `
 if (vLodFade.x > 0.0 || vLodFade.y < 1.0) {
   float ln = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  if (ln < vLodFade.x || ln >= vLodFade.y) discard;
+  float wf = min(1.0 - vLodFade.x, vLodFade.y);
+  if (wLodMsaa > 0.5) {
+    wf = clamp(wf + (ln - 0.5) * 0.25, 0.0, 1.0);
+    if (wf < 0.1) discard;
+    diffuseColor.a *= wf;
+  } else if (ln >= wf) discard;
 }`);
     shader.fragmentShader = f;
+  });
+}
+
+function lodMorph(material) {
+  if (material.userData.wMorphed) return;
+  material.userData.wMorphed = true;
+  chainPatch(material, 'lodMorph', (shader) => {
+    shader.vertexShader = inject(inject(shader.vertexShader, '#include <common>', 'attribute vec4 wMorph;'), '#include <begin_vertex>', `
+#ifdef USE_BATCHING
+if (wMode.x > 0.5 && wMode.y > 0.0) {
+  float mp = wMorph.w < 0.0 ? 0.0 : fract(wMorph.w * 2.0) / 0.92;
+  float mt = clamp((wMode.y - mp * 0.6) / 0.4, 0.0, 1.0);
+  mt = mt * mt * (3.0 - 2.0 * mt);
+  if (wMode.x < 1.5) mt = wMorph.w < 0.0 ? wMode.y : wMorph.w < 0.49 ? mt : 0.0;
+  transformed += wMorph.xyz * (mt * ${MORPH_R}.0);
+}
+#endif`);
   });
 }
 
@@ -96,6 +131,10 @@ export class BatchPool {
     for (const g of this.geos) {
       nv += g.attributes.position.count;
       ni += g.index ? g.index.count : g.attributes.position.count;
+    }
+    if (this.geos.some((g) => g.attributes.wMorph)) {
+      for (const g of this.geos) if (!g.attributes.wMorph) g.setAttribute('wMorph', new THREE.BufferAttribute(new Int16Array(g.attributes.position.count * 4), 4, true));
+      lodMorph(this.material);
     }
     const m = new THREE.BatchedMesh(cap, nv, ni, this.material);
     this.gids = this.geos.map((g) => m.addGeometry(g));
@@ -203,6 +242,7 @@ export class BatchPool {
     const indirect = m._indirectTexture.image.data;
     const info = m._geometryInfo, gids = this.gids, geomOf = this.geomOf, w = this.wsph;
     const shadow = scene === null;
+    lodMsaa.value = (renderer.getRenderTarget()?.samples ?? 0) > 0 ? 1 : 0;
     const castOf = this.castOf, altOf = this.altOf, nearOf = this.nearOf, rng = this.range, org = this.org;
     const fx = lodFocus.value.x, fz = lodFocus.value.y;
     // screen-size test (perspective passes): skip instances under ~1.5 px across (3 px in mirrors)

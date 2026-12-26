@@ -313,7 +313,7 @@ def banana(A, sd, H, W, tears, dead):
         while t < 1:
             t += (r.uniform(.05, .2) if r.random() > tears else r.uniform(.007, .035)); cuts.append(min(1, t))
         for a, b in zip(cuts, cuts[1:]):
-            if dead and r.random() < .12: continue
+            if dead and r.random() < .05: continue
             w = b - a; nar = w < .045; drop = r.uniform(-.02, .05) * (1.5 if nar else .5) + (r.uniform(0, .3) if dead else 0); lift = r.uniform(-.04, .01)
             short = r.uniform(.7, 1) if (nar and r.random() < .5) or dead else r.uniform(.93, 1.0)
             nx = 10; ny = max(2, int(w * 70)); P = []; UV = []; gap = min(.0035, w * .12); pinch = r.uniform(.2, .8) if nar else r.uniform(.0, .12); u0 = r.random() * 2; ph = r.random() * 6
@@ -334,7 +334,7 @@ def _(A): banana(A, 171, 2.35, .66, .30, False)
 @card('bananaB', 512, 1536)
 def _(A): banana(A, 175, 2.2, .62, .72, False)
 @card('bananaDead', 512, 1024)
-def _(A): banana(A, 179, 1.8, .5, .8, True)
+def _(A): banana(A, 179, 1.8, .5, .45, True)
 for nm, i in (('taroA', 0), ('taroB', 3)):
     @card(nm, 512, 512)
     def _(A, i=i):

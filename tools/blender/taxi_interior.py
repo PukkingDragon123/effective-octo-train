@@ -762,35 +762,34 @@ class Interior:
             for door, yf, yr in (('f', 0.79, -0.165), ('r', -0.228, -1.02)):
                 nm = f'doorcard_{door}{s}'
 
-                def zmin(y, door=door):
-                    if door == 'r':
-                        d = math.hypot(y - tb.AXR, 0.0)
-                        # follow the wheel-arch cutout at the lower rear
-                        r = 0.40
-                        if y < -0.80:
-                            dz = math.sqrt(max(r * r - (y - tb.AXR) ** 2, 0))
-                            return max(0.275, tb.AXLE_Z + dz + 0.02)
-                    return 0.275
+                def yrear(z, door=door, yr=yr):
+                    # the rear door is cut by the wheel arch: its edge follows the arch, row by row
+                    if door == 'f':
+                        return yr
+                    dz = z - tb.AXLE_Z - 0.02
+                    return max(yr, min(-0.787, tb.AXR + math.sqrt(max(0.40 ** 2 - dz * dz, 0))))
 
                 ztop = 0.855
 
                 def xin(y, z, door=door, yf=yf, yr=yr):
                     arm = 0.050 * smoothstep(0.575, 0.592, z) * (1 - smoothstep(0.655, 0.672, z)) * \
-                        smoothstep(yr + 0.02, yr + 0.12, y) * (1 - smoothstep(yf - 0.10, yf - 0.02, y))
+                        smoothstep(yrear(z) + 0.02, yrear(z) + 0.12, y) * (1 - smoothstep(yf - 0.10, yf - 0.02, y))
                     pocket = 0.0
                     if door == 'f':
                         pocket = 0.032 * smoothstep(0.33, 0.345, z) * (1 - smoothstep(0.405, 0.42, z)) * \
                             smoothstep(yr + 0.05, yr + 0.10, y) * (1 - smoothstep(yf - 0.30, yf - 0.24, y))
                     cap = 0.012 * smoothstep(0.815, 0.835, z)
-                    edge = 0.012 * (1 - smoothstep(0.0, 0.03, min(y - yr, yf - y, z - zmin(y), ztop - z)))
+                    edge = 0.012 * (1 - smoothstep(0.0, 0.03, min(y - yrear(z), yf - y, z - 0.275, ztop - z)))
                     return 0.676 - arm - pocket - cap + edge
-                ny, nz = 34, 28
+                # rows on the feature lines (map pocket, armrest, sill cap)
+                rows = [0.275, 0.285, 0.30, 0.322, 0.332, 0.338, 0.345, 0.375, 0.405, 0.412, 0.42, 0.45, 0.48, 0.51, 0.54,
+                        0.562, 0.575, 0.580, 0.586, 0.592, 0.612, 0.635, 0.655, 0.660, 0.666, 0.672, 0.70, 0.73, 0.76,
+                        0.79, 0.812, 0.819, 0.825, 0.831, 0.838, 0.847, ztop]
+                ny, nz = 32, len(rows) - 1
                 verts = []
                 for i in range(ny + 1):
-                    y = lerp(yr, yf, i / ny)
-                    z0 = zmin(y)
-                    for j in range(nz + 1):
-                        z = lerp(z0, ztop, j / nz)
+                    for z in rows:
+                        y = lerp(yrear(z), yf, i / ny)
                         verts.append((side * xin(y, z), y, z))
                 card = new_mesh_obj(nm, verts, grid_faces(ny + 1, nz + 1), smooth=True)
                 orient(card, np.array([-side, 0, 0]))
@@ -896,7 +895,7 @@ class Interior:
             b_path = [(side * 0.665, -0.205, 0.30), (side * 0.655, -0.20, 0.88), (side * (0.585 + tb.RAIL_OUT), -0.19, 1.26 + tb.RISE)]
             parts.append(sweep('bpil', resample(np.array(b_path), 10), rrect_profile(0.016, 0.066, 0.007, 3),
                                normals=np.tile(np.array([-side, 0, 0.0]), (10, 1)), cap=True))
-            c_path = [(side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
+            c_path = [(side * 0.672, -1.078, 0.835), (side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
             parts.append(sweep('cpil', resample(np.array(c_path), 10), rrect_profile(0.025, 0.13, 0.01, 3),
                                normals=np.tile(np.array([-side, 0, 0.2]), (10, 1)), cap=True))
             # rear quarter trim beside the bench

@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import { makeRng, SimplexNoise } from '../core/math.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARDS } from './foliageSlots.js';
+import { MORPH_R } from './ForestBatch.js';
 
 const TAU = Math.PI * 2;
 const GOLDEN = 2.39996323;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -19,6 +20,8 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // ----------------------------------------------------------------------------------
 // Geometry builder
 // ----------------------------------------------------------------------------------
+const LOD1_GROW = 1.24, LOD1_WIDE = 1.25; // the 60 % of the leaf cards LOD1 keeps make up for the others
+const STRANDS = new Set(['hangA', 'hangB', 'roots']); // hanging strands: only drawn near, where they are thick enough
 export class GeoBuilder {
   constructor() {
     this.pos = [];
@@ -26,6 +29,12 @@ export class GeoBuilder {
     this.uv = [];
     this.col = [];
     this.idx = [];
+    this.mv = []; // LOD morph per vertex (leaf cards only), see ForestBatch
+  }
+  /** The last vertex moves to (x, y, z) when its card morphs; w = when (see ForestBatch). */
+  m(x, y, z, w) {
+    const i = this.pos.length - 3, q = 32767 / MORPH_R;
+    this.mv.push(Math.round((x - this.pos[i]) * q), Math.round((y - this.pos[i + 1]) * q), Math.round((z - this.pos[i + 2]) * q), Math.round(w * 32767));
   }
   get count() {
     return this.pos.length / 3;
@@ -47,6 +56,7 @@ export class GeoBuilder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.mv.length === this.count * 4) g.setAttribute('wMorph', new THREE.BufferAttribute(new Int16Array(this.mv), 4, true));
     g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -141,7 +151,7 @@ function cardNormal(n, x, y, z, crownC, bend) {
  * tint, fold (dihedral along the stem, + = V), droop (rad over the card, bends away from the normal),
  * wrapR (curve around a trunk of this radius), center (anchor in the middle), bend 0..1, ny rows }.
  */
-function addCard(B, o, crownC, flat, shade) {
+function addCard(B, o, crownC, flat, shade, mw = 0.5) {
   const K = CARDS[o.card];
   const s = o.s ?? 1, w = K[4] * s, h = K[5] * s;
   const ax = o.center ? 0.5 : Math.min(0.85, Math.max(0.15, K[6])), ay = o.center ? 0.5 : K[7];
@@ -151,7 +161,7 @@ function addCard(B, o, crownC, flat, shade) {
   const nrm = _c.crossVectors(side, t);
   const cols = flat ? [0, 1] : [0, ax, 1], ny = flat ? 1 : o.ny ?? 2;
   const fold = flat ? 0 : o.fold ?? 0, droop = o.droop ?? 0, wr = o.wrapR ?? 0;
-  const base = B.count, n = new THREE.Vector3();
+  const base = B.count, n = new THREE.Vector3(), grow = o.lod1 === 'keep' ? 1 : LOD1_GROW;
   const tint = o.tint;
   for (let j = 0; j <= ny; j++) {
     const fy = j / ny, a = (fy - ay) * h, ph = (droop * a) / h;
@@ -169,6 +179,19 @@ function addCard(B, o, crownC, flat, shade) {
       cardNormal(n, x, y, zz, o.crownC || crownC, o.bend ?? 0.6);
       const k = (shade ? shade(x, y, zz) : 1) * (o.root ? o.root + (1 - o.root) * Math.min(1, fy * 1.6) : 1);
       B.v(x, y, zz, n.x, n.y, n.z, K[0] + (K[2] - K[0]) * fx, K[1] + (K[3] - K[1]) * fy, tint[0] * k, tint[1] * k, tint[2] * k);
+      if (mw < 0) {
+        // this point on the flat LOD1 quad: between its corner rows (fy 0 and 1), droop and trunk wrap included
+        let ta = 0, za = 0;
+        for (const e of [0, 1]) {
+          const ea = (e - ay) * h * grow, ep = (droop * (e - ay)), q = e ? fy : 1 - fy;
+          ta += ea * (1 - (ep * ep) / 6) * q;
+          za += ((-ea * ep) / 2) * q;
+        }
+        const c1 = c * grow;
+        if (wr) for (const e of [0, 1]) za -= (((e - ax) * w * grow) ** 2 / (2 * wr)) * (e ? fx : 1 - fx);
+        B.m(o.p.x + side.x * c1 + t.x * ta + nrm.x * za, o.p.y + side.y * c1 + t.y * ta + nrm.y * za, o.p.z + side.z * c1 + t.z * ta + nrm.z * za, -1);
+      }
+      else B.m(o.p.x, o.p.y, o.p.z, mw);
     }
   }
   const nc = cols.length;
@@ -183,7 +206,7 @@ function addCard(B, o, crownC, flat, shade) {
  * A long blade / frond swept along a spine: o = { spine [Vector3], sides [Vector3], card, s, fold, tint, shadeFn(t), up }.
  * The card's stem line follows the spine; widths stay at the card's true size.
  */
-function addFrond(B, o, skip) {
+function addFrond(B, o, skip, mw = 0.5) {
   const K = CARDS[o.card];
   let { spine, sides } = o;
   if (skip && spine.length > 4) {
@@ -204,6 +227,11 @@ function addFrond(B, o, skip) {
       const c = (fx - ax) * w, z = fold * Math.abs(c), sg = Math.sign(c);
       const nx = _c.x - _b.x * fold * sg, ny = _c.y - _b.y * fold * sg + 0.2, nz = _c.z - _b.z * fold * sg, l = Math.hypot(nx, ny, nz) || 1;
       B.v(p.x + _b.x * c + _c.x * z, p.y + _b.y * c + _c.y * z, p.z + _b.z * c + _c.z * z, nx / l, ny / l, nz / l, K[0] + (K[2] - K[0]) * fx, K[1] + (K[3] - K[1]) * fy, o.tint[0] * k, o.tint[1] * k, o.tint[2] * k);
+      if (mw < 0) {
+        // onto the LOD1 blade: every second spine point is gone there, a thinned plant has wider blades
+        const q = N > 4 && i % 2 && i < N - 1 ? _m.addVectors(spine[i - 1], spine[i + 1]).multiplyScalar(0.5) : p, g = o.lod1 === 'keep' ? 1 : LOD1_WIDE;
+        B.m(q.x + (_b.x * c + _c.x * z) * g, q.y + (_b.y * c + _c.y * z) * g, q.z + (_b.z * c + _c.z * z) * g, -1);
+      } else B.m(p.x, p.y, p.z, mw);
     }
   }
   for (let i = 0; i < N - 1; i++) for (let k = 0; k < 2; k++) {
@@ -324,7 +352,7 @@ const smooth = (a, b, v) => {
  * skel: { branches: [{pts, level, mat?, rFn?, color?, radial?}], leaves: [card specs (addCard) | {spine,...} (addFrond)], crownC }
  * lod 0 = full, 1 = reduced. Returns { bark, banyanBark, leaves, stem, bamboo } geometries (null when empty).
  */
-export function meshSkeleton(skel, lod = 0) {
+export function meshSkeleton(skel, lod = 0, single = false) {
   const builders = { bark: new GeoBuilder(), banyanBark: new GeoBuilder(), leaves: new GeoBuilder(), stem: new GeoBuilder(), bamboo: new GeoBuilder() };
   for (const br0 of skel.branches) {
     if (lod >= 1 && br0.level >= (skel.lod1MaxLevel ?? 3) && br0.pts[0].r < (skel.lod1MinR ?? 0.06)) continue;
@@ -339,14 +367,19 @@ export function meshSkeleton(skel, lod = 0) {
   }
   const shade = skel._shade === undefined ? (skel._shade = skel.noShade ? null : crownShade(skel)) : skel._shade;
   const crownC = skel.crownC || V(0, 1, 0);
-  let k = 0;
+  let k = 0, n = 0;
   for (const lf of skel.leaves) {
-    const thin = lod >= 1 && lf.lod1 !== 'keep';
-    if (thin && k++ % 5 < 2) continue; // far version: 60 % of the cards, a little larger, flat
-    if (lf.spine) addFrond(builders.leaves, thin ? { ...lf, wk: 1.25 } : lf, lod >= 1);
-    else addCard(builders.leaves, thin ? { ...lf, s: (lf.s ?? 1) * 1.24 } : lf, crownC, lod >= 1, lf.free ? null : shade);
+    // far version: 60 % of the cards, a little larger, flat, without hanging strands; up close every card knows
+    // how it gets there (ForestBatch morphs it before the switch)
+    const thin = lf.lod1 !== 'keep', strand = STRANDS.has(lf.card), drop = (thin && k % 5 < 2) || strand, ph = ((k + n++ * 0.37) * 0.618034) % 1;
+    if (thin) k++;
+    if (lod >= 1 && drop) continue;
+    const w = lod >= 1 || single ? 0.5 + ph * 0.45 : drop ? ph * 0.45 : -1;
+    if (lf.spine) addFrond(builders.leaves, lod >= 1 && thin ? { ...lf, wk: LOD1_WIDE } : lf, lod >= 1, w);
+    else addCard(builders.leaves, lod >= 1 && thin ? { ...lf, s: (lf.s ?? 1) * LOD1_GROW } : lf, crownC, lod >= 1, lf.free ? null : shade, w);
   }
   for (const bl of skel.blossoms || []) addBlossom(builders.stem, bl, lod);
+  for (const rows of skel.flaps || []) addFlap(builders.stem, lod ? rows.filter((_, i) => i % 2) : rows);
   return {
     bark: builders.bark.build(),
     banyanBark: builders.banyanBark.build(),
@@ -354,6 +387,26 @@ export function meshSkeleton(skel, lod = 0) {
     stem: builders.stem.build(),
     bamboo: builders.bamboo.build(),
   };
+}
+
+/** A loose strip of leaf sheath round a stem: rows bottom to top { x, y, z axis, r, a azimuth, w angle, v, col }. Both sides. */
+function addFlap(B, rows) {
+  const n = 3;
+  for (const s of [1, -1]) {
+    const base = B.count;
+    rows.forEach((q, i) => {
+      const lo = rows[Math.max(0, i - 1)], hi = rows[Math.min(rows.length - 1, i + 1)], sl = (hi.r - lo.r) / Math.max(0.02, Math.abs(hi.y - lo.y));
+      for (let j = 0; j <= n; j++) {
+        const f = j / n - 0.5, a = q.a + f * q.w, r = q.r + 0.018 * Math.abs(f) * (i / rows.length), ca = Math.cos(a), sa = Math.sin(a), l = s / Math.hypot(1, sl), k = s > 0 ? 1 : 0.6;
+        B.v(q.x + ca * r, q.y, q.z + sa * r, ca * l, -sl * l, sa * l, (f * q.w * q.r) / 0.3 + q.a, q.v, q.col[0] * k, q.col[1] * k, q.col[2] * k);
+      }
+    });
+    for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < n; j++) {
+      const a = base + i * (n + 1) + j, b = a + 1, c = a + n + 1, d = c + 1;
+      if (s > 0) B.t(a, c, b), B.t(b, c, d);
+      else B.t(a, b, c), B.t(b, d, c);
+    }
+  }
 }
 
 /** Banana blossom: a teardrop bud of overlapping maroon bracts (surface of revolution with shingled scales). */
@@ -878,19 +931,19 @@ function banana(rng, opts) {
   const H = (2.1 + rng() * 1.5) * sc, R = (0.115 + rng() * 0.045) * sc;
   const lean = V((rng() - 0.5) * 0.18, 1, (rng() - 0.5) * 0.18).normalize();
   const core = growPath(rng, { x: 0, y: -0.25, z: 0 }, lean, H + 0.25, R, R * 0.6, 14, { wobble: 0.025 });
-  const blot = rng() * 100, nSh = 6, tops = [];
+  const blot = rng() * 100, nSh = 5;
   // pseudostem: leaf sheaths wrapped round each other. Each one is a sleeve on the same axis, a little wider than
   // the next, with an overlapping edge running up it (a step in the radius) and a loose, curling upper lip; the
   // outer ones are short, papery and brown, the inner ones green with purple-black blotches.
   for (let k = 0; k < nSh; k++) {
-    const top = k === nSh - 1 ? H : H * Math.min(0.93, 0.2 + 0.72 * (k / (nSh - 1)) + (rng() - 0.5) * 0.1), rk = 1.3 - k * 0.06, seam = rng() * TAU, dry = clamp01(1.08 - k * 0.27), m = k < 2 ? 5 : 7, pts = [];
+    const top = k === nSh - 1 ? H : H * Math.min(0.93, 0.2 + 0.72 * (k / (nSh - 1)) + (rng() - 0.5) * 0.1), rk = 1.3 - k * 0.075, seam = rng() * TAU, dry = clamp01(1.12 - k * 0.3), m = k < 2 ? 4 : 6, pts = [];
     for (let i = 0; i <= m; i++) {
       const q = atHeight(core, -0.25 + (top + 0.25) * (i / m));
       pts.push({ x: q.x, y: q.y, z: q.z, r: q.r * rk * (1 + 0.3 * Math.exp(-Math.max(0, q.y) / 0.2)) });
     }
     const lip = k < nSh - 1 ? 0.1 + 0.16 * dry : 0;
     skel.branches.push({
-      pts, level: 0, mat: 'stem', radial: 14, vMeters: 0.55, uMeters: 0.3, noCollar: true,
+      pts, level: 0, mat: 'stem', radial: 11, vMeters: 0.55, uMeters: 0.3, noCollar: true,
       rFn: (i, ang, r, q) => {
         const f = (((ang - seam) / TAU) % 1 + 1) % 1, t = i / m;
         return r * (1 + 0.13 * f + 0.02 * Math.sin(ang * 5 + q.y * 4 + k) + (dry > 0.3 ? 0.035 * Math.sin(ang * 11 + q.y * 9) : 0) + lip * Math.pow(t, 8) * (0.4 + f));
@@ -901,28 +954,23 @@ function banana(rng, opts) {
         return [0, 1, 2].map((c) => (g[c] * (1 - d) + b[c] * d) * z * sh);
       },
     });
-    tops.push({ y: top, r: rk });
   }
-  // papery strips of old sheath peeling off all the way up, overlapping like shingles
-  const strip = (az, y0, len, w, out0, curl, tint) => {
-    const spine = [], sides = [], o = horiz(az), n = 4;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, q = atHeight(core, Math.max(0.03, y0 - len * t)), r = q.r * 1.42 + out0 + curl * t * t;
-      spine.push(V(q.x + o.x * r, Math.max(0.03, y0 - len * t), q.z + o.z * r));
-      sides.push(V(-o.z, 0, o.x).applyAxisAngle(UP, (rng() - 0.5) * 0.25));
+  // strips of dead sheath that have come loose at the top, curl away from the stem and droop
+  skel.flaps = [];
+  for (let k = 0; k < 7; k++) {
+    const az = k * GOLDEN + rng() * 0.6, y0 = H * (0.05 + 0.62 * (k / 7)) + rng() * 0.1, len = Math.min(H * 0.92 - y0, range(rng, 0.45, 0.85) * sc), w0 = range(rng, 0.7, 1.15), curl = range(rng, 0.03, 0.11), droop = range(rng, 0.05, 0.3), c = range(rng, 0.7, 1.15), rows = [];
+    for (let i = 0; i <= 5; i++) {
+      const t = i / 5, y = y0 + len * (t - droop * t * t * t), q = atHeight(core, y);
+      rows.push({ x: q.x, y, z: q.z, r: q.r * (1.34 - 0.2 * (y / H)) + 0.004 + curl * t * t * t, a: az + 0.12 * Math.sin(t * 4 + k), w: w0 * (1 - 0.7 * t * t) * (0.85 + rng() * 0.3), v: (len * t) / 0.4, col: [(0.2 + 0.05 * t) * c, (0.125 + 0.03 * t) * c, (0.066 + 0.015 * t) * c] });
     }
-    skel.leaves.push({ spine, sides, card: 'bananaDead', s: w / CARDS.bananaDead[4], tint, fold: -0.35, keepNormal: true, lod1: 'keep' });
-  };
-  for (let k = 0, n = 8 + Math.floor(rng() * 4); k < n; k++) {
-    const t = k / n, y0 = H * (0.3 + 0.62 * t) + (rng() - 0.5) * 0.15;
-    strip(k * GOLDEN + rng() * 0.6, y0, Math.min(y0 - 0.05, range(rng, 0.5, 0.95)), range(rng, 0.17, 0.27) * sc, 0.005, range(rng, 0.02, 0.13), shadeTint(rng, 0.62, 0.4));
+    skel.flaps.push(rows);
   }
   const top = core[core.length - 1], nL = 7 + Math.floor(rng() * 3), nD = 2 + Math.floor(rng() * 2);
   for (let l = 0; l < nL + nD; l++) {
     const deadL = l < nD, young = l === nL + nD - 1, t = (l - nD) / (nL - 1), az = l * GOLDEN + rng() * 0.5, o = horiz(az);
     // the stalk leaves the stem as a sheath, climbs with it, then arches over into the blade's midrib;
     // on a dead leaf it has buckled and the brown blade hangs down along the stem
-    const el1 = deadL ? -1.3 : young ? 1.35 : 0.25 + 0.75 * t, L = (deadL ? 0.34 : 0.5 + rng() * 0.25) * sc, y0 = H * (deadL ? 0.72 + rng() * 0.16 : 0.9 + 0.08 * t), q = atHeight(core, y0), n = 6;
+    const el1 = deadL ? -1.3 : young ? 1.35 : 0.25 + 0.75 * t, L = (deadL ? 0.34 : 0.5 + rng() * 0.25) * sc, y0 = H * (deadL ? 0.72 + rng() * 0.16 : 0.9 + 0.08 * t), q = atHeight(core, y0), n = 5;
     const p = V(q.x + o.x * q.r * 0.7, q.y, q.z + o.z * q.r * 0.7), pts = [];
     for (let i = 0; i <= n; i++) {
       const f = i / n;
@@ -930,7 +978,7 @@ function banana(rng, opts) {
       const e = 1.42 + (el1 - 1.42) * (deadL ? smooth(0.25, 0.6, f) : smooth(0, 1, f));
       if (i < n) p.addScaledVector(V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e)), L / n);
     }
-    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 6, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
+    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 5, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
     if (deadL) {
       const len = Math.min(p.y - 0.12, range(rng, 1.3, 1.9) * sc), spine = [], sides = [], tw = (rng() - 0.5) * 1.4;
       for (let i = 0; i <= 6; i++) {
@@ -938,7 +986,7 @@ function banana(rng, opts) {
         spine.push(V(q.x + o.x * k, p.y - len * f, q.z + o.z * k));
         sides.push(V(-o.z, 0, o.x).applyAxisAngle(UP, tw * f));
       }
-      skel.leaves.push({ spine, sides, card: 'bananaDead', s: range(rng, 0.75, 1) * sc, tint: shadeTint(rng, 0.75, 0.35), fold: 0.4, keepNormal: true, lod1: 'keep' });
+      skel.leaves.push({ spine, sides, card: 'bananaDead', s: range(rng, 0.42, 0.6) * sc, tint: shadeTint(rng, 0.62, 0.35), fold: 1.3, keepNormal: true, lod1: 'keep' });
       continue;
     }
     const old = t < 0.3;
@@ -964,12 +1012,12 @@ function banana(rng, opts) {
         const radial = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
         const pts = [];
         const L = (0.13 + rng() * 0.04) * sc;
-        for (let j = 0; j <= 4; j++) {
-          const t = j / 4;
+        for (let j = 0; j <= 3; j++) {
+          const t = j / 3;
           const rr = 0.035 * sc + t * L * 0.75;
           pts.push({ x: q.x + radial.x * rr, y: q.y - 0.02 + t * t * L * 0.9, z: q.z + radial.z * rr, r: (0.016 + 0.006 * Math.sin(t * Math.PI)) * sc * (t > 0.85 ? 0.6 : 1) });
         }
-        skel.branches.push({ pts, level: 3, mat: 'stem', radial: 5, cap: true, noCollar: true, color: () => [0.17 + rng() * 0.04, 0.24, 0.07] });
+        skel.branches.push({ pts, level: 3, mat: 'stem', radial: 4, noCollar: true, color: () => [0.17 + rng() * 0.04, 0.24, 0.07] });
       }
     }
   }
@@ -984,13 +1032,13 @@ function fernPlant(rng, opts) {
   if (tree) {
     // fibrous trunk: a shaggy mantle of matted roots that swells at the foot, studded with the broken bases of old
     // fronds in a spiral, a skirt of dead fronds under the crown
-    const H = range(rng, 1.1, 2.7) * sc, core = trunkPath(rng, H, 0.085 * sc, 0.07 * sc, { n: 9, lean: 0.08, sweep: 0.03 }), m = Math.round(H / 0.085), tr = [], n = 11;
+    const H = range(rng, 1.1, 2.7) * sc, core = trunkPath(rng, H, 0.085 * sc, 0.07 * sc, { n: 9, lean: 0.08, sweep: 0.03 }), m = Math.round(H / 0.11), tr = [], n = 11;
     for (let i = 0; i <= m; i++) {
       const q = atHeight(core, -0.3 + (H + 0.3) * (i / m));
       tr.push({ x: q.x, y: q.y, z: q.z, r: q.r * (1 + 0.8 * Math.exp(-Math.max(0, q.y) / 0.35)) });
     }
     const top = tr[m], ph = rng() * TAU;
-    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 14, uMeters: 0.12, vMeters: 0.3, color: (i, t, y) => { const k = (0.5 + 0.5 * clamp01(y / 0.7)) * (0.75 + 0.5 * Math.abs(Math.sin(i * 2.4 + ph))); return [0.1 * k, 0.062 * k, 0.035 * k]; }, rFn: (i, a, r) => r * (1 + 0.1 * Math.sin(a * 5 + i * 2.1) + 0.09 * Math.sin(a * 7 - i * 1.3 + ph) + 0.08 * Math.sin(i * 2.7 + a * 2)) });
+    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 12, uMeters: 0.12, vMeters: 0.3, color: (i, t, y) => { const k = (0.5 + 0.5 * clamp01(y / 0.7)) * (0.75 + 0.5 * Math.abs(Math.sin(i * 2.4 + ph))); return [0.1 * k, 0.062 * k, 0.035 * k]; }, rFn: (i, a, r) => r * (1 + 0.1 * Math.sin(a * 5 + i * 2.1) + 0.09 * Math.sin(a * 7 - i * 1.3 + ph) + 0.08 * Math.sin(i * 2.7 + a * 2)) });
     for (let i = 0, k = Math.round(H * 26); i < k; i++) { // frond bases, broken off short
       const t = (i + 0.5) / k, q = atHeight(tr, 0.06 + (H - 0.1) * t), a = i * GOLDEN + ph, o = horiz(a), l = range(rng, 0.035, 0.095) * (0.6 + 0.6 * t) * sc, r = range(rng, 0.011, 0.018) * sc, c = range(rng, 0.7, 1.3), z = q.r * 0.86;
       const e = range(rng, 0.7, 1.15), b = V(q.x + o.x * z, q.y, q.z + o.z * z), d = V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e));
@@ -1001,7 +1049,7 @@ function fernPlant(rng, opts) {
       if (dead) {
         const b = 0.8 + rng() * 0.5;
         const lf = frond(rng, skel, V(top.x, top.y - 0.08 - 0.2 * dt, top.z), i * GOLDEN + rng() * 0.4, 'treefern', range(rng, 0.45, 0.75) * Math.min(1, H / 1.7) * sc, -0.75 - 0.35 * rng(), 0.75, { segs: 5, fold: -0.5, twist: 1.6 });
-        lf.tint = [2.5 * b, 0.86 * b, 1.1 * b]; // the green scan turned to dead brown
+        lf.tint = [1.15 * b, 0.5 * b, 0.85 * b]; // the green scan turned to dead brown
       } else frond(rng, skel, V(top.x, top.y - 0.04, top.z), i * GOLDEN, 'treefern', range(rng, 0.8, 1.05) * sc, 0.25 + 0.85 * t, 1.15, { segs: 6, fold: -0.12, lum: 0.85 + 0.2 * t });
     }
     return { skel, height: H + 1.2, radius: 1.8 * sc, crownY: H, trunkR: 0.13, kind: 'small' };
@@ -1287,6 +1335,6 @@ export function buildVariant(name, variant, seed, opts = {}) {
   const look = sp.looks ? sp.looks[variant % sp.looks.length] : variant;
   const res = sp.fn(rng, { scale: opts.scale ?? 1, look, ...opts });
   const lods = [];
-  for (let l = 0; l < sp.lods; l++) lods.push(meshSkeleton(res.skel, l));
+  for (let l = 0; l < sp.lods; l++) lods.push(meshSkeleton(res.skel, l, sp.lods === 1));
   return { name, variant, lods, height: res.height, radius: res.radius, crownY: res.crownY, trunkR: res.trunkR, kind: res.kind, skel: res.skel };
 }

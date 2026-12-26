@@ -5,7 +5,7 @@ cfg['morphs'] = {
     'blink': lr('eyeBlink', 1.0),
 }
 cfg['body_dec'] = (1, .80, 1)
-cfg['hide'] = cloaked(S_['bhead'][src.index('lowerleg01.R')][2] + .035, S_['bhead'][src.index('upperarm01.R')][2] - .20, ['sarong', 'blouse'])
+cfg['hide'] = cloaked(S_['bhead'][src.index('lowerleg01.R')][2] + .012, S_['bhead'][src.index('upperarm01.R')][2] - .20, ['sarong', 'blouse'])
 cfg['eyelashes'] = False
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
 cfg['lash_color'] = (.16, .14, .12)
@@ -15,7 +15,7 @@ def build():
     add_hair((.62, .58, .52), .6)
     pl, li = fabric('cloth_sarong', 'plaid'), fabric('cloth_blouse', 'linen')
     # the sarong well inside the blouse is left out: it could only ever show through
-    inside = (_cl['sarong_v'][_cl['sarong_F']][..., 2].min(1) > _cl['blouse_v'][-100:, 2].max() + .012)
+    inside = (_cl['sarong_v'][_cl['sarong_F']][..., 2].min(1) > _cl['blouse_v'][-100:, 2].max() + .055)
     for q in ('sarong_F', 'sarong_UV'):
         _cl[q] = _cl[q][~inside]      # never show through
     for p, m in (('sarong', pl), ('blouse', li), ('strapR', li), ('strapL', li)):

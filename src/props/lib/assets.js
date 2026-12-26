@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { paintedMaterial, releaseGLTFImages } from '../../render/index.js';
+import { paintedMaterial, streamGLTF, dropParser } from '../../render/index.js';
 import { loadBuildings } from './buildings.js';
 
 /**
@@ -316,7 +316,7 @@ const LATE = new Set(['pot_enamel_01', 'wicker_basket_01', 'wicker_basket_02', '
 let lateLoading = null;
 
 function loadIds(ids, base, onProgress) {
-  const loader = new GLTFLoader();
+  const loader = streamGLTF(new GLTFLoader()); // pictures are decoded near the camera (render/textureStream.js)
   loader.setMeshoptDecoder(MeshoptDecoder);
   let done = 0;
   return Promise.all(
@@ -324,7 +324,7 @@ function loadIds(ids, base, onProgress) {
       const url = new URL(base + (PROP_ASSETS[id]?.path || id + '.glb'), document.baseURI).href;
       return loader
         .loadAsync(url)
-        .then((gltf) => prepare(id, releaseGLTFImages(gltf, url)))
+        .then((gltf) => prepare(id, dropParser(gltf)))
         .catch((err) => {
           failed.add(id);
           console.warn('[props] asset failed', id, err?.message || err);

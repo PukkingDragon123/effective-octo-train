@@ -32,7 +32,8 @@ export function pointOf(t, out) {
 /**
  * Chains of bones that swing: verlet tails that want to keep their modelled direction and are pulled down by gravity.
  *   chains: [{ bones: [names], stiff (0..1 per step), drag, gravity (m/s2), wind, cone (rad a joint may fold) }]   colliders: [{ bone, offset, r }]
- *   front / back: a bone whose body the chain lies on: it may swing away from that chest (or back), never sink into it
+ *   front / back: a bone whose body the chain lies on: it may swing away from that chest (or back), never sink into it;
+ *   gap: metres in front of where it was modelled that it is kept (the head turns, the chest does not)
  * The motion of the whole monster is mostly taken out (`maxLag` m/s is left), so hair does not explode at 60 km/h.
  */
 export class Springs {
@@ -58,7 +59,7 @@ export class Springs {
         const z = (o) => m.lib.rest.get(o.name).p.z;
         J.forEach((j) => (j.z = z(j.b) - z(lie) + j.dir.z * j.len));
       }
-      this.chains.push({ stiff: 0.05, drag: 0.12, gravity: 7, wind: 1, cone: 1.1, ...c, bones, J, lie, lieInv: new THREE.Matrix4(), ph: Math.random() * 40 });
+      this.chains.push({ stiff: 0.05, drag: 0.12, gravity: 7, wind: 1, cone: 1.1, gap: 0, ...c, bones, J, lie, lieInv: new THREE.Matrix4(), ph: Math.random() * 40 });
     }
     this.colliders = colliders.map((c) => ({ ...c, b: m.bone(c.bone), off: new THREE.Vector3(...(c.offset || [0, 0, 0])), p: new THREE.Vector3() })).filter((c) => c.b);
     this.last = new THREE.Vector3();
@@ -127,8 +128,9 @@ export class Springs {
           }
           if (c.lie) {
             _e.copy(j.cur).applyMatrix4(c.lieInv);
-            if (c.front ? _e.z > j.z : _e.z < j.z - 0.006) {
-              _e.z = c.front ? j.z : j.z - 0.006;
+            const lim = c.front ? j.z - c.gap : j.z - 0.006;
+            if (c.front ? _e.z > lim : _e.z < lim) {
+              _e.z = lim;
               j.cur.copy(_e.applyMatrix4(c.lie.matrixWorld));
             }
           }

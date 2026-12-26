@@ -13,4 +13,4 @@ exec(compile(s, 'hhairtex.py', 'exec'))
 from scipy import ndimage as nd
 im = np.asarray(Image.open(out)).copy(); al = im[..., 3] > 60
 i = nd.distance_transform_edt(~al, return_distances=False, return_indices=True); fill = nd.gaussian_filter(im[i[0], i[1], :3].astype(np.float32), (6, 6, 0))
-im[..., :3] = np.where(al[..., None], np.maximum(im[..., :3], 70), fill); Image.fromarray(im).save(out)
+im[..., :3] = np.where(al[..., None], np.maximum(im[..., :3], 70), fill); im[..., 3] = np.maximum(im[..., 3], 8); Image.fromarray(im).save(out)      # never quite 0: decoders that premultiply would lose the colour there (black fringes)

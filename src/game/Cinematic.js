@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { g } from './context.js';
 import { tween, wait } from './util.js';
 import { easeInOut } from '../core/math.js';
+import { texturesReady } from '../render/index.js';
 
 export const cine = {
   /** Fade to black (to=1) or back in (to=0). */
@@ -10,6 +11,12 @@ export const cine = {
     const p = g.postfx.params;
     if (color) p.fadeColor.set(color);
     else if (to > 0) p.fadeColor.setRGB(0, 0, 0);
+    if (to < 0.1 && p.fade > 0.95) {
+      // nothing is shown before its pictures are there (decoded near the camera, render/textureStream.js)
+      const mine = (this._fadeNo = (this._fadeNo || 0) + 1);
+      return texturesReady({ radius: 90, timeout: 4 }).then(() => (mine === this._fadeNo ? tween(p, 'fade', to, duration, easeInOut, { real: true }) : undefined));
+    }
+    this._fadeNo = (this._fadeNo || 0) + 1;
     return tween(p, 'fade', to, duration, easeInOut, { real: true });
   },
   letterbox(on = true, duration = 0.8) {

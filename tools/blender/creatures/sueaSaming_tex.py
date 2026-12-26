@@ -3,7 +3,9 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beastnp import *
 D = W + '/tg'; SC = 1.30; S = int(os.environ.get('TS', 2048)); HINGE = np.array([1.038, .990])
-b = np.load(D + '/body.npz'); V, F, V0 = b['V'], b['F'], b['V0']; N = vnormals(V, F); rng = np.random.RandomState(3)
+b = np.load(D + '/body.npz'); V, F, V0 = b['V'], b['F'], b['V0']
+for _s in (1, -1): V = relax_fold(V, F, (.094, 1.094, 1.001), .046, _s)      # a small torn fold on each cheekbone
+N = vnormals(V, F); rng = np.random.RandomState(3)
 MH = W + '/../hum/packs/'
 
 # ------------------------------------------------------------------ masks on the high mesh

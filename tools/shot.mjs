@@ -98,6 +98,17 @@ try {
       }, frames);
     }
     await page.waitForTimeout(wait);
+    // the whole game streams its pictures (src/render/textureStream.js): wait for them and draw the same moment again
+    await page.evaluate(async () => {
+      const r = await import('/src/render/index.js').catch(() => null), e = window.__game?.engine;
+      if (!r?.streamingOn || !e) return;
+      for (let k = 0; k < 3; k++) {
+        const n = r.textureStreamStats.uploads;
+        await r.texturesReady({ radius: 1e9, timeout: 60 });
+        if (!e.running) e.render(0);
+        if (k && r.textureStreamStats.uploads === n) break;
+      }
+    });
     const file = shots > 1 ? out.replace(/\.png$/, `-${s + 1}.png`) : out;
     await page.screenshot({ path: file, timeout: 180000 });
     console.log('saved', path.relative(root, file));
