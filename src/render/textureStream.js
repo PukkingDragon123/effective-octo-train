@@ -642,6 +642,7 @@ export function keepPictures(object, { soft = false } = {}) {
 }
 
 // ---- spawned things: never drawn with a stand-in
+const OWN = new Set(['taxi', 'motorcycle']); // what Ton sits in or on: held only while the screen is black, or his hands would float over an empty road
 const newcomers = [], hidden = []; // hidden: { root, recs, masks: [[mesh, its layers]], left }
 /** Whatever is added to `parent` from now on is drawn only when all its pictures are on the GPU (3 s at most). */
 export function hideUntilReady(parent) {
@@ -674,8 +675,10 @@ function checkNewcomers(dt) {
     const open = [];
     for (const r of h.recs) if ((!r.size || r.missing) && r.fails < 4) open.push(r), (r.seen = now), (r.want ||= limitOf(r)), (r.prio = 0);
     // behind the loading screen or a full fade nobody sees it missing: that time does not count (20 s at most)
-    if (open.length && ((!engine.time || textureStreamStats.covered()) && (h.dark = (h.dark || 0) + dt) < 20 ? true : (h.left -= dt) > 0)) continue;
-    if (open.length) console.error(`[render] shown without its pictures after 3 s: ${h.root.name || h.root.type}, ${open.length} of ${h.recs.size}:`, open.slice(0, 6).map((r) => `${r.name} ${r.size}/${r.want}${r.loading ? ' decoding' : ''}${r.missing ? ' other form' : ''}`).join(', '));
+    const dark = !engine.time || textureStreamStats.covered();
+    if (!dark && OWN.has(h.root.name)) h.left = 0;
+    if (open.length && (dark && (h.dark = (h.dark || 0) + dt) < 20 ? true : (h.left -= dt) > 0)) continue;
+    if (open.length) console.error(`[render] shown without all its pictures: ${h.root.name || h.root.type}, ${open.length} of ${h.recs.size}:`, open.slice(0, 6).map((r) => `${r.name} ${r.size}/${r.want}${r.loading ? ' decoding' : ''}${r.missing ? ' other form' : ''}`).join(', '));
     for (const [o, mask] of h.masks) if (o.layers.mask === 0) o.layers.mask = mask;
     hidden.splice(i, 1);
     if (h.entry) h.entry[5] = +Math.max(0.01, now - h.t0).toFixed(2);

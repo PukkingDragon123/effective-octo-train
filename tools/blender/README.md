@@ -10,8 +10,8 @@ run in Blender 4.2 LTS. Nothing is hand-edited, so every model can be rebuilt fr
 | `taxi_shell.py` | the outside: fits the licensed sedan (`assets/sedan.glb`) to our glass and cabin by a thin-plate warp, panel returns, pillar lining, wheels, engine bay, lamp insides, drip rails, roof rack, screen rubber, tell-tales |
 | `taxi_exterior.py` | reference surface for the cabin plus the shipped windscreen, rear glass and seals: cuts the surface into real panels (4 doors, hood, trunk lid, bumpers, fuel flap) with true gaps, rolled edges, arch lips, lamp openings; glass, sashes, seals, drip and belt mouldings |
 | `taxi_parts.py` | mirrors, wipers, roof sign, antenna and mud flaps |
-| `taxi_interior.py` | right-hand-drive interior: dashboard with binnacle hood, cluster (gauge faces + needles), centre stack, glovebox, 4-spoke wheel, stalks, ignition, meter box, vacant lamp, seats (bolsters, piping, stitched channels, wooden-bead cover on the driver seat), rear bench, door cards, pillars, sagging headliner, visors, mirror, belts, carpet, console, levers, pedals |
-| `taxi_cabin.py` | hero cabin parts over `taxi_interior.py` (class `Cabin`): worn seats and rear bench from the CC BY seat sculpt in `assets/seat_front.glb` (sagged, creased, welt cords, stitching), staggered bead cover, fused steering wheel, glass-mounted slim mirror, thin visors folded flat, padded door-card inserts, glass garnish; owns the `driverEye` point |
+| `taxi_interior.py` | right-hand-drive interior as separate mouldings: soft dash pad, hard fascia with shelf, glovebox and knee panel, instrument hood, cluster, vents, centre stack, column with stalks, meter box, vacant lamp, door cards, headliner, grab handles, pillar covers, sill plates, carpet, mats, console, levers, pedals |
+| `taxi_cabin.py` | hero cabin parts over `taxi_interior.py` (class `Cabin`): worn seats and rear bench from the CC BY seat sculpt in `assets/seat_front.glb` (sagged, creased, welt cords, stitching), staggered bead cover with cords and binding, steering wheel, glass-mounted slim mirror, thin visors folded flat, seat belts, glass garnish; owns the `driverEye` point |
 | `build_taxi.py` | assembles nodes / pivots / anchors, applies the triangle budget, unwraps atlases, bakes + paints them, exports `taxi.glb` and `taxi_lod.glb` (gltfpack) |
 | `weather.py` | texture painter: bakes AO / curvature / cavity + position / normal / material-id maps, then paints the weathered albedo + ORM atlases (CC0 photo detail, chips, rust, grime, fading) and swaps in the export materials |
 | `driver_view.py` | ray-cast share of the driver's screen per class (windshield, headliner, dash, mirrors ...) for a GLB, at any eye / pitch / FOV; use it before and after every change of roof, header, pillars, dash or eye |
@@ -29,14 +29,15 @@ curl -LO https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x6
 tar -xf blender-4.2.23-linux-x64.tar.xz
 B=./blender-4.2.23-linux-x64/blender
 
-$B -b --factory-startup -P tools/blender/build_taxi.py -- [--nobake] [--size 2048] [--samples 4] [--ao 8] [--nopack] [--out dir] [--blend out.blend]
+$B -b --factory-startup -P tools/blender/build_taxi.py -- [--nobake] [--repaint] [--size 2048] [--samples 4] [--ao 8] [--nopack] [--out dir] [--blend out.blend]
 $B -b --factory-startup -P tools/blender/build_moto.py -- [--out dir] [--nopack]
 $B -b --factory-startup -P tools/blender/render_glb.py -- --glb public/assets/vehicle/taxi.glb --cams front34,pov,back
 python3 tools/blender/check_glb.py public/assets/vehicle/taxi.glb public/assets/vehicle/taxi_lod.glb public/assets/vehicle/moto.glb
 ```
 
 Cycles CPU bakes the masks, numpy paints the atlases; copies land in `.shots/blender-bake/`
-(ignored by git). `--nobake` is for quick geometry iterations (flat export materials). The
+(ignored by git). `--nobake` is for quick geometry iterations (flat export materials); `--repaint` reuses the
+masks of the last bake when only the recipes in `weather.py` changed. The
 exports are post-processed with `npx gltfpack@0.21.0 -kn -km -ke -vpf -vtf` (vertex-cache order,
 8-bit normals via KHR_mesh_quantization; positions and UVs stay float because the game rebuilds
 glass and mirror geometry in place; no meshopt / Draco: the vehicle loader has no decoder).
@@ -139,7 +140,8 @@ plus world position / normal / material id, and paints per texel:
   beads.
 
 Output per atlas: **albedo** (sRGB JPEG, `baseColorTexture`) and **ORM** (R = AO, G = roughness,
-B = metalness; `occlusionTexture` + `metallicRoughnessTexture`). Export materials (11):
+B = metalness; `occlusionTexture` + `metallicRoughnessTexture`). Exception, **paint**: B = how chipped,
+G 0.56..0.96 = how dirty; the game's paint layer reads them to place chips, rust, rain streaks and mud. Export materials (11):
 
 | export material | from | atlas |
 |---|---|---|
@@ -148,16 +150,16 @@ B = metalness; `occlusionTexture` + `metallicRoughnessTexture`). Export material
 | `rubber_black` | rubber, plastic_black, paint_black | ext_parts |
 | `lens` (blend 0.82) | lens_clear, lens_red, lens_amber | ext_parts |
 | `sign_lamp` | sign_panel, sign_text (roof sign) | ext_parts |
-| `plastic_dash` | plastic_dash, plastic_trim (tan pillar / header trim) | int_hard (2048) |
-| `cloth_headliner` | fabric_headliner | int_hard |
+| `plastic_dash` | plastic_dash (soft pads, wheel), plastic_low (hard mouldings), plastic_trim (tan pillar / header trim), button_red | int_hard (2048) |
+| `cloth_headliner` | fabric_headliner, webbing | int_hard |
 | `carpet_floor` | carpet | int_hard |
-| `vinyl_seat` | vinyl_seat (seats, door inserts), wood_beads | int_soft (2048) |
+| `vinyl_seat` | vinyl_seat (seats, door inserts), wood_beads, thread | int_soft (2048) |
 | `glass` | glass (removed / rebuilt by the game) | - |
 | `display` | gauge / meter / radio / plate quads, dome lens (skinned by the game) | - |
 | `mirror` | mirror surfaces (replaced by the game's mirrors) | - |
 
-`vinyl_seat`, `plastic_dash`, `cloth_headliner` and `carpet_floor` also get a tiling CC0 material scan at
-run time (`cabin_*.jpg`, `DETAIL` in `src/vehicle/VehicleAssets.js`), so grain and cracks stay sharp up close.
+`paint`, `trim` and the four cabin materials also get tiling CC0 scans at run time (`cabin_*.jpg`, `paint_*.jpg`,
+`DETAIL` in `src/vehicle/VehicleAssets.js`): grain, scratches, dust, grease, chips, rust and mud that stay sharp up close.
 
 Lens and roof-sign nodes keep the atlas as `map`, so the game's emissive lens materials glow in
 the painted colours. The bike uses `trim` (one `moto` atlas) and `lamp`.

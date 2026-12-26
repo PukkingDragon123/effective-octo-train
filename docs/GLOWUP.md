@@ -91,14 +91,16 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): gore = `a02bd05ca53a124af`, motion = `a0cc6e84ab4ccb526`,
-cabin (inside of the taxi, more texture on the whole car) = `aee90f59297eb2558`, coop (docs/COOP.md) = `a3453c4a159872d84`. **Message nobody else:** a message restarts a stopped agent.
-humans, car, gameplay, economy and congee are done. If you need something of theirs, use what is in the repo now.
+Running now, four people at most (owner: save tokens): cabin (inside of the taxi, more texture on the whole car) = `aee90f59297eb2558`.
+**Message nobody else:** a message restarts a stopped agent. All others are done. If you need something of theirs, use what is in the repo now.
 
 ## 7. Queue (one at a time, when one of the four places is free)
-1. **motion**: licensed motion capture, passengers reacting to the car, life while idle, Ton's hands (§4b): the wallet pose
-   shows a huge sleeve and an odd open hand, the spoon hand fills the view at the mouth. Same person trims people to budget
-   (now 50-60k triangles near, 8-15k far, Ton 79k) and softens the chest under the T-shirt of mMother.
-2. **monsters round 2**: tiger hands and body fur, giant hand anatomy, buffalo skull eyes.
+1. **monsters round 2**: tiger hands and body fur, giant hand anatomy, buffalo skull eyes; phiTaiHong's wounds are still painted
+   in code (`mhmaterials.js`) and must come from scans; the woman in the windshield and window scares has pale, too smooth skin.
 Unchecked leftovers: Ton's closed sleeve ends, yaiSpeed / pret hair, foliage motion test and 4.5 m clearance, building
-final round, fatal drift from night 3, paying at the shop with no money or cursed notes, natural tiring speed.
+final round, fatal drift from night 3, paying at the shop with no money or cursed notes, natural tiring speed; hail arm too low, sit / get in / out / hail / wai / pay / smoke are not motion capture; `Passenger.js:196` walk time limits run out.
+
+## 8. Release
+Build from a clean copy of HEAD with `node tools/itch/package.mjs` (no options: it stops when any file of `public/` is missing), unzip it, boot **that** folder
+and read the whole log (404s too), look at one picture of the taxi in it, then `tools/desktop/build.mjs --from=<folder> --platforms=win`.
+Until 2026-12-26 builds were packed with `--skip=assets/vehicle/`, so players had the stand-in taxi and motorbike.

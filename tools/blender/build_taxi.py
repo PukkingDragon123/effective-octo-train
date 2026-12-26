@@ -1,7 +1,7 @@
 # Build the hero taxi (taxi.glb) and its exterior LOD (taxi_lod.glb).
 #
 #   blender -b --factory-startup -P tools/blender/build_taxi.py -- [--nobake] [--size 2048]
-#           [--samples 8] [--out public/assets/vehicle] [--blend path.blend]
+#           [--samples 8] [--out public/assets/vehicle] [--blend path.blend] [--repaint]
 #
 # See tools/blender/README.md for the node / material / pivot contract.
 import os
@@ -40,12 +40,14 @@ TAXI_ANCHORS = ['driverSeat', 'frontPassengerSeat', 'rearLeftSeat', 'rearRightSe
 def parse_args():
     a = vlib.args_after_dashes()
     opt = dict(bake=True, size=2048, samples=4, ao=8, out=os.path.join(REPO, 'public', 'assets', 'vehicle'), blend=None,
-               pack=True, lod=True)
+               pack=True, lod=True, repaint=False)
     i = 0
     while i < len(a):
         k = a[i]
         if k == '--nobake':
             opt['bake'] = False
+        elif k == '--repaint':
+            opt['repaint'] = True
         elif k == '--size':
             opt['size'] = int(a[i + 1]); i += 1
         elif k == '--samples':
@@ -71,14 +73,17 @@ def centroid(ob):
 
 # Triangle budget: small parts are collapsed; the shell and its parts (taxi_shell.py) come at their final size.
 DECIMATE = {
-    'roof_sign_base': 0.42, 'wiper_l': 0.5, 'wiper_r': 0.5, 'parcel_shelf': 0.4, 'floor': 0.5, 'centre_stack': 0.8,
-    'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75, 'sill_trims': 0.55,
-    'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55,
+    'roof_sign_base': 0.42, 'wiper_l': 0.5, 'wiper_r': 0.5, 'parcel_shelf': 0.4, 'floor': 0.5, 'centre_stack': 0.62,
+    'doorcard_fl': 0.55, 'doorcard_fr': 0.55, 'doorcard_rl': 0.5, 'doorcard_rr': 0.5, 'sill_trims': 0.55,
+    'glovebox_lid': 0.45, 'console': 0.6, 'seat_belts': 0.45, 'rear_bench': 0.6, 'seat_driver': 0.8, 'seat_pass': 0.9,
+    'floor_mats': 0.34, 'fascia': 0.65, 'fascia_parts': 0.55, 'dash_wear': 0.65, 'grab_handles': 0.5, 'steering_column': 0.75,
+    'headliner': 0.75, 'meter_box': 0.55, 'gear_lever': 0.75, 'pedal_throttle': 0.35, 'pedal_brake': 0.4, 'pedal_clutch': 0.4,
+    'garnish_ws': 0.65, 'garnish_rw': 0.5, 'quarter_trim_l': 0.5, 'quarter_trim_r': 0.5, 'dome_base': 0.5,
+    'window_crank_fl': 0.75, 'window_crank_fr': 0.75, 'vent_out_l': 1, 'vent_out_r': 1, 'handbrake_lever': 1, 'dash_hood': 1,
 }
-KEEP = {'dash', 'cluster', 'meter_box', 'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display',
-        'cluster_glass', 'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver',
-        'seatframe_pass', 'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw',
-        'quarter_trim_l', 'quarter_trim_r'}
+KEEP = {'dash', 'cluster', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display',
+        'cluster_glass', 'dome_light', 'steering_wheel', 'seatframe_driver',
+        'seatframe_pass', 'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass'}
 
 
 def decimate_part(o, ratio):
@@ -95,6 +100,26 @@ def decimate_part(o, ratio):
     vlib.set_sharp_by_angle(o, 38)
     o.data.validate()
     return n - vlib.tri_count(o)
+
+
+def line_wheel_tubs(body):
+    """Beside the rear bench the cabin looks at the bare back of the wheel-arch liners: mould them in cabin plastic."""
+    bpy.context.view_layer.update()
+    seen = set()
+    for eye in ((0, -0.3, 1.1), (0.2, -0.6, 1.0), (-0.2, -0.6, 1.0), (0, -1.0, 1.0), (0.37, 0, 1.1), (-0.37, 0, 1.1)):
+        for sx in (-0.70, 0.70):
+            for y in np.arange(-1.5, -0.6, 0.02):
+                for z in np.arange(0.24, 0.82, 0.02):
+                    ok, loc, _, i = body.ray_cast(Vector(eye), (Vector((sx, y, z)) - Vector(eye)).normalized())
+                    if ok and abs(loc.x) > 0.36 and -1.5 < loc.y < -0.62 and 0.24 < loc.z < 0.80:
+                        seen.add(i)
+    me = body.data
+    black = {k for k, m in enumerate(me.materials) if m and m.name in ('trim', 'paint_black', 'rubber', 'plastic_black')}
+    seen = [i for i in seen if me.polygons[i].material_index in black]
+    me.materials.append(mat('plastic_low'))
+    for i in seen:
+        me.polygons[i].material_index = len(me.materials) - 1
+    log('wheel tubs lined', len(seen), 'faces')
 
 
 def apply_budget(parts):
@@ -150,6 +175,16 @@ def main():
             delete(o)
     X.update(SH.objs)
     X.update(D.objs)
+    # the pressed floor pan's ribs stay under the carpet
+    for o in X.values():
+        if o.type == 'MESH' and not o.name.startswith(('door', 'wheel')):
+            for v in o.data.vertices:
+                p = o.matrix_world @ v.co
+                if abs(p.x) < (0.628 if p.y > -0.80 else 0.40) and -1.10 < p.y < 0.90 and p.z > 0.2:
+                    lim = min(tc.Cabin.floor_z(p.x + dx, p.y + dy) for dx in (-0.05, 0, 0.05)
+                              for dy in (-0.09, 0, 0.09, 0.25 if p.y < -0.6 else 0)) - 0.028
+                    if lim < p.z < max(lim + 0.19, 0.50):
+                        v.co.z -= p.z - lim
     for o in list(X.values()) + [IN[f'doorcard_{k}'] for k in ('fl', 'fr', 'rl', 'rr')]:
         if o.type == 'MESH' and 'Col' not in o.data.color_attributes and not o.name.startswith(('glass_', 'mirror_left_s', 'mirror_right_s')):
             ts.white(o)
@@ -173,6 +208,7 @@ def main():
         named_nodes[k] = X.pop(k)
     named_nodes.update(W.objs)
     body = join([o for o in X.values()], name='body')
+    line_wheel_tubs(body)
     in_sep = ['steering_wheel', 'needle_speedo', 'needle_tacho', 'needle_fuel', 'needle_temp', 'gear_lever',
               'handbrake_lever', 'pedal_throttle', 'pedal_brake', 'pedal_clutch', 'glovebox_lid', 'sun_visor_driver',
               'window_crank_fl', 'window_crank_fr', 'window_crank_rl', 'window_crank_rr', 'rearview_mirror',
@@ -305,10 +341,10 @@ def main():
             seat_centres=[(0.37, -0.14, 0.52), (-0.37, -0.14, 0.52), (0.37, -0.42, 0.82), (-0.37, -0.42, 0.82),
                           (0.40, -1.02, 0.49), (-0.40, -1.02, 0.49), (0.0, -1.02, 0.49), (0.40, -1.30, 0.78),
                           (-0.40, -1.30, 0.78)],
-            heel=(0.40, 0.62), dash=(0.40, 0.95, 0.78), length=4.27)
+            heel=(0.40, 0.62), dash=(0.60, 0.95, 0.78), length=4.27)
         files, lod_files = weather.bake_all([o for o in meshes if o not in glass_like], ATLASES, ctx,
                                             size=opt['size'], samples=opt['samples'], ao_samples=opt['ao'],
-                                            out_dir=tex_dir, sizes={})
+                                            out_dir=tex_dir, sizes={}, repaint=opt['repaint'])
         for o in glass_like:
             o.hide_render = False
         log('baked', round(time.time() - t0, 1))
@@ -350,6 +386,17 @@ def trim_atlas(files, lod_files, tex_dir):
     """The licensed sheets (assets/trim_*) with the baked small parts in their free quadrant."""
     A = os.path.join(HERE, 'assets')
     alb, orm = (np.asarray(weather.photo(os.path.join(A, f'trim_{k}.png'), 2048)).copy() for k in ('albedo', 'orm'))
+    # the licensed sheets come factory clean and shiny: matte dirty metal, dusty black plastic
+    wear = np.asarray(weather.photo(os.path.join(REPO, 'public', 'assets', 'vehicle', 'cabin_wear.jpg'), 1024))
+    wear = np.tile(wear, (2, 2, 1))
+    lin = alb ** 2.2
+    lin *= 1 - 0.55 * wear[:, :, 2:3]
+    lin += (lin + 0.01) * wear[:, :, 0:1] * 0.8
+    dust = np.clip(wear[:, :, 1:2] * 0.75 + 0.08, 0, 1)
+    lin = lin * (1 - dust) + np.array([0.135, 0.110, 0.080], np.float32) * dust
+    alb = np.clip(lin, 0, 1) ** (1 / 2.2)
+    orm[:, :, 1] = np.clip(np.maximum(orm[:, :, 1], 0.52) + 0.25 * dust[:, :, 0], 0, 1)
+    orm[:, :, 2] *= 0.75 * (1 - dust[:, :, 0])
     baked = os.path.join(tex_dir, 'ext_parts_albedo.npy')
     if 'ext_parts' in files:
         for img, kind in ((alb, 'albedo'), (orm, 'orm')):
@@ -360,7 +407,7 @@ def trim_atlas(files, lod_files, tex_dir):
         files.pop('ext_parts')
         lod_files.pop('ext_parts', None)
     os.makedirs(tex_dir, exist_ok=True)
-    pa = weather.save_rgb(alb, os.path.join(tex_dir, 'trim_albedo.jpg'), quality=80)
+    pa = weather.save_rgb(alb, os.path.join(tex_dir, 'trim_albedo.jpg'), quality=72)
     po = weather.save_rgb(orm, os.path.join(tex_dir, 'trim_orm.jpg'), quality=80, size=1024, srgb=False)
     files['trim'] = (pa, po, os.path.join(A, 'trim_normal.jpg'))
     files['lamp'] = (os.path.join(A, 'lamps_albedo.jpg'), None, None, os.path.join(A, 'lamps_emissive.jpg'))

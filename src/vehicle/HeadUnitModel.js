@@ -4,8 +4,7 @@
 // lips), the housing shell and a tapered rear bulge, a flexed sun hood (U-channel extrusion
 // tapering toward the bottom, the top drooping a touch), pill buttons, a ball-and-socket joint,
 // a bent strap arm swept along a curve onto a screwed plate, and the power lead drooping behind
-// the radio. Personal touches: a masking-tape label in marker ("press here for songs"), a cat
-// sticker stuck over the screen corner, and the button symbols silkscreened on the bezel.
+// the radio. Worn button symbols on the bezel, no labels or stickers.
 //
 // buildMonitor(opts) -> { group (taxi-local), screen (Mesh, uv 0..1 = the canvas), led (material),
 //                         lightPos (taxi-local Vector3), normal (taxi-local), center }
@@ -14,7 +13,6 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedMaterial } from '../render/index.js';
 import { roundRectPts, lathe, xform, deform, MergeBuilder, sweep, tube } from './geom.js';
 import { makeCanvas, toTexture } from './VehicleTextures.js';
-import { FONTS } from '../ui/fonts.js';
 import { makeRng } from '../core/math.js';
 
 /** Active area of the panel (16:9, a 7-inch screen) in metres. */
@@ -57,9 +55,9 @@ function hoodOutline(xi, topI, yS, ri, t) {
   return out;
 }
 
-// ---- decal atlas: masking tape label, cat sticker, button silkscreen ----------------------------
-const ATLAS_W = 512, ATLAS_H = 256;
-const REG = { tape: [0, 0, 512, 104], sticker: [0, 112, 136, 136], silk: [144, 120, 368, 40] };
+// ---- button silkscreen --------------------------------------------------------------------------
+const ATLAS_W = 368, ATLAS_H = 40;
+const REG = { silk: [0, 0, 368, 40] };
 let _decalTex = null;
 function decalAtlas() {
   if (_decalTex) return _decalTex;
@@ -67,144 +65,6 @@ function decalAtlas() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, ATLAS_W, ATLAS_H);
   const rng = makeRng(731);
-  // masking tape: cream paper, torn ends, a little translucency, marker writing with an arrow
-  {
-    const [x, y, w, h] = REG.tape;
-    g.save();
-    g.beginPath();
-    const yy0 = y + 10, yy1 = y + h - 10;
-    g.moveTo(x + 10, yy0);
-    for (let i = 1; i <= 20; i++) g.lineTo(x + 10 + ((w - 26) * i) / 20, yy0 + rng.range(-1.2, 1.2));
-    for (let i = 0; i <= 8; i++) g.lineTo(x + w - 16 + rng.range(-7, 7), yy0 + ((yy1 - yy0) * i) / 8);
-    for (let i = 20; i >= 0; i--) g.lineTo(x + 10 + ((w - 26) * i) / 20, yy1 + rng.range(-1.2, 1.2));
-    for (let i = 8; i >= 0; i--) g.lineTo(x + 10 + rng.range(-7, 7), yy0 + ((yy1 - yy0) * i) / 8);
-    g.closePath();
-    g.fillStyle = 'rgba(226,212,170,0.94)';
-    g.fill();
-    g.clip();
-    // crepe paper fibres + grime toward the fingers' end
-    for (let i = 0; i < 420; i++) {
-      g.fillStyle = `rgba(${rng.range(120, 170) | 0},${rng.range(105, 140) | 0},${rng.range(70, 100) | 0},${rng.range(0.03, 0.09).toFixed(3)})`;
-      g.fillRect(x + rng.range(0, w), y + rng.range(0, h), rng.range(1, 3), rng.range(6, 30));
-    }
-    const grd = g.createLinearGradient(x, 0, x + w, 0);
-    grd.addColorStop(0, 'rgba(80,60,30,0.22)');
-    grd.addColorStop(0.25, 'rgba(80,60,30,0)');
-    grd.addColorStop(0.85, 'rgba(80,60,30,0)');
-    grd.addColorStop(1, 'rgba(80,60,30,0.18)');
-    g.fillStyle = grd;
-    g.fillRect(x, y, w, h);
-    // marker: slightly slanted, pressed hard
-    g.translate(x + 30, y + h * 0.62);
-    g.rotate(-0.025);
-    g.fillStyle = '#1b2033';
-    g.strokeStyle = '#1b2033';
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    g.font = `700 50px ${FONTS.hand}`;
-    g.textBaseline = 'middle';
-    g.lineWidth = 2.2;
-    const txt = 'เปิดเพลง กดตรงนี้';
-    g.strokeText(txt, 0, 0);
-    g.fillText(txt, 0, 0);
-    const tw = Math.min(380, g.measureText(txt).width);
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(tw + 14, 2);
-    g.quadraticCurveTo(tw + 44, -6, tw + 76, 4);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(tw + 60, -10);
-    g.lineTo(tw + 78, 4);
-    g.lineTo(tw + 58, 16);
-    g.stroke();
-    g.restore();
-  }
-  // cat sticker (original drawing): white die-cut border, orange cat face, a scuffed edge
-  {
-    const [x, y, w] = REG.sticker;
-    const cx = x + w / 2, cy = y + w / 2, R = w / 2 - 4;
-    g.save();
-    g.fillStyle = '#f4efe6';
-    g.beginPath();
-    g.arc(cx, cy, R, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#f7c8d4';
-    g.beginPath();
-    g.arc(cx, cy, R - 7, 0, Math.PI * 2);
-    g.fill();
-    // ears
-    g.fillStyle = '#e8892e';
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(cx + s * 34, cy - 4);
-      g.quadraticCurveTo(cx + s * 40, cy - 40, cx + s * 30, cy - 46);
-      g.quadraticCurveTo(cx + s * 14, cy - 30, cx + s * 6, cy - 22);
-      g.closePath();
-      g.fill();
-    }
-    // head
-    g.beginPath();
-    g.ellipse(cx, cy + 6, 40, 33, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#c96a1c';
-    for (let i = -1; i <= 1; i++) {
-      g.beginPath();
-      g.ellipse(cx + i * 9, cy - 19, 3, 9, i * 0.25, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = '#fbf3e4';
-    g.beginPath();
-    g.ellipse(cx, cy + 20, 20, 13, 0, 0, Math.PI * 2);
-    g.fill();
-    // eyes (happy closed arcs), nose, mouth, whiskers, blush
-    g.strokeStyle = '#2a1a12';
-    g.lineWidth = 3.4;
-    g.lineCap = 'round';
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.arc(cx + s * 15, cy + 4, 7, Math.PI * 1.1, Math.PI * 1.9);
-      g.stroke();
-    }
-    g.fillStyle = '#d4566a';
-    g.beginPath();
-    g.moveTo(cx - 4, cy + 13);
-    g.lineTo(cx + 4, cy + 13);
-    g.lineTo(cx, cy + 18);
-    g.fill();
-    g.lineWidth = 2.4;
-    g.beginPath();
-    g.moveTo(cx, cy + 18);
-    g.quadraticCurveTo(cx - 5, cy + 25, cx - 10, cy + 21);
-    g.moveTo(cx, cy + 18);
-    g.quadraticCurveTo(cx + 5, cy + 25, cx + 10, cy + 21);
-    g.stroke();
-    g.lineWidth = 1.6;
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < 3; k++) {
-        g.beginPath();
-        g.moveTo(cx + s * 22, cy + 16 + k * 4);
-        g.lineTo(cx + s * 46, cy + 12 + k * 7);
-        g.stroke();
-      }
-    }
-    g.fillStyle = 'rgba(240,110,130,0.5)';
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.ellipse(cx + s * 26, cy + 14, 6, 4, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    // scuffed: a fingernail peel at the edge, faded patches
-    g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 26; i++) {
-      const a = rng.range(0, Math.PI * 2), rr = R - rng.range(0, 6);
-      g.globalAlpha = rng.range(0.15, 0.5);
-      g.beginPath();
-      g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, rng.range(1, 4), 0, Math.PI * 2);
-      g.fill();
-    }
-    g.restore();
-  }
   // button silkscreen: worn grey symbols (menu, -, +, mode, power)
   {
     const [x, y, w, h] = REG.silk;
@@ -267,9 +127,9 @@ let _mats = null;
 function monitorMaterials() {
   if (_mats) return _mats;
   _mats = {
-    plastic: paintedMaterial({ color: 0x151515, roughness: 0.36, metalness: 0.0, brush: 0.12, wet: 0, name: 'hu_plastic' }),
+    plastic: paintedMaterial({ color: 0x1b1a18, roughness: 0.74, metalness: 0.0, brush: 0.12, wet: 0, name: 'hu_plastic' }),
     hood: paintedMaterial({ color: 0x1a1a19, roughness: 0.72, brush: 0.15, wet: 0, name: 'hu_hood' }),
-    metal: paintedMaterial({ color: 0x8d8b85, roughness: 0.38, metalness: 0.85, brush: 0.15, wet: 0, name: 'hu_metal' }),
+    metal: paintedMaterial({ color: 0x8d8b85, roughness: 0.52, metalness: 0.7, brush: 0.15, wet: 0, name: 'hu_metal' }),
     cable: paintedMaterial({ color: 0x0e0e0e, roughness: 0.5, brush: 0.05, wet: 0, name: 'hu_cable' }),
     decal: paintedMaterial({ map: decalAtlas(), transparent: true, alphaTest: 0.04, depthWrite: false, roughness: 0.75, brush: 0.05, wet: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, name: 'hu_decals' }),
   };
@@ -360,12 +220,9 @@ export function buildMonitor(opts) {
   ledMesh.position.set(-0.0815, bandY + 0.0025, FRONT - 0.0003);
   mon.add(ledMesh);
 
-  // ---- decals: tape label (bottom bezel, crooked), cat sticker over the top-right corner, silkscreen ----
+  // ---- button silkscreen ----
   {
     const db = new MergeBuilder();
-    const tape = decalPlane(REG.tape, 0.088, 0.0179);
-    db.add('d', xform(tape, [-0.031, bandY + 0.0004, FRONT + 0.0002], [0, 0, 0.035]));
-    // (no cat sticker: the owner removed it)
     const silk = decalPlane(REG.silk, 0.068, 0.0074);
     db.add('d', xform(silk, [0.0535, bandY - 0.0045, FRONT + 0.0001]));
     mon.add(db.build({ d: mats.decal }));

@@ -232,8 +232,8 @@ class Cabin(ti.Interior):
         for o in parts:
             assign_mat(o, 'plastic_dash')
         # blank maker's plate left in the middle: the emblem fell off years ago
-        parts.append(ti.recess('emblem', (-0.0125, 0.0125, -0.0185, -0.0025), 0.0078, lambda u, v, h: shield(-0.0200)(u, v, h + 0.0203), [(-0.0012, -0.0006), (-0.0008, 0.0008), (0.0, 0.0004), (0.0006, -0.0008)],
-                               (0, 0, 1), seg=5, material='plastic_black'))
+        parts.append(ti.recess('emblem', (-0.0125, 0.0125, -0.0185, -0.0025), 0.0078, lambda u, v, h: shield(-0.0200)(u, v, h + 0.0218), [(-0.0012, -0.0010), (-0.0008, 0.0012), (0.0, 0.0012), (0.0006, 0.0003)],
+                               (0, 0, 1), seg=5, material='plastic_dash'))
         wheel = join(parts, name='steering_wheel')
         wheel.data.transform(M)
         self.objs['steering_wheel'] = wheel
@@ -364,15 +364,23 @@ class Cabin(ti.Interior):
 
         def tape(pts, d, ok):
             P, N = [], []
-            for p in resample(np.array(pts, float), 72):
+            for p in resample(np.array(pts, float), 84):
                 h = bvh.ray_cast(Vector(p), Vector(d), 0.8)
                 if h[0] is not None and ok(h[0]):
-                    P.append(np.array(h[0]) + np.array(h[1]) * 0.0022)
+                    P.append(np.array(h[0]))
                     N.append(np.array(h[1]))
-            c = sweep('tape', np.array(P), [(-0.002, -0.0085), (0.0010, -0.0076), (0.0022, 0.0), (0.0010, 0.0076), (-0.002, 0.0085)], closed_profile=False, normals=np.array(N))
+            # tape is stiffer than vinyl: it bridges the seams and rides over the bolster's edge
+            P, N, up = np.array(P), np.array(N), -np.array(d, float)
+            for _ in range(5):
+                P[1:-1] = np.where((P[1:-1] @ up < (P[:-2] + P[2:]) @ up / 2)[:, None], (P[:-2] + P[2:]) / 2, 0.5 * P[1:-1] + 0.25 * (P[:-2] + P[2:]))
+                N[1:-1] = 0.5 * N[1:-1] + 0.25 * (N[:-2] + N[2:])
+            N = N + up * 0.8
+            N /= np.linalg.norm(N, axis=1)[:, None]
+            P = P + N * 0.0030
+            c = sweep('tape', P, [(-0.002, -0.0085), (0.0010, -0.0076), (0.0022, 0.0), (0.0010, 0.0076), (-0.002, 0.0085)], closed_profile=False, normals=N)
             orient(c, np.mean(N, axis=0))
             soft.append(assign_mat(c, 'thread'))
-        w = 0.163
+        w = 0.156
         tape([(sx - w, 0.25, 0.60), (sx - w, 0.25, 0.975), (sx - w + 0.02, 0.25, 0.995), (sx + w - 0.02, 0.25, 0.995), (sx + w, 0.25, 0.975), (sx + w, 0.25, 0.60)], (0, -1, 0), lambda p: p.y < -0.26)
         tape([(sx - w, -0.29, 0.8), (sx - w, 0.035, 0.8), (sx - w + 0.02, 0.055, 0.8), (sx + w - 0.02, 0.055, 0.8), (sx + w, 0.035, 0.8), (sx + w, -0.29, 0.8)], (0, 0, -1), lambda p: p.z > 0.42)
         bd = join([bd] + soft, name='bead_cover')
@@ -640,7 +648,7 @@ class Cabin(ti.Interior):
         web = lambda pts, n, m=26: sweep('belt', resample(np.array(pts, float), m), self.WEB, normals=n, cap=True)
         for side in (1, -1):
             h = self.E.skin.ray_cast(Vector((side * 0.40, -0.212, 1.150)), Vector((side, 0, 0)))
-            gx = min(abs(h[0].x) if h[0] is not None else 0.66, 0.70) - 0.027
+            gx = min(abs(h[0].x) if h[0] is not None else 0.66, 0.70) - 0.034
             g = np.array([side * gx, -0.212, 1.150])
             out = np.array([-side, 0.0, 0.0])
             # guide loop on its bolt
@@ -662,7 +670,7 @@ class Cabin(ti.Interior):
             parts.append(assign_mat(web(front, np.array(tw)), 'webbing'))
             parts.append(assign_mat(sweep('fold', np.array([(side * (gx + 0.006 - 0.0125 * a), -0.2115, zz + 0.004 + 0.0075 * math.sin(math.pi * a)) for a in np.linspace(0, 1, 7)]), self.WEB, cap=True,
                                           normals=np.array([(-side * (2 * a - 1), 0, 1.2 * math.sin(math.pi * a) + 0.05) for a in np.linspace(0, 1, 7)])), 'webbing'))
-            slot = ti.recess('reel', (-0.245, -0.183, 0.470, 0.500), 0.006, lambda u, v, h, side=side, gx=gx: (side * (gx + 0.062 - h), u, v), [(-0.006, -0.002), (-0.005, 0.0030), (0.0, 0.0034), (0.0015, 0.0), (0.003, -0.010)],
+            slot = ti.recess('reel', (-0.245, -0.183, 0.470, 0.500), 0.006, lambda u, v, h, side=side, gx=gx: (side * (gx + 0.062 - h), u, v), [(-0.006, -0.002), (-0.005, 0.0030), (0.0, 0.0034), (0.0015, 0.0012), (0.003, 0.0004)],
                              out, seg=4, material='plastic_black')
             parts.append(slot)
             # tongue: moulded grip and chromed plate, resting on the stop button
@@ -678,7 +686,7 @@ class Cabin(ti.Interior):
             bx = sx - side * 0.262
             Fb = lambda u, v, h, bx=bx: (bx + u, -0.300 + 0.35 * (v - 0.45) - h * 0.94, v + h * 0.33)
             parts.append(ti.plate('buckle', (-0.0165, 0.0165, 0.415, 0.485), 0.006, Fb, [(0.0, -0.010), (0.0012, 0.0080), (0.0045, 0.0110)], (0, -1, 0.3), nu=3, nv=5, back=0.022, material='plastic_black'))
-            top = ti.plate('press', (-0.0125, 0.0125, -0.0095, 0.0095), 0.003, lambda u, v, h, bx=bx: (bx + u, -0.2860 + v, 0.4865 + h + 0.35 * v), ti.round_edge(0.0030, 0.0020), (0, 0, 1), nu=2, nv=2, material='lens_red')
+            top = ti.plate('press', (-0.0125, 0.0125, -0.0095, 0.0095), 0.003, lambda u, v, h, bx=bx: (bx + u, -0.2860 + v, 0.4865 + h + 0.35 * v), ti.round_edge(0.0030, 0.0020), (0, 0, 1), nu=2, nv=2, material='button_red')
             parts.append(top)
             parts.append(assign_mat(web([(bx, -0.285, 0.425), (bx, -0.292, 0.36), (bx + side * 0.006, -0.312, 0.29)], np.tile(np.array([0, -1.0, 0.2]), (8, 1)), 8), 'webbing'))
             for x, l in ((side * 0.575, 0.0), (side * 0.125, 0.018)):

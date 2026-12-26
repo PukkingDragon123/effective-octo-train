@@ -324,8 +324,8 @@ function garlandMaterials() {
   const pAtlas = photo ? tex('flower_atlas') : atlas;
   const pNormal = photo ? tex('flower_atlas_normal') : null;
   _mats = {
-    bud: paintedMaterial({ map: budTexture(), color: 0xa59e8c, roughness: 0.62, brush: 0.12, translucency: 0.12, name: 'garland_bud' }),
-    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0xa59e8c, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.66, brush: 0.1, translucency: 0.12, name: 'garland_card' }),
+    bud: paintedMaterial({ map: budTexture(), color: 0x8a7a58, roughness: 0.62, brush: 0.12, translucency: 0.12, name: 'garland_bud' }),
+    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0x8a7a58, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.66, brush: 0.1, translucency: 0.12, name: 'garland_card' }),
     petal: paintedMaterial({ map: atlas, color: 0xcfc8b8, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, brush: 0.1, translucency: 0.3, name: 'garland_petal' }),
     ribbon: paintedMaterial({ map: pAtlas, color: 0xffffff, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.05, brush: 0.1, name: 'garland_ribbon' }),
     thread: paintedMaterial({ color: 0xd8cfb8, roughness: 0.8, brush: 0.05, name: 'garland_thread' }),
@@ -426,14 +426,14 @@ function frameAt(S, i, j, t, outPos, outT, outR, phi) {
 // Garland
 // ---------------------------------------------------------------------------
 /**
- * opts { mode:'hang'|'dash', at: Vector3 (body-local hang point / dash centre), scale=1, seed,
+ * opts { mode:'hang'|'dash', at: Vector3 (body-local hang point / dash centre), scale=0.8 hung | 1, seed,
  *   floorY (dash mode), yaw (dash mode), loopH=0.1, loopW=0.05, tassels=3 }
  */
 export class Garland {
   constructor(taxi, parent, opts = {}) {
     this.taxi = taxi;
     this.mode = opts.mode || 'hang';
-    this.scale = opts.scale ?? 1;
+    this.scale = opts.scale ?? (this.mode === 'hang' ? 0.8 : 1);
     const sc = this.scale;
     this.group = new THREE.Group();
     this.group.name = 'garland';
@@ -621,11 +621,11 @@ export class Garland {
     const w = GARLAND_UNIFORMS.uWilt.value;
     this._wiltApplied = w;
     const col = new THREE.Color();
-    // no two flowers alike: some ivory, some already yellowing, the ones deep in the string darker
+    // a day old: no two flowers alike, some still ivory, many yellowing, one in six gone brown at the lip
     const tint = (th, wilts, i = 0) => {
       const k = smoothstep(th * 0.7, th * 0.7 + 0.35, w * wilts);
       const a = (i * 0.61803) % 1, b = (i * 0.41421 + 0.3) % 1;
-      col.copy(FRESH).lerp(BROWN, b * b * 0.16).multiplyScalar(0.66 + 0.34 * Math.sqrt(a)).lerp(BROWN, k);
+      col.copy(FRESH).lerp(BROWN, 0.1 + b * b * 0.34 + (b > 0.84 ? 0.3 : 0)).multiplyScalar(0.62 + 0.38 * Math.sqrt(a)).lerp(BROWN, k);
       if (k > 0.8) col.lerp(DRY, (k - 0.8) * 2.5);
       return col;
     };

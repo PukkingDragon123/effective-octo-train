@@ -87,29 +87,44 @@ function tune(name) {
 }
 
 // ---------------------------------------------------------------------------
-// cabin surface detail: CC0 material scans (vinyl hide, dash grain, headliner knit, carpet) laid
-// over the baked atlases in object space, so leather cracks and grain stay sharp at arm's length.
-// One JPEG each: RG = normal, B = albedo contrast (128 = neutral).
+// surface detail: CC0 material scans (vinyl hide, dash grain, headliner knit, carpet) laid over the
+// baked atlases in object space, so cracks and grain stay sharp at arm's length. One JPEG each:
+// RG = normal, B = albedo contrast (128 = neutral). On top, cabin_wear.jpg: scans of scratches (R),
+// settled dust (G: thick on what faces up) and greasy finger marks (B), on every opaque part.
+// Paint: paint_wear.jpg (R how readily the paint flakes off here, G rain streaks, B mud spatter) and
+// paint_rust.jpg, held back or let through by the baked atlas: ORM blue = how chipped, roughness = how dirty.
 // ---------------------------------------------------------------------------
 const DETAIL = {
-  // tiles per metre, normal strength, albedo contrast, roughness swing
-  vinyl_seat: ['cabin_leather.jpg', 2.9, 0.95, 0.85, 0.3],
-  plastic_dash: ['cabin_plastic.jpg', 6.0, 0.6, 0.35, 0.22],
-  cloth_headliner: ['cabin_cloth.jpg', 5.0, 0.6, 0.3, 0.05],
-  carpet_floor: ['cabin_carpet.jpg', 3.6, 1.1, 0.8, 0.05],
+  // grain: [scan, tiles per metre, normal strength, albedo contrast, roughness swing]
+  // wear: [tiles per metre, scratches, dust, grease], floor: lowest roughness (nothing on this car shines)
+  vinyl_seat: { grain: ['cabin_leather.jpg', 2.9, 0.95, 1.0, 0.12], wear: [1.9, 0.3, 0.22, 0.5], floor: 0.62 },
+  plastic_dash: { grain: ['cabin_plastic.jpg', 6.0, 0.7, 0.7, 0.1], wear: [1.7, 0.45, 0.2, 0.55], floor: 0.64 },
+  cloth_headliner: { grain: ['cabin_cloth.jpg', 5.0, 0.7, 0.65, 0.05], wear: [1.3, 0, 0.15, 0.5], floor: 0.8 },
+  carpet_floor: { grain: ['cabin_carpet.jpg', 3.6, 1.1, 1.0, 0.05], wear: [1.6, 0, 0.5, 0.3], floor: 0.85 },
+  trim: { grain: ['cabin_plastic.jpg', 7.0, 0.45, 0.55, 0.08], wear: [2.1, 0.5, 0.45, 0.45], floor: 0.45 },
+  paint: { wear: [0.95, 0.6, 0.34, 0.35], chips: true, floor: 0.55 },
 };
 const _detailTex = new Map();
 let _detailBase = 'assets/vehicle/';
-function detailTexture(file) {
+function detailTexture(file, srgb = false) {
   if (_detailTex.has(file)) return _detailTex.get(file);
   const t = new THREE.TextureLoader().load(_detailBase + file, undefined, undefined, () => console.warn('[vehicle] missing', file));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = maxAnisotropy();
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   _detailTex.set(file, t);
   return t;
 }
-function detailPatch([file, scale, bump, contrast, rough]) {
-  const uniforms = { cabTex: { value: detailTexture(file) }, cabK: { value: new THREE.Vector4(scale, bump, contrast, rough) } };
+function detailPatch({ grain, wear, chips, floor }) {
+  const uniforms = { wearTex: { value: detailTexture('cabin_wear.jpg') }, wearK: { value: new THREE.Vector4(...wear) }, cabFloor: { value: floor } };
+  if (grain) {
+    uniforms.cabTex = { value: detailTexture(grain[0]) };
+    uniforms.cabK = { value: new THREE.Vector4(...grain.slice(1)) };
+  }
+  if (chips) {
+    uniforms.chipTex = { value: detailTexture('paint_wear.jpg') };
+    uniforms.rustTex = { value: detailTexture('paint_rust.jpg', true) };
+  }
   return (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -120,27 +135,64 @@ function detailPatch([file, scale, bump, contrast, rough]) {
         vCabN = normal;
         vCabM = mat3( normalize( modelViewMatrix[ 0 ].xyz ), normalize( modelViewMatrix[ 1 ].xyz ), normalize( modelViewMatrix[ 2 ].xyz ) );`);
     const FN = `
-      uniform sampler2D cabTex;
-      uniform vec4 cabK;
+      uniform sampler2D wearTex;
+      uniform vec4 wearK;
+      uniform float cabFloor;
+      ${grain ? 'uniform sampler2D cabTex;\nuniform vec4 cabK;' : ''}
+      ${chips ? 'uniform sampler2D chipTex;\nuniform sampler2D rustTex;\nfloat cabBare = 0.0;' : ''}
       varying vec3 vCabP;
       varying vec3 vCabN;
       varying mat3 vCabM;
       vec3 cabNrm = vec3( 0.0 );
       float cabLum = 0.0;
-      void cabinDetail() {
-        vec3 w = pow( abs( normalize( vCabN ) ), vec3( 6.0 ) );
+      float cabDust = 0.0;
+      void cabinDetail( inout vec3 col ) {
+        vec3 n = normalize( vCabN ), a = abs( n );
+        ${grain ? `
+        vec3 w = pow( a, vec3( 6.0 ) );
         w /= w.x + w.y + w.z;
         vec3 p = vCabP * cabK.x;
-        vec3 a = texture2D( cabTex, p.zy ).xyz - 0.502;
-        vec3 b = texture2D( cabTex, p.xz + 0.37 ).xyz - 0.502;
-        vec3 c = texture2D( cabTex, p.xy + 0.71 ).xyz - 0.502;
-        cabNrm = vCabM * ( vec3( 0.0, a.y, a.x ) * w.x + vec3( b.x, 0.0, b.y ) * w.y + vec3( c.x, c.y, 0.0 ) * w.z );
-        cabLum = a.z * w.x + b.z * w.y + c.z * w.z;
+        vec3 tx = texture2D( cabTex, p.zy ).xyz - 0.502;
+        vec3 ty = texture2D( cabTex, p.xz + 0.37 ).xyz - 0.502;
+        vec3 tz = texture2D( cabTex, p.xy + 0.71 ).xyz - 0.502;
+        cabNrm = vCabM * ( vec3( 0.0, tx.y, tx.x ) * w.x + vec3( ty.x, 0.0, ty.y ) * w.y + vec3( tz.x, tz.y, 0.0 ) * w.z );
+        cabLum = tx.z * w.x + ty.z * w.y + tz.z * w.z;
+        col *= clamp( 1.0 + cabLum * 2.0 * cabK.z, 0.25, 1.8 );` : ''}
+        // wear: one tap on the plane the surface faces (its own gradients, so no seam where the plane changes)
+        vec3 q = vCabP * wearK.x, dx = dFdx( q ), dy = dFdy( q );
+        bool top = a.y > a.x && a.y > a.z, side = a.x > a.z;
+        vec2 uv = top ? q.xz : side ? q.zy : q.xy + 0.5, ux = top ? dx.xz : side ? dx.zy : dx.xy, uy = top ? dy.xz : side ? dy.zy : dy.xy;
+        vec3 s = textureGrad( wearTex, uv, ux, uy ).rgb;
+        col *= 1.0 - wearK.w * 0.75 * s.b;
+        col += ( col * 1.1 + 0.012 ) * s.r * wearK.y;
+        cabDust = wearK.z * s.g * ( 0.12 + 0.88 * smoothstep( 0.1, 0.9, n.y ) );
+        col = mix( col, vec3( 0.140, 0.122, 0.098 ), cabDust );
+        ${chips ? `
+        vec4 orm = texture2D( roughnessMap, vRoughnessMapUv );
+        float worn = orm.b, dirt = clamp( ( orm.g - 0.56 ) / 0.4, 0.0, 1.0 );
+        vec3 k = textureGrad( chipTex, uv, ux, uy ).rgb;
+        vec3 rust = textureGrad( rustTex, uv * 1.7, ux * 1.7, uy * 1.7 ).rgb;
+        // paint lost to grey primer, and to rust where it is deepest; the lifted edge catches dirt
+        float lim = 1.02 - worn * 0.92, aa = max( fwidth( k.r ), 0.012 );
+        float primer = smoothstep( lim - aa, lim + aa, k.r + 0.055 ), bare = smoothstep( lim - aa, lim + aa, k.r - 0.015 );
+        float rim = smoothstep( lim - 0.13, lim, k.r + 0.055 ) * ( 1.0 - primer );
+        // grime runs down from gaps and trims, brown where there is rust above
+        float run = top ? 0.0 : smoothstep( 0.18, 0.75, k.g ) * clamp( dirt * 0.9 + worn * 0.35 + 0.06, 0.0, 0.85 );
+        col = mix( col, mix( vec3( 0.055, 0.045, 0.034 ), rust * 0.75, clamp( worn * 1.4 - 0.2, 0.0, 0.8 ) ), run * 0.75 );
+        col *= 1.0 - rim * 0.45;
+        col = mix( col, vec3( 0.235, 0.215, 0.185 ) * ( 0.75 + 0.5 * s.g ), primer );
+        col = mix( col, rust * ( 0.55 + 0.9 * s.g ), bare );
+        // mud and road dust: thrown up in spots, thick low down
+        float mud = 1.0 - smoothstep( 0.30, 0.62, 1.0 - dirt * 0.85 - k.b * dirt * 0.9 + 0.35 * s.g );
+        col = mix( col, vec3( 0.135, 0.100, 0.066 ) * ( 0.7 + 0.6 * s.g ), mud * 0.85 );
+        cabBare = max( max( primer, mud ), run * 0.5 );` : ''}
       }`;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FN)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n  cabinDetail();\n  diffuseColor.rgb *= clamp( 1.0 + cabLum * 2.0 * cabK.z, 0.25, 1.8 );')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp( roughnessFactor - cabLum * cabK.w, 0.08, 1.0 );')
+      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + FN)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  cabinDetail( diffuseColor.rgb );')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n  roughnessFactor = clamp( roughnessFactor${grain ? ' - cabLum * cabK.w' : ''} + cabDust * 0.2${chips ? ' + cabBare * 0.3' : ''}, cabFloor, 1.0 );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n  metalnessFactor *= ${chips ? '0.0' : '1.0 - cabDust'};`);
+    if (grain) shader.fragmentShader = shader.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( normal + cabNrm * cabK.y * faceDirection );');
   };
 }
@@ -164,7 +216,8 @@ export function convertMaterial(m) {
   const det = DETAIL[m.name];
   const p = paintedMaterial({
     ...tune(m.name),
-    ...(det ? { _patch: detailPatch(det), _key: 'cabinDetail', wet: 0 } : {}), // (the cabin stays dry in the rain)
+    ...(det ? { _patch: detailPatch(det), _key: det.grain ? 'cabinDetail' : 'wearDetail' } : {}),
+    ...(det?.grain && m.name !== 'trim' ? { wet: 0 } : {}), // (the cabin stays dry in the rain)
     color: m.color ? m.color.clone() : 0xffffff,
     map: m.map || null,
     normalMap: m.normalMap || null,

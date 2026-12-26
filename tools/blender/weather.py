@@ -14,6 +14,7 @@
 #      inject_textures() writes the atlases into the GLB (baseColor + occlusion +
 #      metallicRoughness) after the glTF export.
 import os
+import pickle
 import math
 import json
 import numpy as np
@@ -33,10 +34,10 @@ EXPORT = {
     'rubber_black': dict(src=['rubber', 'plastic_black', 'paint_black']),
     'lens': dict(src=['lens_clear', 'lens_red', 'lens_amber'], alpha=0.82),
     'sign_lamp': dict(src=['sign_panel', 'sign_text']),
-    'plastic_dash': dict(src=['plastic_dash', 'plastic_trim']),
-    'cloth_headliner': dict(src=['fabric_headliner']),
+    'plastic_dash': dict(src=['plastic_dash', 'plastic_trim', 'plastic_low', 'button_red']),
+    'cloth_headliner': dict(src=['fabric_headliner', 'webbing']),
     'carpet_floor': dict(src=['carpet']),
-    'vinyl_seat': dict(src=['vinyl_seat', 'wood_beads']),
+    'vinyl_seat': dict(src=['vinyl_seat', 'wood_beads', 'thread']),
     'glass': dict(src=['glass'], plain=((0.62, 0.70, 0.68), 0.05, 0.0), alpha=0.25),
     # keep_uv: a white 8 px occlusion texture keeps TEXCOORD_0 through gltfpack (the game paints
     # these quads with its own canvas textures; lens() still sees map = null for the vacant lamp)
@@ -47,6 +48,17 @@ EXPORT = {
     'lamp': dict(src=['lamp'], alpha=0.86),
 }
 SRC_TO_EXPORT = {s: k for k, d in EXPORT.items() for s in d['src']}
+# dark atlases are stored brighter and scaled back by baseColorFactor: JPEG leaves coloured blotches in near-black greys
+LIFT = {'int_hard': 0.42}
+ALBEDO_Q = {'int_hard': 89, 'ext_parts': 90, 'ext_paint': 82}
+
+
+def lifted(alb, a):
+    if a not in LIFT:
+        return alb
+    lin = np.where(alb <= 0.04045, alb / 12.92, ((alb + 0.055) / 1.055) ** 2.4) / LIFT[a]
+    lin = np.clip(lin, 0, 1)
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------------------
@@ -324,6 +336,8 @@ class Painter:
         self.t_carpet = photo('vehicle/carpet.webp', s)
         self.t_hide = photo(os.path.join(HERE, 'assets', 'leather033c_color.jpg'), 512)
         up = self.t_paint_y[int(512 * 0.3):]
+        # the clean upper part of the livery photo, mirrored so it tiles without its rust band
+        self.t_enamel = np.concatenate([up, up[::-1]])
         self.paint_mean = float(lum(up.reshape(-1, 3)).mean())
 
     # -- shared terms -------------------------------------------------------------------
@@ -370,23 +384,23 @@ class Painter:
             w /= w.sum(1, keepdims=True) + 1e-8
             T = sx * w[:, 0:1] + sy * w[:, 1:2] + sz * w[:, 2:3]
         if T is not None:
-            lt = np.clip(lum(T) / self.paint_mean, 0.55, 1.4)
+            lt = np.clip(lum(T) / self.paint_mean, 0.45, 1.5)
             rust_t = sstep(1.7, 2.6, T[:, 0] / (T[:, 1] + 0.02)) * sstep(0.45, 0.2, z)
         else:
             lt = 0.9 + 0.2 * fbm(P, (3, 0.6, 9), 3, seed=3)
             rust_t = np.zeros(n, np.float32)
-        col = base * (0.80 + 0.20 * lt)[:, None]
+        col = base * ((0.62 + 0.38 * lt) if T is not None else (0.80 + 0.20 * lt))[:, None]
         blot = fbm(P, 1.6, 4, seed=1)
         col *= (0.93 + 0.14 * blot)[:, None]
-        rough = 0.40 + 0.08 * blot
+        rough = 0.56 + 0.10 * blot
         metal = np.zeros(n, np.float32)
         # faded clearcoat on roof, bonnet, boot lid (and the tank / seat cowl tops of the bike)
-        topf = sstep(0.45, 0.9, up) * (0.45 + 0.55 * fbm(P, 2.2, 4, seed=2))
+        topf = np.maximum(sstep(0.45, 0.9, up), 0.45 * sstep(0.62, 0.95, z)) * (0.55 + 0.45 * fbm(P, 2.2, 4, seed=2))
         chalk = mix(col, lum(col)[:, None] * 0.75 + 0.1 + col * 0.35, 0.55)
-        col = mix(col, chalk, topf * 0.6)
+        col = mix(col, chalk, topf * (0.6 if which == 'moto' else 0.85))
         peel = topf * sstep(0.64, 0.70, fbm(P, 5.5, 4, seed=4))
         col = mix(col, chalk * 1.06 + 0.03, peel * 0.8)
-        rough = rough + 0.32 * topf + 0.25 * peel
+        rough = rough + 0.18 * topf + 0.12 * peel
         # scratches + chips: convex edges, door-handle cups, bumper corners, stone chips low / front
         convex = E * sstep(0.7, 0.95, C)
         hz = np.zeros(n, np.float32)
@@ -427,7 +441,22 @@ class Painter:
         col = mix(col, DUST, np.clip((1 - C) * 0.35 + sstep(0.8, 0.3, AO) * 0.15, 0, 0.6))
         rough = rough + g * 0.35
         col *= (0.78 + 0.22 * AO)[:, None]
+        if which != 'moto':
+            return self.paint_masks(P, C, cav_seam, col, convex, hz, endz, arch, rb, topf, g)
         return col, np.clip(rough, 0.05, 1), np.clip(metal, 0, 1)
+
+    def paint_masks(self, P, C, cav_seam, col, edge, hz, endz, arch, seam, top, g):
+        """Masks for the game's crisp paint layer (VehicleAssets.js: chips, rust, rain runs, mud), which replaces
+        roughness and metal: blue = how chipped, roughness 0.56..0.96 = how dirty."""
+        y, z = P[:, 1], P[:, 2]
+        doors = np.zeros(len(P), np.float32)
+        for ye in (0.80, -0.21, -0.80):
+            doors = np.maximum(doors, np.exp(-((y - ye) / 0.03) ** 2) * (np.abs(P[:, 0]) > 0.7))
+        worn = 0.10 + 0.30 * edge + 0.26 * hz + 0.24 * endz + 0.32 * sstep(0.42, 0.24, z) + 0.30 * arch + 0.36 * seam + \
+            0.16 * doors * sstep(0.9, 0.3, z) + 0.14 * top + 0.22 * sstep(1.50, 2.05, y) * sstep(1.02, 0.80, z)
+        worn = worn * (0.55 + 0.75 * fbm(P, 2.6, 3, seed=14))
+        dirt = np.clip(g * 0.95 + (1 - C) * 0.5 + 0.35 * cav_seam + 0.15 * sstep(0.7, 0.45, z), 0, 1)
+        return col, 0.56 + 0.4 * dirt, np.clip(worn, 0, 0.62)
 
     def livery(self, P, N, M, cav_seam):
         """The taxi's two-tone enamel, thirty years old: yellow over green, sun-chalked on top, wiped by hand,
@@ -442,22 +471,18 @@ class Painter:
         pin = np.exp(-((z - line) / 0.004) ** 2) * ~nose
         peel_ = tri(self.t_wear, P, N, 0.62)
         fine = tri(self.t_wear, P, N, 1.45, offset=(0.31, 0.17, 0.53))
-        T = 0.5 * (lum(tri(self.t_paint_y, P, N, 0.7)) / self.paint_mean) + 0.5
+        T = 0.5 * (lum(tri(self.t_enamel, P, N, 0.7)) / self.paint_mean) + 0.5
         big = fbm(P, 1.3, 3, seed=1)
         col = mix(np.tile(np.array([0.150, 0.330, 0.235], np.float32), (n, 1)), np.array([0.800, 0.610, 0.215], np.float32), yel)
-        col = col * (np.clip(T, 0.8, 1.15) * (0.95 + 0.10 * big))[:, None]
-        rough = 0.34 + 0.10 * big + 0.10 * (1 - np.clip(T, 0, 1))
-        metal = np.zeros(n, np.float32)
+        col = col * (np.clip(2 * T - 1, 0.55, 1.35) * (0.93 + 0.14 * big))[:, None]
         # sun: roof, bonnet and boot go chalky and pale, most in the middle of the sheet
         top = sstep(0.55, 0.95, up)
-        chalk = top * (0.45 + 0.55 * big)
-        col = mix(col, lum(col)[:, None] * 0.55 + col * 0.42 + 0.075, chalk * 0.55)
-        rough = rough + 0.24 * chalk
+        chalk = np.maximum(top, 0.5 * sstep(0.62, 0.95, z)) * (0.55 + 0.45 * big)
+        col = mix(col, lum(col)[:, None] * 0.55 + col * 0.42 + 0.075, chalk * 0.85)
         col = mix(col, col * 0.72 + 0.03, pin * 0.6)
         # smears and dried drops, then scratches along the car
         smear = np.clip(fine[:, 2] - 0.10, 0, 1)
         col = mix(col, DUST * 0.9, smear * (0.12 + 0.20 * top))
-        rough = rough + smear * 0.35
         hz = np.zeros(n, np.float32)
         for h in self.ctx.handles:
             d2 = ((P[:, 1] - h[1]) / 0.11) ** 2 + ((P[:, 2] - h[2]) / 0.05) ** 2 + ((P[:, 0] - h[0]) / 0.12) ** 2
@@ -465,15 +490,11 @@ class Painter:
         endz = sstep(self.ctx.half_len - 0.34, self.ctx.half_len - 0.08, np.abs(P[:, 1])) * sstep(0.62, 0.50, z)
         scr = sstep(0.32, 0.75, fine[:, 1]) * np.clip(0.10 + hz + endz * 0.8, 0, 1)
         col = mix(col, lum(col)[:, None] * 0.55 + 0.30, scr * 0.55)
-        rough = rough + scr * 0.25
-        # chips on hard edges and bumper corners: primer round bare steel
+        # paint rubbed thin on hard edges and bumper corners
         edge = E * sstep(0.7, 0.95, C)
         nz = fbm(P, 30, 3, seed=5)
         chip = sstep(0.62, 0.70, edge * 0.95 + (nz - 0.5) * 0.7 + endz * 0.22 + hz * 0.10)
-        col = mix(col, PRIMER * 0.82, chip * 0.85)
-        core = sstep(0.76, 0.82, edge * 0.95 + (nz - 0.5) * 0.7 + endz * 0.16)
-        col = mix(col, self.rust_col(P, N) * 0.8, core)
-        rough = mix(rough, 0.75, np.maximum(chip, core))
+        col = mix(col, PRIMER * 0.82, chip * 0.6)
         # peeled paint over rust: only low down, round the arches and along wet seams
         lowr = sstep(0.62, 0.28, z)
         arch = self.arch(P) * sstep(0.5, 0.65, np.abs(P[:, 0]))
@@ -482,33 +503,35 @@ class Painter:
         rust = sstep(0.60, 0.70, peel_[:, 0] * 0.58 + want * 0.62 - 0.10)
         halo = sstep(0.50, 0.64, peel_[:, 0] * 0.58 + want * 0.62 - 0.10) - rust
         col = mix(col, col * np.array([0.78, 0.60, 0.44], np.float32), np.clip(halo, 0, 1) * 0.6)
-        col = mix(col, self.rust_col(P, N) * 0.72, rust)
-        rough = mix(rough, 0.92, rust)
+        col = mix(col, self.rust_col(P, N) * 0.72, rust * 0.7)
         # rain runs, road film and mud
         run = sstep(0.60, 0.80, fbm(P, (70, 70, 1.6), 3, seed=9)) * sstep(0.6, 0.2, up) * sstep(0.95, 0.5, z)
         col = mix(col, col * 0.78, run * 0.5)
         g = np.clip(self.grime_low(P, z, 0.66) * 0.8 + arch * 0.45, 0, 0.9)
-        col = mix(col, self.dirt_col(P, N) * 0.8, g * 0.75)
-        rough = rough + g * 0.35
-        col = mix(col, DUST * 0.75, np.clip((1 - C) * 0.45 + sstep(0.8, 0.3, AO) * 0.18, 0, 0.6))
+        col = mix(col, self.dirt_col(P, N) * 0.8, g * 0.6)
+        # black grime packed into every gap, dust on its lips
+        gap = np.clip((1 - C) * 1.1, 0, 1)
+        col = mix(col, DIRT * 0.30, gap * 0.75)
+        col = mix(col, DUST * 0.75, np.clip(sstep(0.8, 0.3, AO) * 0.22, 0, 0.5))
+        # greasy hand prints round the handles
+        col = mix(col, col * np.array([0.62, 0.58, 0.52], np.float32), hz * (0.35 + 0.65 * fbm(P, 24, 3, seed=15)) * 0.8)
         col *= (0.70 + 0.30 * AO)[:, None]
-        return col, np.clip(rough, 0.05, 1), metal
+        return self.paint_masks(P, C, cav_seam, col, edge, hz, endz, arch, np.clip(want * 0.7, 0, 1), top, g)
 
     def metal(self, P, N, M, chrome=True):
         AO, E, C, z, up = self.common(P, N, M)
         n = len(P)
-        base = np.tile(np.array([0.80, 0.80, 0.78] if chrome else [0.56, 0.56, 0.57], np.float32), (n, 1))
+        base = np.tile(np.array([0.66, 0.65, 0.62] if chrome else [0.50, 0.49, 0.48], np.float32), (n, 1))
         pits = sstep(0.7, 0.78, fbm(P, 70, 3, seed=21)) * np.clip(0.15 + (1 - C) * 0.7 + sstep(0.6, 0.25, z) * 0.35, 0, 1)
         haze = fbm(P, 9, 3, seed=22)
         col = base * (0.85 + 0.2 * haze)[:, None]
         col = mix(col, self.rust_col(P, N), pits * 0.7)
         g = np.clip(self.grime_low(P, z, 0.55) + (1 - C) * 0.8, 0, 1)
         col = mix(col, self.dirt_col(P, N) * 0.7, g * 0.7)
-        rough = (0.2 if chrome else 0.42) + 0.25 * haze + pits * 0.5 + g * 0.4 + \
-            0.15 * sstep(0.7, 0.72, fbm(P, 45, 2, seed=23))
-        metal = np.clip(1 - pits * 0.9 - g * 0.6, 0, 1)
+        rough = (0.42 if chrome else 0.52) + 0.2 * haze + pits * 0.4 + g * 0.3
+        metal = np.clip(0.9 - 0.25 * haze - pits * 0.9 - g * 0.6, 0, 1)
         col *= (0.8 + 0.2 * AO)[:, None]
-        return col, np.clip(rough, 0.05, 1), metal
+        return col, np.clip(rough, 0.45, 1), metal
 
     def black(self, P, N, M, kind):
         AO, E, C, z, up = self.common(P, N, M)
@@ -535,7 +558,7 @@ class Painter:
             scuff = E * sstep(0.7, 0.95, C) * sstep(0.45, 0.6, v)
             col = mix(col, np.array([0.22, 0.21, 0.2], np.float32), scuff)
             col = mix(col, DUST * 0.6, (1 - C) * 0.6 + self.grime_low(P, z, 0.5) * 0.4)
-            rough = 0.62 + 0.2 * fade
+            rough = 0.74 + 0.12 * fade
         else:  # painted black steel: wheels, housings, underbody, wiper arms
             col = np.tile(np.array([0.04, 0.04, 0.042], np.float32), (n, 1)) * (0.9 + 0.2 * v)[:, None]
             chip = sstep(0.6, 0.66, E * sstep(0.7, 0.95, C) * 1.2 + (fbm(P, 45, 3, seed=34) - 0.5))
@@ -564,40 +587,90 @@ class Painter:
         col = mix(col, DIRT, sstep(0.55, 0.85, streak) * 0.35 + (1 - C) * 0.5)
         return col * (0.85 + 0.15 * AO)[:, None], np.full(n, 0.45, np.float32), np.zeros(n, np.float32)
 
-    def dash(self, P, N, M, trim=False):
+    def dash(self, P, N, M, tone='pad'):
+        """Cabin plastics. tone: 'pad' soft charcoal skins, 'low' the hard warm-grey mouldings under them,
+        'trim' the tan pillar linings. Dust lies on what faces up and in every groove, hands polish the rest."""
         AO, E, C, z, up = self.common(P, N, M)
         n = len(P)
+        x, y = P[:, 0], P[:, 1]
         T = tri(self.t_dash, P, N, 0.35)
         lt = np.clip(lum(T) / max(float(lum(T).mean()), 1e-3), 0.6, 1.5)
-        base = [0.36, 0.335, 0.295] if trim else [0.150, 0.143, 0.134]
-        col = np.tile(np.array(base, np.float32), (n, 1)) * (0.82 + 0.18 * lt)[:, None]
-        if trim:  # tan trim: nicotine-yellowed, greasy where hands grab the pillars
+        base = dict(pad=[0.178, 0.168, 0.156], low=[0.345, 0.312, 0.268], trim=[0.36, 0.335, 0.295])[tone]
+        col = np.tile(np.array(base, np.float32), (n, 1)) * (0.80 + 0.20 * lt)[:, None]
+        col *= (0.90 + 0.20 * fbm(P, 2.6, 4, seed=60))[:, None]
+        rough = 0.74 + 0.08 * lt
+        cabin = np.abs(x) < 0.80
+        if tone == 'trim':  # nicotine-yellowed, greasy where hands grab the pillars
             col = mix(col, col * np.array([0.92, 0.84, 0.66], np.float32), 0.3 + 0.4 * fbm(P, 3, 3, seed=66))
             grab = sstep(0.55, 0.75, fbm(P, (6, 2, 6), 3, seed=67)) * sstep(1.0, 1.15, z)
             col = mix(col, col * 0.6, grab * 0.6)
-        rough = 0.68 + 0.06 * lt
-        # sun-bleached, dusty dash top and parcel-shelf-facing surfaces
-        sun = sstep(0.4, 0.85, up) * sstep(0.62, 0.8, z) * (0.55 + 0.45 * fbm(P, 5, 3, seed=61))
-        col = mix(col, np.array([0.255, 0.238, 0.215], np.float32), sun * 0.7)
+        # sun-bleached dash top and door sills (never the steering column in their shadow)
+        y0 = self.ctx.dash[0] if self.ctx.dash is not None else 9.0
+        sun = sstep(0.4, 0.85, up) * sstep(0.74, 0.82, z) * np.maximum(y > y0, np.abs(x) > 0.62) * (0.5 + 0.5 * fbm(P, 5, 3, seed=61))
+        col = mix(col, np.array([0.262, 0.244, 0.218], np.float32), sun * 0.75)
         rough = rough + sun * 0.15
-        # cracked dash top (branching dark hairlines, worst on the passenger side and near the screen)
+        # hairline cracks running from the modelled splits, worst on the passenger side and near the screen
         if self.ctx.dash is not None:
             y0, y1, z0 = self.ctx.dash
-            zone = sstep(0.35, 0.6, up) * (P[:, 1] > y0) * (P[:, 1] < y1) * (z > z0)
-            zone = zone * np.clip(sstep(0.45, 0.62, fbm(P, 2.2, 2, seed=62)) + sstep(0.0, -0.6, P[:, 0]) * 0.6, 0, 1)
+            zone = sstep(0.35, 0.6, up) * (y > y0) * (y < y1) * (z > z0)
+            zone = zone * np.clip(sstep(0.45, 0.62, fbm(P, 2.2, 2, seed=62)) + sstep(0.0, -0.6, x) * 0.6, 0, 1)
             crack = sstep(0.965, 0.995, ridge(fbm(P, 7, 4, seed=63))) * zone
             crack = np.maximum(crack, sstep(0.975, 0.997, ridge(fbm(P, 16, 3, seed=64))) * zone * 0.8)
             col = mix(col, np.array([0.025, 0.022, 0.02], np.float32), crack)
             col = mix(col, col * 1.25 + 0.03, sstep(0.9, 0.96, ridge(fbm(P, 7, 4, seed=63))) * zone * 0.4)
-        # hand-polished edges and switch surrounds, kick scuffs low on door cards
+        # dust: a film on every upward face, thick in the grooves and corners, wiped off in swathes
+        film = sstep(0.25, 0.9, up) * (0.35 + 0.65 * sstep(0.35, 0.65, fbm(P, (3.5, 6, 3.5), 4, seed=68))) * cabin
+        col = mix(col, DUST * 0.55, film * 0.28)
+        rough = rough + film * 0.16
+        # rubbed bright edges; skin grease where hands live: wheel rim, horn pad, armrests, latch, sill
         conv = E * sstep(0.7, 0.95, C)
-        col = mix(col, col * 1.5 + 0.03, conv * 0.7)
-        rough = rough - conv * 0.3
-        kick = sstep(0.45, 0.3, z) * sstep(0.55, 0.62, np.abs(P[:, 0])) * sstep(0.5, 0.75, fbm(P, (4, 20, 6), 3, seed=65))
+        col = mix(col, col * 1.55 + 0.03, conv * 0.75)
+        rough = rough - conv * 0.08
+        d = P - np.array([0.372, 0.262, 0.822], np.float32)
+        ax = d @ np.array([0.0, -0.949, 0.316], np.float32)
+        r = np.sqrt(np.maximum((d * d).sum(1) - ax * ax, 0))
+        wheel = (np.abs(ax) < 0.075) * (r < 0.21)
+        col = mix(col, col * 0.58, wheel * 0.85)  # the wheel stays black: hands wipe the dust off it
+        ang = np.degrees(np.arctan2(d @ np.array([0.0, 0.316, 0.949], np.float32), d[:, 0]))
+        rim = wheel * sstep(0.150, 0.165, r)
+        held = rim * np.maximum(np.exp(-((ang - 38) / 30) ** 2), np.maximum(np.exp(-((ang - 142) / 30) ** 2), 0.6 * np.exp(-((ang - 90) / 30) ** 2)))
+        thumb = wheel * (r < 0.075) * np.exp(-(((np.abs(d[:, 0]) - 0.046) / 0.02) ** 2)) * 0.7
+        elbow = (np.abs(x) > 0.60) * sstep(0.35, 0.8, up) * (np.exp(-((z - 0.664) / 0.02) ** 2) + 0.7 * (z > 0.835)) * \
+            np.maximum(np.exp(-((y - 0.02) / 0.16) ** 2), np.exp(-((y + 0.75) / 0.13) ** 2))
+        latch = np.exp(-(((x + 0.375) / 0.075) ** 2 + ((z - 0.688) / 0.028) ** 2)) * (y < 0.63) * (y > 0.55)
+        hands = np.clip(held + thumb + elbow + latch * 0.8, 0, 1) * (0.75 + 0.25 * fbm(P, 60, 3, seed=69))
+        col = mix(col, col * np.array([0.58, 0.54, 0.49], np.float32), hands * 0.8)
+        rough = rough - hands * 0.12
+        # the rim's skin has gone in flakes where the palms sit
+        flake = sstep(0.62, 0.65, fbm(P, 120, 3, seed=59) * 0.78 + held * 0.28) * held
+        col = mix(col, np.array([0.30, 0.285, 0.26], np.float32), flake * 0.12)
+        rough = rough + flake * 0.15
+        # scratches: short pale strokes round the ignition, the console and the low parts of the doors
+        zone = np.clip(np.exp(-((d[:, 1] - 0.19) ** 2 + (d[:, 0] - 0.05) ** 2 + (d[:, 2] + 0.06) ** 2) / 0.05 ** 2) +
+                       sstep(0.62, 0.36, z) * 0.8 + 0.18, 0, 1) * (tone != 'trim') * cabin
+        scr = np.maximum(sstep(0.982, 0.995, ridge(fbm(P, (14, 5, 90), 2, seed=57))), sstep(0.985, 0.996, ridge(fbm(P + P[:, [1, 2, 0]] * 0.4, (60, 9, 22), 2, seed=58)))) * zone
+        col = mix(col, col * 1.5 + 0.05, scr * 0.7)
+        kick = sstep(0.45, 0.3, z) * sstep(0.55, 0.62, np.abs(x)) * sstep(0.5, 0.75, fbm(P, (4, 20, 6), 3, seed=65))
         col = mix(col, np.array([0.25, 0.23, 0.2], np.float32), kick * 0.6)
-        col = mix(col, DUST * 0.5, (1 - C) * 0.55)
-        col *= (0.75 + 0.25 * AO)[:, None]
-        return col, np.clip(rough, 0.2, 1), np.zeros(n, np.float32)
+        if tone == 'low':  # drink spills run down the stack and the console
+            run = sstep(0.60, 0.72, fbm(P * np.array([1, 1, 0.12], np.float32), 26, 3, seed=56)) * sstep(0.5, 0.2, np.abs(up)) * sstep(0.45, 0.65, fbm(P, 4, 2, seed=55))
+            col = mix(col, col * np.array([0.70, 0.62, 0.52], np.float32), run * 0.6)
+        g = 1 - C
+        col = mix(col, DUST * (0.42 if tone == 'pad' else 0.34), g * 0.65)
+        rough = rough + g * 0.2
+        col *= (0.70 + 0.30 * AO)[:, None]
+        return col, np.clip(rough, 0.65, 0.95), np.zeros(n, np.float32)
+
+    def webbing(self, P, N, M):
+        AO, E, C, z, up = self.common(P, N, M)
+        n = len(P)
+        col = np.tile(np.array([0.185, 0.178, 0.168], np.float32), (n, 1)) * (0.80 + 0.35 * fbm(P, 14, 3, seed=95))[:, None]
+        col = mix(col, np.array([0.33, 0.31, 0.27], np.float32), E * sstep(0.6, 0.95, C) * 0.6)          # frayed pale edges
+        hand = np.exp(-((z - 0.90) / 0.12) ** 2) * (P[:, 1] > -0.5)
+        col = mix(col, col * np.array([0.72, 0.66, 0.58], np.float32), hand * 0.7)
+        col = mix(col, DUST * 0.4, (1 - C) * 0.4)
+        col *= (0.7 + 0.3 * AO)[:, None]
+        return col, np.full(n, 0.88, np.float32), np.zeros(n, np.float32)
 
     def fabric(self, P, N, M, kind):
         AO, E, C, z, up = self.common(P, N, M)
@@ -609,6 +682,13 @@ class Painter:
             col = mix(col, col * np.array([0.82, 0.72, 0.52], np.float32), np.clip(nic, 0, 1))
             sag = np.exp(-(((P[:, 0] + 0.46) / 0.16) ** 2 + ((P[:, 1] + 0.82) / 0.16) ** 2))
             col = mix(col, col * np.array([0.62, 0.55, 0.42], np.float32), sag * 0.7)
+            # rain that came in at the rear screen and the aerial left tide marks; grease round lamp and grips
+            for tx, ty, tr in ((0.38, -0.86, 0.17), (-0.20, -0.12, 0.11), (0.52, -0.40, 0.09)):
+                d = np.hypot(P[:, 0] - tx, P[:, 1] - ty) / tr + 0.55 * (fbm(P, 9, 3, seed=73) - 0.5)
+                col = mix(col, col * np.array([0.80, 0.70, 0.52], np.float32), sstep(1.0, 0.92, d) * 0.45)
+                col = mix(col, col * np.array([0.60, 0.48, 0.32], np.float32), np.exp(-((d - 0.95) / 0.05) ** 2) * 0.55)
+            hand = np.exp(-((P[:, 0] / 0.13) ** 2 + ((P[:, 1] + 0.25) / 0.11) ** 2)) + sstep(0.48, 0.60, np.abs(P[:, 0])) * 0.6
+            col = mix(col, col * np.array([0.70, 0.64, 0.55], np.float32), np.clip(hand, 0, 1) * (0.3 + 0.7 * fbm(P, 16, 3, seed=74)))
             rough = np.full(n, 0.95, np.float32)
         else:  # carpet + parcel shelf
             T = tri(self.t_carpet, P, N, 0.55)
@@ -658,9 +738,12 @@ class Painter:
             # splits along the bolsters showing dirty yellow foam
             split = sstep(0.984, 0.996, ridge(fbm(P, (5, 7, 5), 3, seed=89))) * sstep(0.35, 0.7, conv + wz * 0.5)
             col = mix(col, np.array([0.55, 0.45, 0.27], np.float32), split * 0.85)
+            # skin and sweat sheen in the middle of each cushion, creases across it
+            crease = sstep(0.95, 0.99, ridge(fbm(P, (4, 26, 26), 3, seed=86))) * np.clip(wz * 1.4, 0, 1)
+            col = mix(col, col * 0.52, crease * 0.75)
             stain = sstep(0.66, 0.78, fbm(P, 5, 4, seed=85))
             col = mix(col, col * np.array([0.62, 0.56, 0.50], np.float32), stain * 0.65)
-            rough = 0.50 + 0.16 * fbm(P, 9, 3, seed=87) + 0.12 * stain - 0.08 * wear + split * 0.35
+            rough = 0.72 + 0.10 * fbm(P, 9, 3, seed=87) + 0.08 * stain - 0.04 * wear - 0.05 * wz + split * 0.2
         col = mix(col, col * 0.38, (1 - C) * 0.85)
         col *= (0.66 + 0.34 * AO)[:, None]
         return col, np.clip(rough, 0.2, 1), np.zeros(n, np.float32)
@@ -674,7 +757,14 @@ class Painter:
         col *= (0.9 + 0.12 * grain)[:, None]
         col = mix(col, col * 0.35, (1 - C) * 0.9)
         col *= (0.65 + 0.35 * AO)[:, None]
-        return col, np.clip(0.3 + (1 - C) * 0.5, 0, 1), np.zeros(n, np.float32)
+        return col, np.clip(0.62 + (1 - C) * 0.3, 0, 1), np.zeros(n, np.float32)
+
+    def thread(self, P, N, M):
+        AO, E, C, z, up = self.common(P, N, M)
+        col = np.array([0.50, 0.405, 0.285], np.float32) * (0.72 + 0.45 * fbm(P, 60, 2, seed=97))[:, None]
+        col = mix(col, col * 0.5, np.clip((1 - C) * 0.8 + sstep(0.5, 0.75, fbm(P, 7, 3, seed=98)) * 0.6, 0, 1))
+        col *= (0.65 + 0.35 * AO)[:, None]
+        return col, np.full(len(P), 0.85, np.float32), np.zeros(len(P), np.float32)
 
     # -- dispatch -----------------------------------------------------------------------
     def run(self, name, P, N, M, cav_seam):
@@ -699,7 +789,13 @@ class Painter:
         if name == 'plastic_dash':
             return self.dash(P, N, M)
         if name == 'plastic_trim':
-            return self.dash(P, N, M, trim=True)
+            return self.dash(P, N, M, 'trim')
+        if name == 'plastic_low':
+            return self.dash(P, N, M, 'low')
+        if name == 'webbing':
+            return self.webbing(P, N, M)
+        if name == 'thread':
+            return self.thread(P, N, M)
         if name == 'fabric_headliner':
             return self.fabric(P, N, M, 'headliner')
         if name == 'carpet':
@@ -717,7 +813,9 @@ class Painter:
 def compose(data, ctx, size):
     """data from bake_inputs()[atlas] -> (albedo HxWx3 sRGB, orm HxWx3)."""
     pt = Painter(ctx, size)
-    mid = data['mid']
+    mid = data['mid'].copy()
+    # one-texel rims of half-covered samples round every island carry a wrong id and position: refill them
+    mid[sum(np.roll(mid, (dy, dx), (0, 1)) == mid for dy in (-1, 0, 1) for dx in (-1, 0, 1)) <= 5] = 0
     M = data['mask'].copy()
     # soften bake noise a touch more on AO / cavity
     M[:, :, 0] = box_blur(M[:, :, 0], 1)
@@ -918,7 +1016,7 @@ def inject_textures(path, atlas_files, export_atlas, extras=None):
         a = export_atlas.get(m['name'])
         if a in tex_of:
             ta, to, tn, te = (tex_of[a] + [None, None])[:4]
-            pbr = {'baseColorFactor': [1, 1, 1, alpha], 'baseColorTexture': {'index': ta}}
+            pbr = {'baseColorFactor': [LIFT.get(a, 1)] * 3 + [alpha], 'baseColorTexture': {'index': ta}}
             if to is None:
                 pbr.update({'metallicFactor': 0.0, 'roughnessFactor': 0.16})
             else:
@@ -961,18 +1059,53 @@ def inject_textures(path, atlas_files, export_atlas, extras=None):
     vlib.write_glb(path, js, binc)
 
 
+def _layout(objs):
+    """{object: (rounded corner positions, uvs)}: which corner sits where in the atlases."""
+    out = {}
+    for o in objs:
+        me = o.data
+        if o.type != 'MESH' or not me.uv_layers or not len(me.loops):
+            continue
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers.active.data.foreach_get('uv', uv)
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', co)
+        vi = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get('vertex_index', vi)
+        out[o.name] = (np.round(co.reshape(-1, 3)[vi], 4), uv)
+    return out
+
+
 def bake_all(objs, atlases, ctx, size=2048, samples=4, ao_samples=8, out_dir=None, sizes=None, quality=80,
-             lod_size=512):
-    """Bake + paint every atlas. Returns {atlas: (albedo.jpg, orm.jpg)} and LOD copies."""
-    data = bake_inputs(objs, atlases, size=size, samples=samples, ao_samples=ao_samples, out_dir=out_dir)
+             lod_size=512, repaint=False):
+    """Bake + paint every atlas. Returns {atlas: (albedo.jpg, orm.jpg)} and LOD copies.
+    repaint: the model has not changed since the last run, only the recipes: use its baked inputs again."""
+    cache = os.path.join(out_dir, 'bake_inputs.pickle')
+    if repaint:
+        with open(cache, 'rb') as f:
+            data, saved = pickle.load(f)
+        # the unwrap packs differently from run to run: put the baked layout back
+        now = _layout(objs)
+        bad = [k for k in now if k not in saved or now[k][0].shape != saved[k][0].shape or
+               np.abs(now[k][0] - saved[k][0]).max() > 0.002]
+        if bad:
+            raise SystemExit(f'--repaint: model changed since the last full bake: {bad[:6]}')
+        for o in objs:
+            if o.name in now:
+                o.data.uv_layers.active.data.foreach_set('uv', saved[o.name][1])
+    else:
+        data = bake_inputs(objs, atlases, size=size, samples=samples, ao_samples=ao_samples, out_dir=out_dir)
+        with open(cache, 'wb') as f:
+            pickle.dump((data, _layout(objs)), f, protocol=5)
     files, lod = {}, {}
     for a in atlases:
         alb, orm = compose(data[a], ctx, size)
+        alb = lifted(alb, a)
         out_sz = (sizes or {}).get(a, size)
-        pa = save_rgb(alb, os.path.join(out_dir, f'{a}_albedo.jpg'), quality=quality, size=out_sz)
+        pa = save_rgb(alb, os.path.join(out_dir, f'{a}_albedo.jpg'), quality=ALBEDO_Q.get(a, quality), size=out_sz)
         np.save(os.path.join(out_dir, f'{a}_albedo.npy'), (np.clip(alb, 0, 1) * 255).astype(np.uint8))
         np.save(os.path.join(out_dir, f'{a}_orm.npy'), (np.clip(orm, 0, 1) * 255).astype(np.uint8))
-        po = save_rgb(orm, os.path.join(out_dir, f'{a}_orm.jpg'), quality=84, size=max(512, out_sz // 4), srgb=False)
+        po = save_rgb(orm, os.path.join(out_dir, f'{a}_orm.jpg'), quality=84, size=out_sz // 2 if a == 'ext_paint' else max(512, out_sz // 4), srgb=False)
         files[a] = (pa, po)
         lod[a] = (save_rgb(alb, os.path.join(out_dir, f'{a}_albedo_lod.jpg'), quality=82, size=lod_size),
                   save_rgb(orm, os.path.join(out_dir, f'{a}_orm_lod.jpg'), quality=82, size=lod_size // 2, srgb=False))

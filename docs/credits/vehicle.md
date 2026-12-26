@@ -17,9 +17,9 @@ Both vehicles are generic and unbadged: no manufacturer names, logos or badges.
 | "Old motorcycle" | Silversem | CC BY 4.0 | https://sketchfab.com/3d-models/b0d453e026b24d8496b14a2fa046f457 | `moto.glb`: simplified, tank emblem removed, paint aged, lamp lens replaced |
 | "Front Car Seats" | D0uble_Zer0 | CC BY 4.0 | https://sketchfab.com/3d-models/b9ac688d07e94f41bdb3e0de4a434c48 | geometry only, in `tools/blender/assets/seat_front.glb` and `taxi.glb`: scaled, sagged, creased, simplified; front seats and (cut and widened) the rear bench. Original textures not used. Welt cords, stitching, bead cover and vinyl are ours |
 
-## Cabin surface scans (CC0, shipped as `public/assets/vehicle/cabin_*.jpg`)
+## Surface scans (CC0, shipped as `public/assets/vehicle/cabin_*.jpg`, `paint_*.jpg`)
 
-Repacked per file as normal (RG) + albedo contrast (B); all ambientCG, CC0 1.0.
+`cabin_*` repacked per file as normal (RG) + albedo contrast (B) unless noted; all ambientCG, CC0 1.0.
 
 | file | source |
 |---|---|
@@ -27,6 +27,9 @@ Repacked per file as normal (RG) + albedo contrast (B); all ambientCG, CC0 1.0.
 | `cabin_plastic.jpg` | Plastic012A, https://ambientcg.com/a/Plastic012A |
 | `cabin_cloth.jpg` | Fabric086, https://ambientcg.com/a/Fabric086 |
 | `cabin_carpet.jpg` | Carpet012, https://ambientcg.com/a/Carpet012 |
+| `cabin_wear.jpg` (R scratches, G dust, B greasy finger marks; not a normal map) | Scratches003, https://ambientcg.com/a/Scratches003 ; SurfaceImperfections016, https://ambientcg.com/a/SurfaceImperfections016 ; Fingerprints002, https://ambientcg.com/a/Fingerprints002 |
+| `paint_wear.jpg` (exterior paint: R how readily it flakes, distance field of the scan's chips; G rain streaks; B mud spatter) | PaintedMetal008, https://ambientcg.com/a/PaintedMetal008 ; Leaking019B, https://ambientcg.com/a/Leaking019B ; Leaking004, https://ambientcg.com/a/Leaking004 ; SurfaceImperfections012, https://ambientcg.com/a/SurfaceImperfections012 |
+| `paint_rust.jpg` | Rust005, https://ambientcg.com/a/Rust005 |
 
 ## Look-only references (proportions, details; never shipped)
 

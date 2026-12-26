@@ -72,7 +72,10 @@ def main():
         n = struct.unpack('<I', b[12:16])[0]
         j = json.loads(b[20:20 + n])
         body = b[28 + n:]
-        parts = [body[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']] for v in j['bufferViews']]
+        # a meshopt-compressed view keeps its real bytes where the extension says; its own offsets describe an empty fallback buffer
+        where = [v.get('extensions', {}).get('EXT_meshopt_compression', v) for v in j['bufferViews']]
+        assert all(w.get('buffer', 0) == 0 for w in where), f
+        parts = [body[w.get('byteOffset', 0):w.get('byteOffset', 0) + w['byteLength']] for w in where]
         for im in j['images']:
             for key, areas in jobs:
                 if key not in im['name'] or (key == 'diff' and 'nor' in im['name']):
@@ -86,8 +89,8 @@ def main():
                 parts[im['bufferView']] = buf.getvalue()
                 sheet.append((before, out.convert('RGB'), f + ' ' + im['name']))
         off, blob = 0, b''
-        for v, p in zip(j['bufferViews'], parts):
-            v['byteOffset'], v['byteLength'] = off, len(p)
+        for w, p in zip(where, parts):
+            w['byteOffset'], w['byteLength'] = off, len(p)
             p += b'\0' * (-len(p) % 4)
             blob += p
             off += len(p)
