@@ -17,7 +17,7 @@ const PROFILE = [[0.0102, 0.004], [0.0112, 0.03], [0.0127, 0.0425], [0.0186, 0.0
 const FULL = 0.0465, EMPTY = 0.0112, N = 40, SIZE = 0.16;
 const NA = 96, NR = 34, UV = 1 / 0.1;
 const YOLK = new THREE.Color(0.74, 0.34, 0.045);
-const BASE = [0.79, 0.805, 0.8];
+const BASE = [0.8, 0.81, 0.79];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler();
 
 const radiusAt = (y) => {
@@ -47,7 +47,7 @@ const riceMat = () => assetParts('cg_rice')?.[0].mat || mat('glaze');
 // rice water: thin, cloudy, wet
 let _water = null;
 // (the porridge's own relief breaks the lamp into wet glints)
-const waterMat = () => (_water ||= paintedMaterial({ color: 0xe4e0d6, normalMap: riceMat().normalMap, normalScale: 2.5, roughness: 0.28, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false, brush: 0, dirt: 0, puddles: 0, name: 'riceWater', _patch: GLASS, _key: 'propGlass' }));
+const waterMat = () => (_water ||= paintedMaterial({ color: 0xe4e0d6, normalMap: riceMat().normalMap, normalScale: 2.5, roughness: 0.26, metalness: 0.42, transparent: true, opacity: 0.16, depthWrite: false, brush: 0, dirt: 0, puddles: 0, name: 'riceWater', _patch: GLASS, _key: 'propGlass' }));
 let _grain = null;
 const grainMat = () => (_grain ||= paintedMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.24, brush: 0, dirt: 0, puddles: 0, name: 'riceGrain' }));
 

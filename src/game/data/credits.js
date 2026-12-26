@@ -69,6 +69,9 @@ export const CREDITS = [
     titleEN: 'Models & photos (CC BY, modified)',
     entries: [
       { name: 'kevinruiz · hand (CC BY 4.0)' },
+      { name: 'Rusty-exe · Soviet Enamel Mug (CC BY 4.0)' },
+      { name: 'andree · Tangerine (CC BY 4.0)' },
+      { name: 'ShekhirevaVictoria · Banana (CC BY 4.0)' },
       { name: 'SusanKing · Old spoon (CC BY 4.0)' },
       { name: 'insomnia333 · Ginger Root (3D scan) (CC BY 4.0)' },
       { name: 'xiezhong · boiled egg (CC BY 4.0)' },

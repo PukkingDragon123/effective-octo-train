@@ -66,13 +66,13 @@ export function createCongeeShop(opts = {}) {
     // bowls: a stack by the pot, more on the shelf, one upside down
     for (let i = 0; i < 6; i++) k.add(mat('glaze'), bowl, { p: [-0.72 + (rng() - 0.5) * 0.006, TOP + i * 0.022, CZ + 0.235], r: rng() * 6 });
     for (let j = 0; j < 3; j++) for (let i = 0; i < 5 - j; i++) k.add(mat('glaze'), bowl, { p: [-1.38 + j * 0.2, SHELF + i * 0.022, -3.81 + (j % 2) * 0.02], r: rng() * 6 });
-    // the condiment jars: sugar, chilli flakes, chilli in vinegar, ground white pepper (jars: tools/blender/buildings/congee.py)
+    // the condiment jars: sugar, chilli flakes, chilli in vinegar, fish sauce (jars: tools/blender/buildings/congee.py)
     for (const [x, z, yaw] of [[-1.42, -0.1, 0.2], [1.62, -0.42, -0.3]]) k.at([x, TY + 0.0042, z], yaw, null, () => {
       A('cg_sugar', [-0.04, 0, -0.04], rng() * 6, { s: [1, 1.15, 1], color: 0xb4b0a6 });
       A('cg_chilli', [0.04, 0, -0.04], rng() * 6, { color: 0x9a8078 });
       A('cg_chilli', [-0.04, 0, 0.04], rng() * 6, { s: [0.99, 0.5, 0.99], color: 0x7a5a50 });
       k.add(mat('liquid'), lathe([[0, 0.014], [0.0291, 0.014], [0.0293, 0.036], [0.0286, 0.0353], [0, 0.0353]], 32), { p: [-0.04, 0, 0.04], color: 0x4a2208, w: false });
-      A('cg_sugar', [0.04, 0, 0.04], rng() * 6, { s: [1, 0.8, 1], color: 0x8c7a5c });
+      k.add(mat('liquid'), lathe([[0, 0.006], [0.0285, 0.006], [0.0293, 0.012], [0.0293, 0.042], [0.0286, 0.0413], [0, 0.0413]], 32), { p: [0.04, 0, 0.04], color: 0x35180a, w: false });
     });
     // minced pork, rolled and waiting
     for (let i = 0; i < 15; i++) { const a = i * 2.4, r = 0.021 * Math.sqrt(i); A('cg_pork', [0.49 + Math.cos(a) * r * 0.95, TOP + 0.052 - r * 0.1, CZ + 0.2 + Math.sin(a) * r * 0.95], rng() * 6, { s: 0.0125 + rng() * 0.003, color: 0xe2b8ac }); }

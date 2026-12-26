@@ -1,8 +1,8 @@
 # Hero cabin parts of the taxi (what the first-person player looks at all night): soft worn seats
 # and rear bench built on a CC BY seat sculpt (tools/blender/assets/seat_front.glb, see
-# docs/credits/vehicle.md), a fused moulded steering wheel, a slim glass-mounted rearview mirror,
-# thin sun visors folded flat, padded door-card inserts, stitched seams. Overrides the matching
-# methods of taxi_interior.Interior; everything else (dash, cluster, console, pedals) stays there.
+# docs/credits/vehicle.md), wooden bead cover, moulded steering wheel, glass-mounted rearview mirror,
+# thin sun visors folded flat, seat belts, glass and quarter trims. The rest of the cabin is in
+# taxi_interior.py.
 import math
 import os
 import numpy as np
@@ -15,7 +15,7 @@ from vlib import (log, new_mesh_obj, grid_faces, sweep, lathe, tube, box, extrud
                   add_bevel, apply_modifiers, set_sharp_by_angle, delete, duplicate)
 import taxi_body as tb
 import taxi_interior as ti
-from taxi_interior import frame_matrix, quad, orient
+from taxi_interior import frame_matrix, orient
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -161,71 +161,80 @@ class Cabin(ti.Interior):
 
     # ---------------------------------------------------------------------------------
     def steering(self):
+        """Wheel: polyurethane rim with thumb rests and finger waves, four thin spokes that come out from
+        under a soft horn pad, a shell behind it. The hub sits deeper than the rim."""
         super().steering()
-        # moulded pad and spokes fused into one soft body (voxel remesh), leather-wrapped rim with
-        # finger swells and the rim seam
-        old = self.objs['steering_wheel']
-        delete(old)
-        Wc = np.array(self.anchor['steeringWheel'])
-        col = np.array([0.0, 0.949, -0.316])
-        col /= np.linalg.norm(col)
-        z_ax = -col
-        x_ax = np.array([1.0, 0, 0])
-        y_ax = np.cross(z_ax, x_ax)
+        Wc, x_ax, y_ax, z_ax = self.wheel_frame
         M = frame_matrix(Wc, x_ax, y_ax, z_ax)
         R = 0.184
-        n = 108
-        path, sc = [], []
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            path.append((R * math.cos(a), R * math.sin(a), 0.0))
-            grip = math.exp(-((math.degrees(math.atan2(math.sin(a - 0.5), math.cos(a - 0.5)))) / 22) ** 2) + \
-                math.exp(-((math.degrees(math.atan2(math.sin(a - math.pi + 0.5), math.cos(a - math.pi + 0.5)))) / 22) ** 2)
-            sc.append(1.0 + 0.14 * grip + 0.012 * math.sin(a * 41) * grip)
-        rim = sweep('rim', np.array(path), circle_profile(1.0, 16, rx=0.0148, ry=0.0132), closed_path=True,
-                    normals=np.tile(np.array([0, 0, 1.0]), (n, 1)), scale=np.array(sc))
-        seam = sweep('rimseam', np.array([(p[0] * (1 - 0.0136 * s / R), p[1] * (1 - 0.0136 * s / R), 0.004) for p, s in zip(path, sc)]),
-                     circle_profile(0.0011, 6), closed_path=True, normals=np.tile(np.array([0, 0, 1.0]), (n, 1)))
-        solids = []
-        # pad: soft shield, wider at the top, domed; spokes flow out of it and dive into the rim
-        pad_o = rounded_poly_2d([(-0.082, 0.040), (0.082, 0.040), (0.066, -0.066), (-0.066, -0.066)],
-                                [0.022, 0.022, 0.026, 0.026], 8)
-        pad = extrude_outline('padcore', pad_o, -0.012, 0.030, plane='XY')
-        add_bevel(pad, 0.011, 4, angle=40)
-        apply_modifiers(pad)
-        solids.append(pad)
-        for ang, w in ((-7, 0.040), (187, 0.040), (-58, 0.027), (238, 0.027)):
-            a = math.radians(ang)
-            d = np.array([math.cos(a), math.sin(a), 0.0])
-            pts = resample(np.array([d * 0.040 + np.array([0, 0, 0.014]), d * 0.100 + np.array([0, 0, 0.007]),
-                                     d * (R - 0.004)]), 10)
-            solids.append(sweep('spk', pts, rrect_profile(w, 0.016, 0.0068, 4), scale=np.linspace(1.25, 0.82, 10),
-                                normals=np.tile(np.array([0, 0, 1.0]), (10, 1)), cap=True))
-        hub = lathe('hubcore', [(0.0, -0.062), (0.040, -0.062), (0.052, -0.03), (0.060, 0.0), (0.0, 0.004)], segments=32)
-        solids.append(hub)
-        core = join(solids, name='wheel_core')
-        rm = core.modifiers.new('R', 'REMESH')
-        rm.mode = 'VOXEL'
-        rm.voxel_size = 0.0034
-        sm = core.modifiers.new('S', 'SMOOTH')
-        sm.factor = 0.5
-        sm.iterations = 5
-        apply_modifiers(core)
-        # moulding groove around the horn pad and two thumb switches: pressed into the surface
-        go = np.array(rounded_poly_2d([(-0.071, 0.031), (0.071, 0.031), (0.056, -0.056), (-0.056, -0.056)],
-                                      [0.018, 0.018, 0.020, 0.020], 8))
-        for v in core.data.vertices:
-            if v.co.z < 0.010:
-                continue
-            q = np.array([v.co.x, v.co.y])
-            dmin = float(np.min(np.linalg.norm(go - q, axis=1)))
-            v.co.z -= 0.0032 * math.exp(-(dmin / 0.0026) ** 2)
-            v.co.z += 0.0035 * max(0.0, 1 - (v.co.x / 0.07) ** 2) * max(0.0, 1 - ((v.co.y + 0.012) / 0.05) ** 2)
-        core.data.update()
-        reduce_to(core, 3400)
-        wheel = join([rim, seam, core], name='steering_wheel')
-        assign_mat(wheel, 'plastic_dash')
-        wheel.data.shade_smooth()
+        SP = (-9.0, 189.0, -61.0, 241.0)
+        dang = lambda a, b: abs((a - b + 180) % 360 - 180)
+        angs = set(np.round(np.linspace(0, 360, 97)[:-1], 2))
+        for c in SP:
+            for o in (-9.0, -8.2, -7.4, -6.6, 6.6, 7.4, 8.2, 9.0):
+                angs.add(round((c + o) % 360, 2))
+        angs = sorted(angs)
+        np_ = 16
+        C, U, W, sec = [], [], [], []
+        for a in angs:
+            t = math.radians(a)
+            rad = np.array([math.cos(t), math.sin(t), 0.0])
+            C.append(rad * R)
+            U.append(rad)
+            W.append(np.array([0, 0, 1.0]))
+            grip = max(math.exp(-(dang(a, 33) / 13) ** 2), math.exp(-(dang(a, 147) / 13) ** 2))
+            wave = 0.5 + 0.5 * math.cos(math.radians(a) * 46)
+            fing = max(0.0, 1 - (dang(a, 90) / 76) ** 6) if dang(a, 90) < 76 else 0.0
+            sleeve = min(dang(a, c) for c in SP)
+            k = 0.0010 if sleeve < 7.0 else (-0.0011 if sleeve < 8.6 else 0.0)
+            ring = []
+            for j in range(np_):
+                q = 2 * math.pi * j / np_
+                c, s_ = math.cos(q), math.sin(q)
+                rr, rz = 0.0142 + k, 0.0136 + k
+                x = rr * math.copysign(abs(c) ** 0.92, c)
+                z = rz * math.copysign(abs(s_) ** 0.92, s_)
+                if c < 0 and s_ > -0.4:
+                    x -= 0.0042 * grip * (-c)                       # thumb rests, inside front
+                if s_ < 0.1:
+                    f = 0.0015 * fing * wave * (0.1 - s_)           # finger waves, behind
+                    x -= f * c
+                    z -= f * s_
+                ring.append((x, z))
+            sec.append(ring)
+        n = len(angs)
+        V = [C[i] + U[i] * x + W[i] * z for i in range(n) for x, z in sec[i]]
+        rim = new_mesh_obj('rim', V, grid_faces(n, np_, closed_u=True, closed_v=True), smooth=True)
+        recalc_normals(rim)
+        set_sharp_by_angle(rim, 62)
+        parts = [rim]
+        for c in SP:
+            t = math.radians(c)
+            d = np.array([math.cos(t), math.sin(t), 0.0])
+            side = np.array([-d[1], d[0], 0.0])
+            big = 1.0 if abs(d[1]) < 0.4 else 0.80
+            pr = [(0.034, -0.0330, .0190, .0050), (0.060, -0.0300, .0168, .0050), (0.084, -0.0240, .0138, .0046), (0.108, -0.0160, .0118, .0042), (0.130, -0.0090, .0112, .0042),
+                  (0.150, -0.0042, .0120, .0048), (0.163, -0.0020, .0142, .0058), (0.170, -0.0010, .0168, .0072), (0.176, 0.0, .0180, .0080)]
+            CC = [d * r + np.array([0, 0, z]) for r, z, _, _ in pr]
+            T = np.gradient(np.array(CC), axis=0)
+            NN = [np.cross(q / np.linalg.norm(q), side) for q in T]
+            parts.append(ti.loft('spoke', CC, [side] * len(pr), NN, [ti.superellipse(w * big, h, 14, 3.0) for _, _, w, h in pr], sharp=60))
+        # shell behind the pad and the boss that covers the column end
+        shield = lambda z0: (lambda u, v, h: (u * (1 + 1.25 * (v + 0.004)), v, z0 + h))
+        parts.append(ti.plate('shell', (-0.0735, 0.0735, -0.0625, 0.0475), 0.026, shield(-0.0400), [(0.0, 0.0), (0.0008, 0.0085), (0.0040, 0.0150), (0.0100, 0.0185)], (0, 0, 1), nu=8, nv=6, back=0.0))
+        parts.append(lathe('boss', [(0.060, -0.0385), (0.0590, -0.0440), (0.0530, -0.0560), (0.0505, -0.0605), (0.044, -0.0615)], segments=36))
+        # horn pad: soft vinyl over foam, creased along its own outline, dished by thirty years of thumbs
+        rel = lambda u, v, e: 0.0062 * ti.smoothstep(0.0, 0.05, e) - 0.0030 * math.exp(-(((abs(u) - 0.046) / 0.016) ** 2 + ((v - 0.012) / 0.014) ** 2)) + \
+            0.0009 * noise.noise(Vector((u * 26, v * 30, 2.0)))
+        pad = ti.plate('hornpad', (-0.0705, 0.0705, -0.0590, 0.0440), 0.024, shield(-0.0200), [(0.0, 0.0), (0.0006, 0.0060), (0.0028, 0.0112), (0.0065, 0.0140), (0.0115, 0.0152), (0.0128, 0.0140), (0.0142, 0.0152)],
+                       (0, 0, 1), nu=14, nv=10, back=0.004, relief=rel)
+        parts.append(pad)
+        for o in parts:
+            assign_mat(o, 'plastic_dash')
+        # blank maker's plate left in the middle: the emblem fell off years ago
+        parts.append(ti.recess('emblem', (-0.0125, 0.0125, -0.0185, -0.0025), 0.0078, lambda u, v, h: shield(-0.0200)(u, v, h + 0.0203), [(-0.0012, -0.0006), (-0.0008, 0.0008), (0.0, 0.0004), (0.0006, -0.0008)],
+                               (0, 0, 1), seg=5, material='plastic_black'))
+        wheel = join(parts, name='steering_wheel')
         wheel.data.transform(M)
         self.objs['steering_wheel'] = wheel
 
@@ -304,14 +313,16 @@ class Cabin(ti.Interior):
         """Wooden bead cover on the driver's seat: staggered rows strung on cord, denser at the lumbar band."""
         bvh = vlib.bvh_of(seat)
         proto = self._bead_proto()
-        beads = []
-        px, py = 0.0245, 0.0215
+        beads, rows = [], []
+        px, py = 0.0232, 0.0208
 
         def shoot(o, d, ok):
             hit = bvh.ray_cast(o, d, 0.7)
             if hit[0] is not None and ok(hit[0]):
                 beads.append((hit[0].copy(), hit[1].copy()))
+                rows[-1].append(beads[-1])
         for j in range(24):
+            rows.append([])
             for i in range(-6, 7):
                 x = (i + 0.5 * (j % 2)) * px
                 if abs(x) > 0.152:
@@ -319,8 +330,9 @@ class Cabin(ti.Interior):
                 z = 0.60 + j * py * 0.98
                 if z > 0.985:
                     continue
-                shoot(Vector((sx + x, 0.25, z)), Vector((0, -1, 0)), lambda p: p.y < -0.28)
+                shoot(Vector((sx + x, 0.25, z)), Vector((0, -1, 0)), lambda p: p.y < -0.27)
         for j in range(17):
+            rows.append([])
             for i in range(-6, 7):
                 x = (i + 0.5 * (j % 2)) * px
                 if abs(x) > 0.152:
@@ -341,6 +353,29 @@ class Cabin(ti.Interior):
         delete(proto)
         bd = new_mesh_obj('bead_cover', verts, faces, smooth=True)
         assign_mat(bd, 'wood_beads')
+        # nylon cord through every row and a sewn binding tape round the cover, both lying on the seat
+        soft = []
+        for r in rows:
+            if len(r) > 2:
+                pts = np.array([p + n * 0.0050 for p, n in r])
+                c = sweep('string', pts, [(0.0, -0.0011), (0.0008, 0.0), (0.0, 0.0011)], closed_profile=False, normals=np.array([n for _, n in r]))
+                orient(c, np.mean([np.array(n) for _, n in r], axis=0))
+                soft.append(assign_mat(c, 'thread'))
+
+        def tape(pts, d, ok):
+            P, N = [], []
+            for p in resample(np.array(pts, float), 72):
+                h = bvh.ray_cast(Vector(p), Vector(d), 0.8)
+                if h[0] is not None and ok(h[0]):
+                    P.append(np.array(h[0]) + np.array(h[1]) * 0.0022)
+                    N.append(np.array(h[1]))
+            c = sweep('tape', np.array(P), [(-0.002, -0.0085), (0.0010, -0.0076), (0.0022, 0.0), (0.0010, 0.0076), (-0.002, 0.0085)], closed_profile=False, normals=np.array(N))
+            orient(c, np.mean(N, axis=0))
+            soft.append(assign_mat(c, 'thread'))
+        w = 0.163
+        tape([(sx - w, 0.25, 0.60), (sx - w, 0.25, 0.975), (sx - w + 0.02, 0.25, 0.995), (sx + w - 0.02, 0.25, 0.995), (sx + w, 0.25, 0.975), (sx + w, 0.25, 0.60)], (0, -1, 0), lambda p: p.y < -0.26)
+        tape([(sx - w, -0.29, 0.8), (sx - w, 0.035, 0.8), (sx - w + 0.02, 0.055, 0.8), (sx + w - 0.02, 0.055, 0.8), (sx + w, 0.035, 0.8), (sx + w, -0.29, 0.8)], (0, 0, -1), lambda p: p.z > 0.42)
+        bd = join([bd] + soft, name='bead_cover')
         self.objs['bead_cover'] = bd
         log('beads', len(beads))
 
@@ -485,43 +520,8 @@ class Cabin(ti.Interior):
             self.objs[o.name] = o
 
     # ---------------------------------------------------------------------------------
-    def door_cards(self):
-        super().door_cards()
-        # padded upholstered insert (same worn vinyl as the seats) with a sewn border and buttons'
-        # worth of puff, between the armrest and the window sill
-        for side in (1, -1):
-            s = 'r' if side > 0 else 'l'
-            for door, y0, y1 in (('f', -0.125, 0.70), ('r', -0.985, -0.275)):
-                nm = f'doorcard_{door}{s}'
-                z0, z1 = 0.678, 0.812
-                nu, nv = 44, 10
-                verts = []
-                for i in range(nu + 1):
-                    u = i / nu
-                    y = lerp(y0, y1, u)
-                    for j in range(nv + 1):
-                        v = j / nv
-                        z = lerp(z0, z1, v)
-                        e = min(1.0, min(u, 1 - u) * (y1 - y0) / 0.028) * min(1.0, min(v, 1 - v) * (z1 - z0) / 0.028)
-                        puff = 0.0125 * math.sin(math.pi / 2 * e) ** 0.7 if e > 0 else 0.0
-                        # vertical tuck-and-roll channels
-                        puff -= 0.0045 * e * math.exp(-((((y + 5) / 0.055) % 1 - 0.5) / 0.10) ** 2)
-                        puff += 0.0025 * noise.noise(Vector((y * 11, z * 11, side * 3.0)))* e
-                        verts.append((side * (0.6765 - puff), y, z))
-                pad = new_mesh_obj('insert', verts, grid_faces(nu + 1, nv + 1), smooth=True)
-                orient(pad, np.array([-side, 0, 0]))
-                assign_mat(pad, 'vinyl_seat')
-                card = self.objs[nm]
-                self.objs[nm] = join([card, pad], name=nm)
-
-    # ---------------------------------------------------------------------------------
     def mirror_visors_belts(self):
-        # belts, buckles and the visor / mirror anchors come from the base class; its bulky mirror
-        # head and thick visors are replaced
-        super().mirror_visors_belts()
-        for k in ('rearview_mount', 'rearview_mirror', 'mirror_rear_surface', 'sun_visor_driver', 'sun_visor_pass',
-                  'sun_visor_driver_clip', 'sun_visor_pass_clip'):
-            delete(self.objs.pop(k))
+        self.belts()
         # --- rearview mirror glued to the windshield: button pad, two-piece arm, slim head -----------
         W, H = 0.226, 0.057
         ball = np.array([0.052, 0.212, 1.214])
@@ -629,3 +629,59 @@ class Cabin(ti.Interior):
             if side > 0:
                 self.pivots[nm] = (Vector((0.32, hy, hz)), (1, 0, 0), (0, 95), 'hinge')
                 self.anchor['sunVisorDriver'] = (0.32, hy - 0.07, hz - 0.012)
+
+    # ---------------------------------------------------------------------------------
+    WEB = [(0.0010, -0.0236), (0.0006, -0.0216), (0.0006, 0.0216), (0.0010, 0.0236), (-0.0010, 0.0236), (-0.0006, 0.0216), (-0.0006, -0.0216), (-0.0010, -0.0236)]
+
+    def belts(self):
+        """Retracted front belts on the centre pillars (guide loop, both runs of webbing, tongue and stop button),
+        buckles beside the seats, rear lap and shoulder belts. Webbing is woven tape: flat, limp, ribbed edges."""
+        parts = []
+        web = lambda pts, n, m=26: sweep('belt', resample(np.array(pts, float), m), self.WEB, normals=n, cap=True)
+        for side in (1, -1):
+            h = self.E.skin.ray_cast(Vector((side * 0.40, -0.212, 1.150)), Vector((side, 0, 0)))
+            gx = min(abs(h[0].x) if h[0] is not None else 0.66, 0.70) - 0.027
+            g = np.array([side * gx, -0.212, 1.150])
+            out = np.array([-side, 0.0, 0.0])
+            # guide loop on its bolt
+            loop = [g + np.array([0, y, z]) for y, z in rounded_poly_2d([(-0.034, -0.016), (0.034, -0.016), (0.022, 0.030), (-0.022, 0.030)], [0.009, 0.009, 0.012, 0.012], 4)]
+            ring = sweep('guide', np.array(loop), circle_profile(0.0042, 8), closed_path=True, normals=np.tile(out, (len(loop), 1)))
+            assign_mat(ring, 'plastic_black')
+            bolt = lathe('gbolt', [(0.0150, -0.010), (0.0150, 0.0030), (0.0130, 0.0060), (0.0070, 0.0070), (0.0, 0.0070)], segments=18, mat=mat('plastic_black'))
+            q = Vector((0, 0, 1)).rotation_difference(Vector(out))
+            bolt.data.transform(Matrix.Translation(Vector(g + np.array([0, 0, 0.026]))) @ q.to_matrix().to_4x4())
+            parts += [ring, bolt]
+            # back run: down into the reel slot of the pillar trim; front run: over the loop, slack, to the sill
+            zz = g[2] - 0.016
+            n = 26
+            k = np.linspace(0, 1, n)
+            back = [(side * (gx + 0.006 + 0.045 * a ** 1.4), -0.214 - 0.004 * a, zz + 0.004 - (zz - 0.485) * a) for a in k]
+            parts.append(assign_mat(web(back, np.tile(out, (n, 1))), 'webbing'))
+            front = [(side * (gx - 0.007 - 0.016 * math.sin(math.pi * a) + 0.030 * a ** 2), -0.210 - 0.075 * a ** 2 + 0.006 * math.sin(a * 9), zz + 0.004 - (zz - 0.285) * a) for a in k]
+            tw = [np.array([-side, 0.32 * math.sin(a * 5.0) * a, 0.0]) for a in k]
+            parts.append(assign_mat(web(front, np.array(tw)), 'webbing'))
+            parts.append(assign_mat(sweep('fold', np.array([(side * (gx + 0.006 - 0.0125 * a), -0.2115, zz + 0.004 + 0.0075 * math.sin(math.pi * a)) for a in np.linspace(0, 1, 7)]), self.WEB, cap=True,
+                                          normals=np.array([(-side * (2 * a - 1), 0, 1.2 * math.sin(math.pi * a) + 0.05) for a in np.linspace(0, 1, 7)])), 'webbing'))
+            slot = ti.recess('reel', (-0.245, -0.183, 0.470, 0.500), 0.006, lambda u, v, h, side=side, gx=gx: (side * (gx + 0.062 - h), u, v), [(-0.006, -0.002), (-0.005, 0.0030), (0.0, 0.0034), (0.0015, 0.0), (0.003, -0.010)],
+                             out, seg=4, material='plastic_black')
+            parts.append(slot)
+            # tongue: moulded grip and chromed plate, resting on the stop button
+            a = 0.30
+            c = np.array([side * (gx - 0.007 - 0.016 * math.sin(math.pi * a) + 0.030 * a ** 2), -0.210 - 0.075 * a ** 2 + 0.006 * math.sin(a * 9), zz + 0.004 - (zz - 0.285) * a])
+            Ft = lambda u, v, h, c=c, side=side: (c[0] - side * h, c[1] + u, c[2] + v)
+            parts.append(ti.plate('tongue', (-0.031, 0.031, -0.020, 0.016), 0.007, Ft, [(0.0, -0.004), (0.0010, 0.0024), (0.0035, 0.0052), (0.0070, 0.0060)], out, nu=5, nv=4, back=0.007, material='plastic_black'))
+            tg = ti.recess('plate', (-0.0125, 0.0125, -0.0560, -0.0160), 0.004, lambda u, v, h: Ft(u, v, h + 0.0005), [(-0.0002, -0.0016), (0.0, 0.0008), (0.0007, 0.0013)], out, seg=3, material='chrome')
+            hole = ti.recess('hole', (-0.0075, 0.0075, -0.0480, -0.0360), 0.002, lambda u, v, h: Ft(u, v, h + 0.0020), [(-0.0002, 0.0), (0.0004, -0.0004)], out, seg=2, material='plastic_black')
+            parts += [tg, hole]
+            # buckle on its stalk between seat and tunnel
+            sx = 0.372 * side
+            bx = sx - side * 0.262
+            Fb = lambda u, v, h, bx=bx: (bx + u, -0.300 + 0.35 * (v - 0.45) - h * 0.94, v + h * 0.33)
+            parts.append(ti.plate('buckle', (-0.0165, 0.0165, 0.415, 0.485), 0.006, Fb, [(0.0, -0.010), (0.0012, 0.0080), (0.0045, 0.0110)], (0, -1, 0.3), nu=3, nv=5, back=0.022, material='plastic_black'))
+            top = ti.plate('press', (-0.0125, 0.0125, -0.0095, 0.0095), 0.003, lambda u, v, h, bx=bx: (bx + u, -0.2860 + v, 0.4865 + h + 0.35 * v), ti.round_edge(0.0030, 0.0020), (0, 0, 1), nu=2, nv=2, material='lens_red')
+            parts.append(top)
+            parts.append(assign_mat(web([(bx, -0.285, 0.425), (bx, -0.292, 0.36), (bx + side * 0.006, -0.312, 0.29)], np.tile(np.array([0, -1.0, 0.2]), (8, 1)), 8), 'webbing'))
+            for x, l in ((side * 0.575, 0.0), (side * 0.125, 0.018)):
+                pth = [(x, -1.420, 0.970), (x * 0.99, -1.372, 0.860), (x * 0.975, -1.318, 0.700), (x * 0.96, -1.272, 0.560), (x * 0.955, -1.235, 0.497), (x * 0.95, -1.12, 0.505 - l)]
+                parts.append(assign_mat(web(pth, np.tile(np.array([0, 0.85, 0.5]), (18, 1)), 18), 'webbing'))
+        self.objs['seat_belts'] = join(parts, name='seat_belts')
