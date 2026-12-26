@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedMaterial } from '../../render/index.js';
 import { noise, makeRng, smoothstep, lerp } from '../../core/math.js';
 import { loadFabricTex } from './mhpack.js';
+import { slimThing } from './mhperson.js';
 
 const TILE = 0.16; // metres per texture repeat
 const WASH = 1.45; // sun-faded, much-washed indigo: lifts the dark scan (vertex colours may exceed 1)
@@ -251,7 +252,7 @@ export function clothBagGeometry() {
     }
   }
   const geos = parts.map((g) => (g.index ? g.toNonIndexed() : g));
-  _geo = mergeGeometries(geos, false);
+  _geo = slimThing(mergeGeometries(geos, false), 'held:clothBag');
   _geo.computeBoundingSphere();
   for (const g of geos) if (!parts.includes(g)) g.dispose();
   return _geo;

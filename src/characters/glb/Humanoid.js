@@ -27,7 +27,7 @@ import { sneakerGeometry } from './sneakers.js';
 import { ActionPlayer, cigRest } from './actions.js';
 import { GhostLayer, GHOST_MOTIONS } from './ghost.js';
 import { MH } from './mhpack.js';
-import { buildPerson, personTemplate, personLod, personNoMouth, releasePerson } from './mhperson.js';
+import { buildPerson, personTemplate, personLod, personNoMouth, releasePerson, farView } from './mhperson.js';
 import { mhRecipe, mhSkinKey, mhDefaults } from './mhrecipe.js';
 import { solveTubeGrip, solveSheetGrip, solvePinchGrip, heldSheet, handSize, flexAxis } from './grip.js';
 import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace, MORPH_CHANNELS } from './mhmaterials.js';
@@ -211,11 +211,6 @@ export class HumanoidGLB {
     }
     const hand = { basket: 'L', clothBag: 'L', lunchbox: 'R', umbrella: 'R', cigarette: 'R', garland: look.acc.includes('basket') || look.acc.includes('clothBag') ? 'R' : 'L' };
     for (const a of look.acc) if (a === 'clothBag' || heldGeometry(a)) this.holdItem(a, hand[a] || 'R');
-    // the far LOD is fitted in idle time, so walking past LOD_DISTANCE never hitches a frame
-    if (!person.lo) {
-      const idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 200);
-      idle(() => { if (!this.disposed && this.person) personLod(this.person); });
-    }
   }
 
   /**
@@ -819,9 +814,14 @@ export class HumanoidGLB {
     this._lod = l;
     if (this.isMH) {
       this.body.geometry = this._mhGeometry();
-      // the MakeHuman LOD body has OPEN eye holes: its eyeballs must stay (hiding them showed the dark
-      // inside of the head: black eyes on every distant character)
-      this.eyes.visible = true;
+      this._geoNear ||= new Map();
+      // (the eyeballs stay at every distance: the head has open eye holes)
+      const things = [this.eyes, this.shoes, ...Object.values(this.held).map((e) => e?.mesh)];
+      for (const m of things) {
+        if (!m?.isMesh) continue;
+        if (l === 'lo') { this._geoNear.set(m, m.geometry); m.geometry = farView(m.geometry); } else if (this._geoNear.has(m)) m.geometry = this._geoNear.get(m);
+      }
+      if (l === 'hi') this._geoNear.clear();
       if (this.worn) this.worn.visible = l === 'hi';
       return;
     }

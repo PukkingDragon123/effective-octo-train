@@ -35,7 +35,8 @@ function dec() {
     nb: m.nb,
     b0: arr(m.b0),
     b0j: arr(m.b0joints),
-    body: { rv: arr(m.body.rv), uv: arr(m.body.uv), uvh: arr(m.body.uvh), tris: arr(m.body.tris), base: arr(m.body.baseTris) },
+    body: { rv: arr(m.body.rv), uv: arr(m.body.uv), uvh: arr(m.body.uvh), tris: arr(m.body.tris), base: arr(m.body.baseTris), triN: arr(m.body.triN), triF: arr(m.body.triF) },
+    hands: (m.hands || []).map((h) => ({ nv: h.nv, triN: arr(h.triN), triF: arr(h.triF) })),
     skinI: arr(m.skin.i),
     skinW: arr(m.skin.w),
     mask: arr(m.mask),
@@ -72,7 +73,7 @@ function proxyData(key) {
   const bw = decodeBindWeights(bwq);
   const off = new Float32Array(offq.length);
   for (let i = 0; i < off.length; i++) off[i] = offq[i] * p.offs;
-  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), bottom: BOTTOMS.test(key), trisA: arr(p.tris), auxA: p.aux ? arr(p.aux) : null, nrmA: p.nrm ? arr(p.nrm) : null, slotA: p.slot ? arr(p.slot) : null, hideA: p.hide ? arr(p.hide) : null };
+  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), bottom: BOTTOMS.test(key), trisA: arr(p.tris), triN: arr(p.triN || p.tris), triF: arr(p.triF || p.tris), auxA: p.aux ? arr(p.aux) : null, nrmA: p.nrm ? arr(p.nrm) : null, slotA: p.slot ? arr(p.slot) : null, hideA: p.hide ? arr(p.hide) : null };
   return d.proxies[key];
 }
 /**
@@ -696,7 +697,6 @@ export function buildPerson(recipe) {
   // ---- body
   const B = d.body;
   const nbv = B.rv.length;
-  const keepTri = [];
   const ntri = B.tris.length / 3;
   // no thigh or hip skin under a skirt: a corner of it can come through a moving fold
   const sk = parts.find((p) => /^gar_(sarong|skirt|gown)$/.test(p.key));
@@ -717,7 +717,9 @@ export function buildPerson(recipe) {
     const cov = coveredBottom(P, { nv: P.length / 3 }, under), y1 = under.top + 0.01, at = (i) => { const v = B.rv[B.tris[i]]; return cov[v] && P[v * 3 + 1] < y1 && Math.abs(P[v * 3]) < 0.24; };
     for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
   }
-  for (let t = 0; t < ntri; t++) if (!hide.has(t) && !(HD && HD.inHand.has(t))) keepTri.push(t);
+  // drawn are the reduced lists (tools/characters/lod): a corner goes when all the dense skin around it is hidden
+  const under0 = new Uint8Array(d.nb).fill(1), bt = d.body.base;
+  for (let t = 0; t < ntri; t++) if (!hide.has(t)) for (let k = 0; k < 3; k++) under0[bt[t * 3 + k]] = 0;
   let total = nbv + (recipe.severed ? STUMP : 0);
   for (const p of parts) total += p.px.nv;
   if (HD) for (const h of HD.hands) total += h.nr;
@@ -725,7 +727,7 @@ export function buildPerson(recipe) {
   const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4);
   const apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1);
   const aux = new Float32Array(total * 4); // head: map coordinates + 1; garments: weave coordinates (m), looseness, angle
-  const index = [];
+  const index = [], far = [];
   // morph rows: collected per vertex (20 channels)
   const rows = [];
   const morphOf = (getDelta, vi) => {
@@ -734,7 +736,7 @@ export function buildPerson(recipe) {
     for (let c = 0; c < NCH; c++) {
       const dl = getDelta(chan[c]);
       row[c * 3] = dl[0]; row[c * 3 + 1] = dl[1]; row[c * 3 + 2] = dl[2];
-      if (Math.abs(dl[0]) + Math.abs(dl[1]) + Math.abs(dl[2]) > 2e-6) any = true;
+      if (Math.abs(dl[0]) + Math.abs(dl[1]) + Math.abs(dl[2]) > 6e-5) any = true;
     }
     if (any) { amorph[vi] = rows.length; rows.push(row); }
   };
@@ -752,7 +754,7 @@ export function buildPerson(recipe) {
     amask[i] = d.mask[b];
     morphOf((ch) => { tmp[0] = ch[b * 3]; tmp[1] = ch[b * 3 + 1]; tmp[2] = ch[b * 3 + 2]; return tmp; }, i);
   }
-  for (const t of keepTri) index.push(B.tris[t * 3], B.tris[t * 3 + 1], B.tris[t * 3 + 2]);
+  for (const [T, to] of [[B.triN || B.tris, index], [B.triF || B.tris, far]]) for (let t = 0; t < T.length; t += 3) if (!(under0[B.rv[T[t]]] && under0[B.rv[T[t + 1]]] && under0[B.rv[T[t + 2]]])) to.push(T[t], T[t + 1], T[t + 2]);
   let base = nbv;
   // ---- scanned hands (own uvs on the hand atlas, flagged in the vertex mask)
   if (HD) {
@@ -775,11 +777,12 @@ export function buildPerson(recipe) {
         for (let k = 0; k < 4; k++) { si[v * 4 + k] = ids[k]; swt[v * 4 + k] = wts[k]; }
         amask[v] = HAND_FLAG + (d.mask[h.base[a]] & d.mask[h.base[b]] & 8);
       }
-      const T = h.tris, per = h.level ? 4 : 1;
-      for (let t = 0; t < T.length / 3; t++) {
-        if (hide.has(h.parent[Math.floor(t / per)])) continue;
-        const a = T[t * 3] + base, b = T[t * 3 + 1] + base, c = T[t * 3 + 2] + base;
-        if (h.mirror) index.push(a, c, b); else index.push(a, b, c);
+      const gone = (i) => { const w = H.weld[i]; return w < n0 ? under0[h.base[w]] : under0[h.base[H.pairs[(w - n0) * 2]]] && under0[h.base[H.pairs[(w - n0) * 2 + 1]]]; };
+      const hl = d.hands[h.level] || { triN: h.tris, triF: h.tris };
+      for (const [T, to] of [[hl.triN, index], [hl.triF, far]]) for (let t = 0; t < T.length; t += 3) {
+        if (gone(T[t]) && gone(T[t + 1]) && gone(T[t + 2])) continue;
+        const a = T[t] + base, b = T[t + 1] + base, c = T[t + 2] + base;
+        if (h.mirror) to.push(a, c, b); else to.push(a, b, c);
       }
       base += h.nr;
     }
@@ -821,40 +824,51 @@ export function buildPerson(recipe) {
         return tmp;
       }, v);
     }
-    const tr = px.trisA;
-    for (let k = 0; k < tr.length; k += 3) if (keepTri3(drop, tr[k], tr[k + 1], tr[k + 2])) index.push(tr[k] + base, tr[k + 1] + base, tr[k + 2] + base);
+    for (const [tr, to] of [[px.triN, index], [px.triF, far]]) for (let k = 0; k < tr.length; k += 3) if (keepTri3(drop, tr[k], tr[k + 1], tr[k + 2])) to.push(tr[k] + base, tr[k + 1] + base, tr[k + 2] + base);
     base += px.nv;
   }
   weldClothNormals(pos, nor, apart, shellFirst, base);
   if (recipe.severed) mouthStart = severHead({ index, pos, nor, uv, si, swt, apart, amask, amorph, nbv, base, rv: B.rv, y: J[MH.meta.bones.names.indexOf('neck_01') * 3 + 1], rect: rects.tongue });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  geo.setAttribute('skinWeight', new THREE.BufferAttribute(whole(swt), 4));
-  geo.setAttribute('apart', new THREE.BufferAttribute(apart, 1));
-  geo.setAttribute('amask', new THREE.BufferAttribute(amask, 1));
-  geo.setAttribute('amorph', new THREE.BufferAttribute(amorph, 1));
-  geo.setIndex(total > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
+  if (recipe.severed) far.splice(0, far.length, ...index);
+  // ---- only the drawn vertices are kept, near and far share them
+  const slot = new Int32Array(total).fill(-1), kept = [];
+  for (const L of [index, far]) for (let i = 0; i < L.length; i++) { const v = L[i]; if (slot[v] < 0) { slot[v] = kept.length; kept.push(v); } L[i] = slot[v]; }
+  const nk = kept.length, pack = (a, k, T = Float32Array) => { const o = new T(nk * k); for (let i = 0; i < nk; i++) for (let j = 0, v = kept[i] * k; j < k; j++) o[i * k + j] = a[v + j]; return o; };
+  const K = { pos: pack(pos, 3), aux: pack(aux, 4), apart: pack(apart, 1), amask: pack(amask, 1), amorph: pack(amorph, 1) };
+  { // the morph rows of dropped vertices go too
+    const r2 = [];
+    for (let i = 0; i < nk; i++) if (K.amorph[i] >= 0) { r2.push(rows[K.amorph[i]]); K.amorph[i] = r2.length - 1; }
+    rows.splice(0, rows.length, ...r2);
+  }
+  const geo = new THREE.BufferGeometry(), Ix = nk > 65535 ? THREE.Uint32BufferAttribute : THREE.Uint16BufferAttribute;
+  geo.setAttribute('position', new THREE.BufferAttribute(K.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(pack(nor, 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(pack(uv, 2), 2));
+  geo.setAttribute('aux', new THREE.BufferAttribute(K.aux, 4));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(pack(si, 4, Uint8Array), 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(whole(pack(swt, 4)), 4));
+  geo.setAttribute('apart', new THREE.BufferAttribute(K.apart, 1));
+  geo.setAttribute('amask', new THREE.BufferAttribute(K.amask, 1));
+  geo.setAttribute('amorph', new THREE.BufferAttribute(K.amorph, 1));
+  geo.setIndex(new Ix(index, 1));
   geo.userData.tris = index.length / 3;
-  if (HD) { const bt = d.body.base; let x0 = 9, x1 = 0; for (const t of HD.inHand) for (let k = 0; k < 3; k++) { const v = bt[t * 3 + k]; if (HD.rim[v]) { const x = Math.abs(P[v * 3]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } } geo.userData.rim = [x0, x1]; } // where the scanned hand joins the arm
+  geo.userData.far = new Ix(far, 1);
+  if (HD) { let x0 = 9, x1 = 0; for (const t of HD.inHand) for (let k = 0; k < 3; k++) { const v = bt[t * 3 + k]; if (HD.rim[v]) { const x = Math.abs(P[v * 3]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } } geo.userData.rim = [x0, x1]; } // where the scanned hand joins the arm
   geo.userData.mouthStart = mouthStart < 0 ? index.length : mouthStart;
   // ---- morph texture
   let morphTex = null;
   if (rows.length) {
     const texels = rows.length * NCH;
     const H = Math.ceil(texels / MORPH_TEX_W);
-    const data = new Float32Array(MORPH_TEX_W * H * 4);
+    const data = new Uint16Array(MORPH_TEX_W * H * 4), hf = THREE.DataUtils.toHalfFloat;
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r];
       for (let c = 0; c < NCH; c++) {
         const k = (r * NCH + c) * 4;
-        data[k] = row[c * 3]; data[k + 1] = row[c * 3 + 1]; data[k + 2] = row[c * 3 + 2];
+        for (let j = 0; j < 3; j++) if (row[c * 3 + j]) data[k + j] = hf(row[c * 3 + j]);
       }
     }
-    morphTex = new THREE.DataTexture(data, MORPH_TEX_W, H, THREE.RGBAFormat, THREE.FloatType);
+    morphTex = new THREE.DataTexture(data, MORPH_TEX_W, H, THREE.RGBAFormat, THREE.HalfFloatType);
     morphTex.minFilter = morphTex.magFilter = THREE.NearestFilter;
     morphTex.generateMipmaps = false;
     morphTex.needsUpdate = true;
@@ -904,7 +918,8 @@ export function buildPerson(recipe) {
     // iris and left every eye blank, so its triangles go; the ball is eased up to where the lens met the lids.
     const lens = (i) => Math.hypot(px.uvd[i * 2] - 0.935, px.uvd[i * 2 + 1] - 0.067) < 0.085;
     const ballTris = [];
-    for (let t = 0; t < px.trisA.length; t += 3) if (!(lens(px.trisA[t]) && lens(px.trisA[t + 1]) && lens(px.trisA[t + 2]))) ballTris.push(px.trisA[t], px.trisA[t + 1], px.trisA[t + 2]);
+    const eT = px.triN;
+    for (let t = 0; t < eT.length; t += 3) if (!(lens(eT[t]) && lens(eT[t + 1]) && lens(eT[t + 2]))) ballTris.push(eT[t], eT[t + 1], eT[t + 2]);
     const eyeNor = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const c = fp[i * 3] >= 0 ? eyeCenters[0] : eyeCenters[1];
@@ -921,16 +936,17 @@ export function buildPerson(recipe) {
     eyeGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3));
     eyeGeo.setAttribute('normal', new THREE.BufferAttribute(eyeNor, 3));
     eyeGeo.setAttribute('uv', new THREE.BufferAttribute(uvE, 2));
-    eyeGeo.setIndex(new THREE.BufferAttribute(Uint32Array.from(ballTris), 1));
+    eyeGeo.setIndex(new THREE.BufferAttribute(Uint16Array.from(ballTris), 1));
+    if (px.triF !== px.trisA) eyeGeo.userData.far = new THREE.BufferAttribute(Uint16Array.from(px.triF), 1);
     eyeGeo.userData.side = Float32Array.from({ length: n }, (_, i) => (fp[i * 3] >= 0 ? 1 : -1));
   }
   // loose hems (cloth.js): the lowest loose vertex in each of 8 directions, for the top and the bottom garment
   const hems = [null, null];
-  for (let i = 0; i < total; i++) {
-    if (apart[i] !== PART.garment || aux[i * 4 + 2] < 0.12) continue;
-    const g = amask[i] % 4 === 2 ? 1 : 0, a = Math.round(aux[i * 4 + 3] * 8) % 8;
+  for (let i = 0; i < nk; i++) {
+    if (K.apart[i] !== PART.garment || K.aux[i * 4 + 2] < 0.12) continue;
+    const g = K.amask[i] % 4 === 2 ? 1 : 0, a = Math.round(K.aux[i * 4 + 3] * 8) % 8;
     const h = (hems[g] ||= new Array(8).fill(-1));
-    if (h[a] < 0 || aux[i * 4 + 2] > aux[h[a] * 4 + 2]) h[a] = i;
+    if (h[a] < 0 || K.aux[i * 4 + 2] > K.aux[h[a] * 4 + 2]) h[a] = i;
   }
   const L = MH.meta.landmarks;
   const lm = {};
@@ -947,6 +963,7 @@ export function releasePerson(person) {
   person.noMouth?.dispose();
   person.eyeGeo?.dispose();
   person.lo?.dispose();
+  person.eyeGeo?.userData.lo?.dispose();
   person.bodyGeo?.dispose();
   person.morphTex?.dispose();
   personCache.delete(person.key);
@@ -976,73 +993,38 @@ export function personNoMouth(person) {
   return person.noMouth;
 }
 
-/** far LOD: the low-poly MakeHuman proxy body + the same clothes and hair (built on demand) */
-function cluster(fp, n, g) {
-  const m = new Map(), rep = new Int32Array(n);
-  for (let i = 0; i < n; i++) {
-    const k = Math.round(fp[i * 3] / g) + ',' + Math.round(fp[i * 3 + 1] / g) + ',' + Math.round(fp[i * 3 + 2] / g);
-    if (!m.has(k)) m.set(k, i);
-    rep[i] = m.get(k);
-  }
-  return rep;
-}
-export function personLod(person) {
-  if (person.lo) return person.lo;
-  const r = person.recipe;
-  const key = r.sex === 'f' ? 'lod_f' : 'lod_m';
-  const px = proxyData(key);
-  if (!px) return (person.lo = person.geo);
-  const parts = [{ px, part: 0 }];
-  for (const k of r.shells || []) { const s = proxyData(k); if (s) parts.push({ px: s, part: s.part, key: k }); }
-  if (r.hair && proxyData('hair_' + r.hair)) parts.push({ px: proxyData('hair_' + r.hair), part: 2, tris: Math.min(3000, proxyData('hair_' + r.hair).lodTris) * 3 });
-  let total = 0;
-  for (const p of parts) total += p.px.nv;
-  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
-  const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4), apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1), aux = new Float32Array(total * 4);
-  const index = [];
-  let base = 0;
-  const N = baseNormals(person.P);
-  const belt = r.tucked ? beltOf(r.shells, person.P) : null, under = r.tucked ? null : underOf(r.shells, person.P, N);
-  const topKey = under && (r.shells || []).find((k) => isGarment(k) && !proxyData(k)?.bottom), over = topKey ? fitGarment(topKey, person.P, N) : null, overDrop = over ? layerOver(over, proxyData(topKey), under) : null;
-  for (const pt of parts) {
-    const fp = pt.key === topKey && over ? over : isGarment(pt.key) ? fitGarment(pt.key, person.P, N) : pt.part === 2 ? fitHair(pt.px, person.P, N) : fitProxy(pt.px, person.P);
-    if (isGarment(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.006);
-    else if (isShell(pt.key)) enforceGap(fp, pt.px, person.P, N, CLOTH_GAP);
-    let drop = belt && isGarment(pt.key) && !pt.px.bottom ? tuckTop(fp, pt.px, person.P, N, belt) : null, ws = pt.px;
-    if (over && pt.key === topKey) { drop = overDrop; ws = under; }
-    if (over && pt.px.bottom) drop = coveredBottom(fp, pt.px, under);
-    const nn = clothNormals(fp, pt.px);
-    if (pt.part === 2) hairNormals(fp, nn, person.P);
-    pos.set(fp, base * 3);
-    nor.set(nn, base * 3);
-    for (let i = 0; i < pt.px.nv; i++) {
-      uv[(base + i) * 2] = pt.px.uvd[i * 2]; uv[(base + i) * 2 + 1] = pt.px.uvd[i * 2 + 1];
-      for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = ws.si[i * 4 + k]; swt[(base + i) * 4 + k] = ws.sw[i * 4 + k] / 255; }
-      apart[base + i] = pt.part;
-      if (pt.px.auxA) garmentAux(pt.px, i, base + i, aux, amask);
-    }
-    // far away the cloth needs no folds: its vertices gather on a 4 cm grid
-    const T = pt.px.trisA, rep = isGarment(pt.key) ? cluster(fp, pt.px.nv, 0.045) : null;
-    for (let k = 0; k < (pt.tris || T.length); k += 3) {
-      if (!keepTri3(drop, T[k], T[k + 1], T[k + 2])) continue;
-      const a = rep ? rep[T[k]] : T[k], b = rep ? rep[T[k + 1]] : T[k + 1], c = rep ? rep[T[k + 2]] : T[k + 2];
-      if (a !== b && b !== c && a !== c) index.push(a + base, b + base, c + base);
-    }
-    base += pt.px.nv;
-  }
+/** the far view of a geometry that carries a far index list: same vertices, about a sixth of the triangles */
+export function farView(geo) {
+  const far = geo?.userData.far;
+  if (!far) return geo;
+  if (geo.userData.lo) return geo.userData.lo;
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(whole(swt), 4));
-  g.setAttribute('apart', new THREE.BufferAttribute(apart, 1));
-  g.setAttribute('amask', new THREE.BufferAttribute(amask, 1));
-  g.setAttribute('amorph', new THREE.BufferAttribute(amorph, 1));
-  g.setIndex(total > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
-  g.userData.tris = index.length / 3;
-  person.lo = g;
+  for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  g.setIndex(far);
+  g.boundingSphere = geo.boundingSphere;
+  g.userData.tris = far.count / 3;
+  return (geo.userData.lo = g);
+}
+/** far LOD of a person (body, clothes and hair) */
+export function personLod(person) { return (person.lo ||= farView(person.geo)); }
+
+/** a generated thing (shoes, bag, basket ...) cut down to its baked lists; smooth: normals from the reduced surface */
+export function slimThing(geo, key, smooth = false) {
+  const L = MH.meta?.things?.[key];
+  if (!geo || !L || L.nv !== geo.attributes.position.count) return geo;
+  const near = Array.from(arr(L.triN)), far = Array.from(arr(L.triF)), to = new Map(), kept = [];
+  for (const l of [near, far]) for (let i = 0; i < l.length; i++) { if (!to.has(l[i])) { to.set(l[i], kept.length); kept.push(l[i]); } l[i] = to.get(l[i]); }
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const k = a.itemSize, o = new a.array.constructor(kept.length * k);
+    kept.forEach((v, i) => { for (let j = 0; j < k; j++) o[i * k + j] = a.array[v * k + j]; });
+    g.setAttribute(name, new THREE.BufferAttribute(o, k, a.normalized));
+  }
+  g.setIndex(near);
+  if (smooth) g.computeVertexNormals();
+  g.computeBoundingSphere();
+  if (far.length) g.userData.far = new THREE.Uint16BufferAttribute(far, 1);
+  geo.dispose();
   return g;
 }
 
@@ -1183,3 +1165,5 @@ export function personTemplate(person, sharedClipsFn) {
   person.t = t;
   return t;
 }
+/** internals for the offline triangle budget (tools/characters/lod/bake.js) */
+export const _bake = { dec, proxyData, fitProxy, fitHair, baseNormals, positions, normalsOf, channels };

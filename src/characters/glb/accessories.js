@@ -7,6 +7,7 @@ import { softBagGeometry, ribbonGeometry } from './clothbag.js';
 import { paintedMaterial } from '../../render/index.js';
 import { makeRng } from '../../core/math.js';
 import { headGrid } from './headgrid.js';
+import { slimThing } from './mhperson.js';
 
 const _c = new THREE.Color();
 
@@ -66,7 +67,7 @@ const lathe = (pts, seg = 24) => new THREE.LatheGeometry(pts.map(([r, y]) => new
 /** tube along points */
 const tube = (pts, r, seg = 24, rad = 6, closed = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed), seg, r, rad, closed);
 /** jasmine bud: elongated teardrop */
-const bud = () => lathe([[0, -0.011], [0.0035, -0.008], [0.0048, -0.003], [0.0042, 0.003], [0.0022, 0.008], [0, 0.0105]], 7);
+const bud = (fine = true) => (fine ? lathe([[0, -0.011], [0.0046, -0.004], [0.0038, 0.004], [0, 0.0105]], 6) : lathe([[0, -0.011], [0.0048, -0.002], [0, 0.0105]], 5));
 const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
 
 // ------------------------------------------------------------------ worn (skinned, bind space)
@@ -195,7 +196,7 @@ export function wornAccessoryGeometry(t, look, person = null) {
       if (G) mb.parts[mb.parts.length - 1].cloth = G;
     }
   }
-  const geo = mb.build(true);
+  const built = mb.build(true), geo = built && slimThing(built, 'worn:' + built.attributes.position.count);
   wornCache.set(key, geo);
   return geo;
 }
@@ -252,7 +253,7 @@ export function heldGeometry(kind) {
       // jasmine garlands piled inside
       for (let i = 0; i < 7; i++) {
         const cx = (i % 3 - 1) * 0.06, cz = (Math.floor(i / 3) - 1) * 0.05;
-        for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; mb.add(bud(), k % 9 === 0 ? 0xd9b450 : 0xf3efe2, 0, M4(cx + Math.sin(a) * 0.04, -0.16 + Math.sin(a * 3) * 0.004, cz + Math.cos(a) * 0.04, Math.PI / 2, a, 0), 0.08, 30 + i * 18 + k); }
+        for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; mb.add(bud(false), k % 9 === 0 ? 0xd9b450 : 0xf3efe2, 0, M4(cx + Math.sin(a) * 0.04, -0.16 + Math.sin(a * 3) * 0.004, cz + Math.cos(a) * 0.04, Math.PI / 2, a, 0), 0.08, 30 + i * 18 + k); }
       }
       break;
     }
@@ -342,7 +343,7 @@ export function heldGeometry(kind) {
     }
     default: return null;
   }
-  const geo = mb.build(false);
+  const geo = slimThing(mb.build(false), 'held:' + kind);
   heldCache.set(kind, geo);
   return geo;
 }

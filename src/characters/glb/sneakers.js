@@ -8,6 +8,7 @@
 //   * lacing: two rows of eyelet rings, criss-cross laces over a charcoal tongue
 // The rear of each shoe follows the foot bone, the toe box the ball bone.
 import * as THREE from 'three';
+import { slimThing } from './mhperson.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -241,7 +242,7 @@ export function sneakerGeometry(t, bindGeo, key) {
     if (iFoot === undefined) continue;
     shoe(B, feet[s], t.Gp[iFoot], iFoot, iBall);
   }
-  const g = B.build();
+  const g = slimThing(B.build(), 'sneakers', true);
   if (key) cache.set(key, g);
   return g;
 }
