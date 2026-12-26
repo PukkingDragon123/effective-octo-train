@@ -33,6 +33,7 @@ import { solveTubeGrip, solveSheetGrip, solvePinchGrip, heldSheet, handSize, fle
 import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace, MORPH_CHANNELS } from './mhmaterials.js';
 import { sharedMHClips } from './assets.js';
 
+const _ikWas = new THREE.Vector3(); // last hand target, world space
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -1389,8 +1390,11 @@ export class HumanoidGLB {
         // riding a moving wheel / bar (a few cm a frame) is followed exactly, so hands never float off it
         const prev = this._ikPrev[s];
         // (pos may already be _vb[s]: ease from the old place through prev.p, never by copying onto itself)
-        if (prev.has && prev.p.distanceTo(pos) > 0.12 * this.scale) pos = _vb[s].lerpVectors(prev.p, pos, 0.45);
-        prev.p.copy(pos);
+        // prev.p is kept in the body's own space: in world space a car at 26 km/h moves 12 cm a frame, and the hands
+        // then trailed behind the wheel for the whole drive
+        _ikWas.copy(prev.p).applyMatrix4(this.root.matrixWorld);
+        if (prev.has && _ikWas.distanceTo(pos) > 0.12 * this.scale) pos = _vb[s].lerpVectors(_ikWas, pos, 0.45);
+        this.root.worldToLocal(prev.p.copy(pos));
         prev.has = true;
         // wrist target: back off from the grip point along the hand
         _v.copy(pos);

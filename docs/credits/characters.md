@@ -6,9 +6,13 @@ Base human meshes and animation clips reused from the same author's game *เฮ
 | file | original source | author | licence |
 |---|---|---|---|
 | `tools/characters/body_m.glb` (build tool input only, not shipped: rest pose of the skeleton) | "Universal Base Characters [Standard]" (Superhero_Male_FullBody, Godot/UE-style skeleton), https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 1.0 |
-| `public/assets/characters/anims.glb` | "Universal Animation Library [Standard]" (UAL1_Standard.glb, 43 clips), https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 1.0 |
+| `public/assets/characters/anims.glb`: standing (plain, tired, old), walking (plain, tired, old), trunk and arm motion of the seated clips | "100STYLE Dataset" (takes Neutral_ID, Neutral_FW, Depressed_ID, Depressed_FW, Old_ID, Old_FW), https://zenodo.org/records/8127870 (paper: https://doi.org/10.1145/3522618) | Ian Mason, Sebastian Starke, Taku Komura | CC BY 4.0 |
+| `public/assets/characters/anims.glb`: crouch, talk, jog, sprint, driving, lying, seated leg pose | "Universal Animation Library [Standard]" (UAL1_Standard.glb), https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 1.0 |
 
-The animation clips are unmodified.
+Changes made to the 100STYLE takes (`tools/characters/motion/retarget.py`): retargeted to our skeleton, cut to seamless loops,
+drift and turning removed, finger tracks dropped (hands are posed at run time); the old walk is the neutral stride shortened
+around the bearing of the old one; seated clips keep a still seated pose and take only trunk, head and arm motion.
+The Quaternius clips lose their finger tracks and are otherwise unmodified.
 
 ## MakeHuman characters (`public/assets/characters/mh/`)
 
@@ -21,10 +25,10 @@ MPFB2 (GPL code) is only used as a build tool; nothing from its code ships with 
 | skins `tex/skin_{young,middle,old}_{m,f}.jpg` (young/middleage/old asian male/female) | makehuman_system_assets_cc0.zip, https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | MakeHuman team | CC0 1.0 |
 | eyes (high-poly eyeball, brown iris `tex/eye.jpg`), teeth_base, tongue01, eyelashes01/02 | makehuman_system_assets_cc0.zip | MakeHuman team | CC0 1.0 |
 | ARKit face units (expression morphs) | faceunits01 pack, https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html | Mika Suominen | CC0 1.0 |
-| low-poly LOD bodies male1591 / female1605 | makehuman_system_assets_cc0.zip (proxymeshes) | MakeHuman team | CC0 1.0 |
 
 Our own work (no third-party data): hair, brows and strand atlas, the wet-hair veil, the body blends, face-detail
-choices per cast member, the T-pose conversion, all shaders and runtime code. Skins are tinted to each character's tone.
+choices per cast member, the T-pose conversion, all shaders and runtime code. The light near and far triangle lists are
+reduced from the same meshes (`tools/characters/lod/`, build tool only: meshoptimizer 0.24, Arseny Kapoulkine, MIT). Skins are tinted to each character's tone.
 
 ## Heads and clothes (`mh.bin`, `mh/tex/head_*.webp`, `mh/tex/gar_*.webp`, `print/`)
 

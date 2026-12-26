@@ -36,7 +36,7 @@ export function installContextRecovery() {
     const n = last && Date.now() - last.at < 300000 ? (last.n || 0) + 1 : 1;
     const st = g.fsm?.currentName;
     try {
-      sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), n, resume: !!g.save && !!st && st !== 'menu' }));
+      sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), n, resume: !!g.save && !!st && st !== 'menu' && !g.coop }));
     } catch (e) {
       /* private mode: the menu's own Continue still works */
     }

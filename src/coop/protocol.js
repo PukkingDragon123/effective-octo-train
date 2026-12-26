@@ -36,8 +36,7 @@ const state = (v) => {
   for (const k of Object.keys(STATE)) {
     if (v[k] === undefined) continue;
     const x = STATE[k](v[k]);
-    if (x === null) return null;
-    out[k] = x;
+    if (x !== null) out[k] = x;
   }
   return out;
 };
@@ -49,7 +48,7 @@ const REACH = one('key', 'ignition', 'gear', 'handbrake', 'headlights', 'indicat
 const look = tuple(num(-3.2, 3.2), num(-1.6, 1.6), num(-1, 1)); // yaw, pitch, lean
 const spot = tuple(num(-1, 1), num(0.3, 1.7), num(-1.4, 1.8)); // a point on the glass, in the cab's own frame
 const lineId = int(0, 999);
-const SCENE = one('drive', 'wait', 'hail', 'curb', 'board', 'aboard', 'alight', 'gone', 'end');
+const SCENE = one('drive', 'wait', 'hail', 'curb', 'board', 'aboard', 'near', 'alight', 'gone', 'end');
 
 const FROM_HOST = {
   welcome: { s: state, r: SCENE, h: num(0, 48), m: tuple(num(0, 9999), num(0, 999), num(0, 9999)) },
@@ -73,7 +72,7 @@ const FROM_HOST = {
   pong: { n: num(0, 1e12) },
 };
 const FROM_GUEST = {
-  hello: { b: text(80) },
+  hello: { b: text(80), in: bool }, // in: already in the seat (not at the menu)
   look: { l: look },
   act: { c: one(...Object.keys(FRIEND_CONTROLS)), v: opt((v) => (['number', 'boolean', 'string'].includes(typeof v) && String(v).length < 8 ? v : null)) },
   wipe: { p: spot },

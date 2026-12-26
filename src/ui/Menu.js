@@ -38,6 +38,7 @@ export class MainMenu {
     if (can) items.push(menuItem(nav, { en: 'Continue', th: 'เล่นต่อ', onSelect: call(handlers.onResume) }));
     items.push(
       menuItem(nav, { en: 'New Game', th: 'เริ่มใหม่', onSelect: () => contentNote(ui).then(call(handlers.onNew)) }),
+      ...(handlers.onCoop ? [menuItem(nav, { en: 'Two Players', th: 'เล่นสองคน', onSelect: () => contentNote(ui).then(handlers.onCoop) })] : []),
       menuItem(nav, { en: 'Settings', th: 'ตั้งค่า', onSelect: call(handlers.onSettings, () => ui.showSettings()) }),
       menuItem(nav, { en: 'Credits', th: 'ผู้สร้าง', onSelect: call(handlers.onCredits, () => ui.showCredits()) }),
     );

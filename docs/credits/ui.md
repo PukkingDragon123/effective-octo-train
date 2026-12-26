@@ -13,3 +13,10 @@ The site's licence page (https://freestocktextures.com/license/) puts every phot
 `tools/characters/paper/build_sheet.py` assembles the four scans into one sheet. The rules paper
 (src/ui/RulesPaper.js) and the sheet Ton holds (src/characters/glb/rulesSheet.js) both use it; code only
 sets the handwriting (Charm) into it. Icons are simple SVG line work in the UI code.
+
+## Code used by the two-player mode (src/coop, loaded only when เล่นสองคน is chosen)
+
+| package | use | author | licence |
+|---|---|---|---|
+| trystero 0.27.0 (with @trystero-p2p/core and /nostr 0.27.0), https://github.com/dmotz/trystero | joins two games over WebRTC by room code | Dan Motzenbecker | MIT |
+| @noble/secp256k1 3.3.0, https://github.com/paulmillr/noble-secp256k1 | signing of the join messages, comes with trystero | Paul Miller | MIT |

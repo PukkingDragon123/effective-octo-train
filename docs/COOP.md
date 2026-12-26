@@ -34,3 +34,44 @@ Ah Kong hired two people for one night, and he looks uneasy when they arrive tog
 ## Steps (stop for review after each)
 1. Join, both seated, driving and controls in step, seeing each other's head and hands move; ride 1 of กะคู่ from pickup to drop-off.
 2. The other four rides, private lines and clues, shared scares, last fork and endings.
+
+## Chapter outline: กะคู่ (one page)
+
+**What happened, never told in one piece.** Two people once shared one taxi on this road, driver and เด็กรถ. One night the car went off at
+the bend before the shrine. One died at once; the other kept driving and talking to the empty seat until morning. Nobody in the
+story ever says which of the two seats it was. Each customer holds one piece, and it fits either seat until the roll decides.
+
+| # | Customer | Kind, fork | What they know | New rule on each half (driver / friend) |
+|---|---|---|---|---|
+| 1 | **ป้าละเมียด**, 60, sold coffee at the old market until it burned | dead, no reflection, left | The two bought two bags every night. On the last night one of them never said a word; in the morning one bag was empty and one unopened. | เด็กรถห้ามมองกระจก · คนเป็นส่งทางขวา / คนขับห้ามหันหลัง · คนตายส่งทางซ้าย |
+| 2 | **ลุงโชค**, 52, recovery-truck driver | living, right | He pulled the car up from the ditch. Two pairs of shoes in it, but he carried out only one person. | ถ้าไฟหน้าดับ ห้ามจอด / ถ้าไฟหน้าดับ ให้ส่องไฟฉายไปข้างหน้า |
+| 3 | **พยาบาลรัตน์**, 38, coming off a night shift | living, right | She wrote down one name that night. A second person sat in the corridor until morning, and no one had seen him walk in. | อย่าบอกชื่อคนข้าง ๆ / ถ้าเขาถามชื่อ ให้เปิดวิทยุ |
+| 4 | **น้องข้าว**, 8, waiting for her father | dead, wet footprints, left | She saw the taxi go by after the crash. She waved, and only one of the two waved back. | ถ้าเด็กนับเลข ห้ามเบรก / นับตามเด็กเบา ๆ อย่าให้ขาด |
+| 5 | **คนขับคนนั้น**, no name, same shirt as the player who is asked first | neither, does not say where to go | He asks each of them, one at a time, "คนข้าง ๆ ยังอยู่ไหม". He is the one who kept driving. | ห้ามตอบแทนกัน / ห้ามตอบแทนกัน |
+
+**Shared scares (step 2), each needs both keys held:** ride 2 lights out (one steers, one holds the torch ahead) · ride 3 the doors unlock by
+themselves (driver holds the lock, friend holds the window up) · ride 4 the driver nods off (friend shakes him, he keeps the wheel) ·
+ride 5 both keep a hand on the amulet until the radio stops.
+
+**The roll.** At the start the driver's game rolls *driver dead / friend dead / both / neither* (equal chance) and sends each player only
+what that player could see. No clue is ever about yourself; you only see the other one's. At least one clue per ride, never explained:
+
+| Clue | The one beside you is alive | The one beside you is dead |
+|---|---|---|
+| Side window next to them | mists over by itself | stays clear until you breathe on it |
+| Car springs on their side | sits a little low | sits level |
+| Reflection in the dark glass (the friend sees the driver's, the driver the friend's) | moves with them | half a second late, once per ride |
+| Who a customer greets | dead customers skip them, the living say hello | dead customers say hello, the living look past them |
+| How many a customer counts | "มากันสองคนเหรอ" | "มาคนเดียวเหรอ" |
+| Ah Kong's tea at the garage, between rides | a cup is poured for them | the cup is set down empty |
+
+Customers 1 and 4 (dead) and 2 and 3 (living) contradict each other on purpose, so the pair must compare. The private line is the same
+for both, whatever was rolled: telling the other one is allowed, and it is what the chapter is about.
+
+**Last fork.** No customer in the back. LEFT for the dead, RIGHT for the living. Each player picks for the *other*, unseen, in 20 seconds;
+then both picks show at once and the driver turns.
+- **Right together**: both picks match the roll. Dawn at the garage, or two cups at the shrine; a short, quiet goodbye.
+- **Wrong together**: the road folds and Ah Kong is waiting with a new sheet: "คืนพรุ่งนี้ มาใหม่นะ".
+- **One lets go of the other** (one dead, one alive, both picks right): the dead one's door opens at the shrine and the other drives on with an
+  empty seat and one coffee left.
+- **Neither would say it** (a pick left empty): nobody turns, the car goes straight on into the fog, still talking.

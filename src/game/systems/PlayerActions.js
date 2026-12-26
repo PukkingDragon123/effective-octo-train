@@ -307,6 +307,7 @@ export class PlayerActions {
 
   /** What Ton has written on the paper (knowledge), the hidden line, for one side. */
   _paperData(side) {
+    if (g.coop) return side === 'back' ? { rules: [] } : g.coop.paper; // two players: his half of the sheet
     const R = g.data?.rules || {};
     // Ah Kong's three stand first, in his numbers ("rule three" is the third line); the rest as they came
     const basic = ['r1', 'r2', 'r3'];

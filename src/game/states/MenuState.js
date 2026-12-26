@@ -98,6 +98,7 @@ export const MenuState = {
       canResume: () => g.saves.lastUsed() != null,
       onNew: () => this._onNew(),
       onResume: () => this._onResume(),
+      onCoop: () => this._onCoop(),
       onSettings: () => g.ui.showSettings(),
       onCredits: () => {
         g.ui.showCredits();
@@ -124,6 +125,25 @@ export const MenuState = {
     await this._dive();
     if (!this.active) return;
     g.fsm.go('intro', { fromMenu: true });
+  },
+
+  /** Two players (src/coop, docs/COOP.md): nothing of it is loaded before this. */
+  async _onCoop() {
+    if (this.diving) return;
+    this.diving = true;
+    const back = () => {
+      this.diving = false;
+      if (this.active) this._showMenu();
+    };
+    try {
+      const { openCoop } = await import('../../coop/index.js');
+      if (!this.active) return;
+      g.ui.hideMainMenu();
+      openCoop({ onBack: back });
+    } catch (e) {
+      console.error('[menu] two players', e);
+      back();
+    }
   },
 
   async _onResume() {

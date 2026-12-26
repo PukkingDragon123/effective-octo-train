@@ -296,14 +296,16 @@ function installPause() {
   const resume = () => {
     paused = false;
     g.ui.hidePause();
-    g.engine.paused = false;
+    g.engine.paused = !!g.coop?.held; // (two players: still waiting for the other side)
+    g.coop?.onPause(false);
     g.input.setWantPointerLock(true);
     g.cine.blur(0, 0.3);
   };
   g.pause = () => {
     if (paused || g.fsm.is('menu') || g.fsm.is('ending')) return;
     paused = true;
-    g.engine.paused = true;
+    g.engine.paused = !g.coop?.guest || g.coop.held; // (two players: the friend's menu does not stop the driver's car)
+    g.coop?.onPause(true);
     g.input.setWantPointerLock(false);
     g.cine.blur(1, 0.3);
     g.ui.showPause({
