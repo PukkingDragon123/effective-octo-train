@@ -95,6 +95,8 @@ function floats(src, matrix) {
 
 /** Load the building files. addModel(id, scene) registers a clutter model with lib/assets.js. */
 export async function loadBuildings(addModel, dir = DIR) {
+  // ?buildings=0 keeps the procedural fallbacks (before / after comparisons)
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('buildings') === '0') return false;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const get = (f) => loader.loadAsync(new URL(dir + f, document.baseURI).href).catch((e) => (console.warn('[props] building file failed', f, e?.message || e), null));
@@ -143,7 +145,7 @@ export function addBuilding(k, name, o = {}) {
   for (const group of ['main', 'detail']) {
     for (const q of parts.get(name + '|' + group) || []) {
       const m = bmat(q.key, q.double);
-      k.add(m, q.geo, { p: o.p, r: o.r, s: o.s, uv: 'keep', w: false, color: 0xffffff, uvScale: q.key.startsWith('g:') && q.key !== 'g:glass_dirty' ? m.userData.uvScale ?? 1 : 1, colorFn: o.colorFn, detail: group === 'detail' });
+      k.add(m, q.geo, { p: o.p, r: o.r, s: o.s, uv: 'keep', w: false, color: 0xffffff, uvScale: q.key.startsWith('g:') && q.key !== 'g:glass_dirty' ? (m.userData.uvScale ?? 1) * (q.key === 'g:cloth_static' ? 2.6 : 1) : 1, colorFn: o.colorFn, detail: group === 'detail' });
     }
   }
   return true;

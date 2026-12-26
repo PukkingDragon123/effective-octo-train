@@ -83,10 +83,17 @@ export function modelledMaRuay(opts = {}) {
   const dz = hz - HD / 2 + 0.75, DAIS = 0.55, SS = 1.3, seatH = 0.5;
   k.push([0, y0 + DAIS, dz], null, SS);
   k.add(bmat('gilt'), deityBodyGeo(), { ...GILT, p: [0, seatH, -0.02], colorFn: giltFn });
-  // the villagers dress him: a faded ochre cloth over his lap, pinned up over one shoulder
+  // the villagers dress him: a faded saffron robe from the breast over his hands and lap
   k.add(mat('cloth_static'), G('ruayLapCloth', () => robeOverLap()), {
-    p: [0, seatH, -0.02], uvScale: 1.2, color: 0xa8763a, w: { grime: 0.35, grimeH: 0.25, ground: y0 + DAIS, dust: 0.3, vary: 0.25 },
+    p: [0, seatH, -0.02], uvScale: 5, color: 0xe09a34, w: { grime: 0.35, grimeH: 0.25, ground: y0 + DAIS, dust: 0.3, vary: 0.25 },
     colorFn: (p, n, c, lp) => { const hem = Math.abs(((lp.y + 0.36) * 24) % 1 - 0.5); if (lp.y < -0.22) c.multiplyScalar(hem < 0.18 ? 0.5 : 0.8); },
+  });
+  // garlands hung round his neck by winners: fresh marigold and jasmine over an old brown one
+  k.details(() => {
+    for (const [w, dy, dz2, rad, color, accent] of [[0.155, -0.07, 0.0, 0.026, 0x8a6a3a, null], [0.13, 0, 0.012, 0.024, PAL.marigold, 0xe8e4dc], [0.095, 0.075, 0.016, 0.016, PAL.jasmine, 0xb01a2a]]) {
+      const L = (s) => [V(s * w * 0.72, 0.63, 0.03), V(s * w * 0.95, 0.53 + dy * 0.2, 0.155 + dz2), V(s * w, 0.44 + dy * 0.4, 0.3 + dz2), V(s * w * 0.72, 0.31 + dy * 0.8, 0.345 + dz2)];
+      flowerString(k, [...L(-1), V(0, 0.235 + dy, 0.362 + dz2), ...L(1).reverse()].map((p) => p.add(V(0, seatH, 0))), { color, accent, rad });
+    }
   });
   k.add(bmat('wood'), tube(smoothPath([V(0.2, -seatH + 0.05, 0.44), V(0.17, 0.3, 0.33), V(0.25, 0.9, 0.27), V(0.3, 1.12, 0.24)], 10), 0.015, 8), { p: [0, seatH, 0], uv: 'box', uvScale: 0.6, color: 0x8a6a50, w: false });
   k.pop();

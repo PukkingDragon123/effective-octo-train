@@ -9,7 +9,7 @@ import { wait, until } from '../util.js';
 import { clamp } from '../../core/math.js';
 import { resolveEnding, resolveLines } from '../data/logic.js';
 import { CHARACTERS } from '../data/characters.js';
-import { driveToStop, taxiRoad, fogFade, teleportAlong } from '../ride/fx.js';
+import { driveToStop, taxiRoad, fogFade, forkSide, teleportAlong } from '../ride/fx.js';
 import { dropOff } from './Fork.js';
 
 const ctx = () => ({ save: g.save, taxi: g.taxi.state, hour: g.clock.hour });
@@ -154,10 +154,7 @@ export async function finale(ride) {
   let side = null;
   await until(() => {
     if (!alive()) return true;
-    const r = taxiRoad();
-    if (!r) return false;
-    if ((r.id === 'ghost' || r.id === 'human') && r.s > 4) side = r.id === 'ghost' ? 'left' : 'right';
-    else if (r.id === 'main' && r.s >= g.world.fork.decisionS && Math.abs(r.lateral) > 2.7) side = r.lateral < 0 ? 'left' : 'right';
+    side = forkSide();
     return !!side;
   });
   if (!alive() || !side) return 'dead';

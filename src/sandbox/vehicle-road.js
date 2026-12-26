@@ -1,7 +1,8 @@
 // The real taxi on the real road at night: headlight beam pattern, night exposure, driver's view.
 // Params: u (0..1 along the spline) or lm + ds (landmark + metres), spline, hour, fog, rain, wet,
 //   beam=low|high|off, cam=driver|cabin|rear|chase|front|side|tq|road, yaw, pitch (radians), fov, cabin=1,
-//   cabin=1 (dome light), condense, radio=0
+//   cabin=1 (dome light), condense, radio=0, who=pret,sueaSaming,... (monsters standing in the beams;
+//   window.__stand(id, metresAhead, metresRight) shows one of them and hides the others)
 import * as THREE from 'three';
 import { World } from '../world/World.js';
 import { sky, GLOBAL_UNIFORMS, postfx } from '../render/index.js';
@@ -76,6 +77,26 @@ export default async function ({ engine, cameraRig, params }) {
     engine.scene.add(player.root);
     player.enterVehicle(taxi);
     window.__player = player;
+  }
+  const who = (params.get('who') || '').split(',').filter(Boolean);
+  if (who.length) {
+    const C = await import('../creatures/index.js');
+    await C.preloadMonsters(who);
+    const cast = {};
+    for (const id of who) {
+      cast[id] = C[`create${id[0].toUpperCase()}${id.slice(1)}`]();
+      if (!cast[id].root.parent) engine.scene.add(cast[id].root);
+      cast[id].root.visible = false;
+    }
+    window.__cast = cast;
+    window.__stand = (id, ahead = 10, right = 0) => {
+      for (const k of who) cast[k].root.visible = k === id;
+      taxi.root.updateMatrixWorld(true);
+      const at = taxi.root.localToWorld(new THREE.Vector3(right, 0, -2 - ahead));
+      at.y = world.getHeight(at.x, at.z) + (id === 'krasue' ? 1.5 : 0);
+      cast[id].placeAt(at, taxi.root.position.clone().sub(at).setY(0).normalize());
+      cast[id].appear?.();
+    };
   }
   place();
   window.__place = place;

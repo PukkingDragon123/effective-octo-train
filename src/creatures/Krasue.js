@@ -26,7 +26,7 @@ export class Krasue extends MonsterEntity {
         lodDist: 18,
         look: { chain: ['neck02', 'neck03', 'head'], share: [0.4, 0.5, 1], maxYaw: 0.5, maxPitch: 0.6, speed: 5 },
         twitchBones: ['gut_2', 'loopA_1', 'loopB_2'],
-        materials: { organ: { emissiveIntensity: 1, wet: 0.7, envReflect: 1.7 }, hair: { wet: 0.7, envReflect: 0.55 }, skin: { wet: 0.35 } },
+        materials: { organ: { emissiveIntensity: 1, wet: 0.7, envReflect: 1.1 }, hair: { wet: 0.7, envReflect: 0.55 }, skin: { wet: 0.35 } },
       },
       springs: (m) => new Springs(m, [
         ...[0, 1, 2, 3, 4].map((i) => chain('hair' + i, 5, { stiff: 0.012, drag: 0.075, gravity: 8 })),
@@ -53,7 +53,13 @@ export class Krasue extends MonsterEntity {
     this.ember = new THREE.Object3D();
     this.ember.position.set(0, -0.36, -0.06);
     this.root.add(this.ember);
-    this.light = opts.light === false ? null : lightPool.add({ object: this.ember, color: EMBER, intensity: 1.5, distance: 5.5, decay: 2, flicker: 'none', glow: { size: 0.34, color: EMBER, opacity: 0.22 }, priority: 3 });
+    // two handles: the small haze around the heart, and what it throws on her face and on the leaves in front of her
+    // (that one stands off the organs: a light among them would burn them white)
+    this.spill = new THREE.Object3D();
+    this.spill.position.set(0, -0.42, -0.5);
+    this.m.root.add(this.spill); // (turns with her)
+    this.haze = opts.light === false ? null : lightPool.add({ object: this.ember, color: EMBER, intensity: 0.01, distance: 0.6, decay: 2, flicker: 'none', glow: { size: 0.3, color: EMBER, opacity: 0.2 }, priority: 0 });
+    this.light = opts.light === false ? null : lightPool.add({ object: this.spill, color: EMBER, intensity: 0.7, distance: 5, decay: 2, flicker: 'none', glow: false, priority: 3 });
     try {
       this.drips = particles.emit('blood', { object: this.ember, radius: 0.06, height: 2 });
     } catch (e) {
@@ -189,8 +195,9 @@ export class Krasue extends MonsterEntity {
     this.glow = damp(this.glow, this.glowT, 2, dt);
     const g = this.glow * (0.7 + beat * 0.4 + noise.noise2D(t * 3, 1.1) * 0.08);
     const org = this.m.materials.organ;
-    if (org) org.emissiveIntensity = 1.5 * g;
-    this.light?.setIntensity(1.5 * g * this.opacity);
+    if (org) org.emissiveIntensity = 0.5 * g;
+    this.light?.setIntensity(0.7 * g * this.opacity);
+    this.haze?.setOn(g * this.opacity > 0.12);
   }
   /** after the pose: the heart, the breath in the lungs, a slow wave down the bowels, the pull of what she wants */
   late(m) {
@@ -229,6 +236,7 @@ export class Krasue extends MonsterEntity {
   dispose() {
     clearTimeout(this._sn);
     this.light?.remove();
+    this.haze?.remove();
     this.drips?.dispose();
     super.dispose();
   }

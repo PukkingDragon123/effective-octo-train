@@ -31,7 +31,7 @@ def side_arm(r, q, t, T, k=1.0, out=.055, fwd=.045):
     return p, np.array([s * .6, -1, 0]), np.array([s * .05, .22, -1]), np.array([s, .30, 0])
 
 
-def fingers(r, q, base=(16, 13, 15, 20), spread=2, thumb=14):
+def fingers(r, q, base=(12, 16, 20, 25), spread=-9, thumb=22):
     r.curl(q, list(base), spread=spread, thumb=thumb, joints=(1.1, .8, .5))
 
 
@@ -112,11 +112,11 @@ def wai(r, t):
     for q, s in SG.items():
         p, pole, f, b = side_arm(r, q, t, 9.0)
         k = smooth(a)
-        h1 = np.array([s * .030, hd[1] + .115, hd[2] - .175])
+        h1 = np.array([s * .026, hd[1] + .115, hd[2] - .175])
         p = p * (1 - k) + h1 * k + np.array([s * .10, .06, 0]) * np.sin(np.pi * k)
-        f1, b1 = nrm([-s * .05, .26, 1]), nrm([s, -.02, .05])
+        f1, b1 = nrm([-s * .27, .26, 1]), nrm([s, -.02, .05])
         r.arm(q, p, nrm(pole * (1 - k) + np.array([s * .9, -.1, -.8]) * k), nrm(f * (1 - k) + f1 * k + np.array([0, .8, 0]) * np.sin(np.pi * k)), nrm(b * (1 - k) + b1 * k))
-        r.curl(q, [x * (1 - k) + 1.5 * k for x in (16, 13, 15, 20)], spread=2 * (1 - k), thumb=14 * (1 - k) + 4 * k, joints=(1.1, .8, .5))
+        r.curl(q, [x * (1 - k) + 1.5 * k for x in (16, 13, 15, 20)], spread=-6 - 6 * k, thumb=22 + 12 * k, joints=(1.1, .8, .5))
     eyes(r, 0, -10 * n + 2)
 
 

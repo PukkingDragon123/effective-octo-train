@@ -37,7 +37,7 @@ def eyeball(name, sclera, iris, pupil, blood, limb=.5, milk=0.0, milkc='b8bcb4',
     sv(scl * (1 - inI[..., None]) + ir * inI[..., None], f'{work}/{name}_eye.png')
 
 
-eyeball('yaiSpeed', 'cbb58c', '4a3826', '0c0908', 1.5, .4, .26, '94948a')
+eyeball('yaiSpeed', 'cbb58c', '4a3826', '0c0908', 1.6, .4, .42, '97948c')
 eyeball('pret', 'b39a6e', '5e4a2e', '060404', 2.0, .6, .10, '9c9078', .85)
 eyeball('krasue', 'e6ddd2', '3a2114', '050303', .9, .55)
 eyeball('nangTani', 'dcd8cc', '120c09', '020202', .35, .7, 0, 'ffffff', 1.5)
@@ -62,6 +62,10 @@ def mouth(name, tooth, gum, tongue, cavity, plaque=.6):
     h, w = SK.shape[:2]
     c = SK[int((1 - .012 - .1665) * h):int((1 - .012) * h), int(.758 * w):int((.758 + .1665) * w)]
     c = np.asarray(Image.fromarray((c * 255).astype(np.uint8)).resize((410, 410), Image.LANCZOS), np.float32) / 255
+    if name == 'krasue':      # raw flesh for the torn neck (the photographed inside of the mouth)
+        fl_ = c[40:370, 40:370]
+        fl_ = np.concatenate([np.concatenate([fl_, fl_[:, ::-1]], 1), np.concatenate([fl_[::-1], fl_[::-1, ::-1]], 1)], 0)
+        sv(np.clip(fl_, 0, 1), work + '/krasue_flesh.png')
     o[1024 - 20 - 410:1004, :410] = np.clip(g(c) / .42, .3, 1.6) * C(cavity)
     o[o.sum(-1) == 0] = C(cavity)
     sv(o, f'{work}/{name}_mouth.png')

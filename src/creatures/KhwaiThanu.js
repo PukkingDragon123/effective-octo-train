@@ -39,7 +39,7 @@ export class KhwaiThanu extends Beast {
     this.anchor.position.set(0, 1.15, -0.9);
     this.root.add(this.anchor);
     // the fire inside, thrown on the road and on the inside of its own cage
-    this.light = opts.light === false ? null : lightPool.add({ object: this.anchor, color: EMBER, intensity: 0, distance: 7, decay: 2, flicker: 'none', glow: false, priority: 3 });
+    this.light = opts.light === false ? null : lightPool.add({ object: this.anchor, color: EMBER, intensity: 0, distance: 7, decay: 2, flicker: 'none', glow: false, scatter: 0.15, priority: 3 });
     this.m.whenReady(() => {
       const M = this.m.materials;
       this._e0 = { core: M.core?.emissiveIntensity ?? 1, bamboo: M.bamboo?.emissiveIntensity ?? 1 };

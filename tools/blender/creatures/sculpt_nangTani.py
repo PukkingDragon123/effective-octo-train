@@ -2,6 +2,8 @@
 unit = np.linalg.norm(lm('eyeInR') - lm('eyeInL'))
 targets(('mouth/mouth-upperlip-volume-decr', .45), ('mouth/mouth-lowerlip-volume-decr', .4), ('mouth/mouth-scale-horiz-decr', .30), ('mouth/mouth-upperlip-height-decr', .35), ('mouth/mouth-lowerlip-height-decr', .30))
 face_units(browInnerUp=.55, browOuterUp=.15, mouthSmile=.16)
+close_lips(0.0011)
+limb_thin((('upperarm01', 'lowerarm01', .84, 'uarm'), ('lowerarm01', 'wrist', .86, 'farm')))
 om, _ = opening_mask()
 h = np.zeros(len(v))
 n1 = J('neck01')

@@ -43,7 +43,7 @@ def orient(ob, d):
     if len(me.polygons):
         n = np.mean([p.normal[:] for p in me.polygons], axis=0)
         if np.dot(n, d) < 0:
-            recalc_normals(ob, inside=True)
+            me.flip_normals()
     return ob
 
 
@@ -475,6 +475,11 @@ def main():
         steer.append(ln)
     wheel_f = wheel('wheel_f', True)
 
+    # tubes, spokes, basket wires and castings must look outward (the game culls back faces)
+    for part in body + steer + [wheel_r, wheel_f, tl]:
+        n = vlib.orient_solids(part)
+        if n:
+            log('orient', part.name, n, 'of', len(part.data.polygons))
     # ---- nodes -----------------------------------------------------------------------------
     body_ob = join(body, name='body')
     hb = join(steer, name='handlebar')

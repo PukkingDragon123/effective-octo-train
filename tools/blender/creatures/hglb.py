@@ -61,7 +61,7 @@ class GLB:
             s._img[k] = len(s.tex) - 1
         return s._img[k]
 
-    def material(s, name, col=None, nor=None, orm=None, rough=.6, metal=0.0, color=(1, 1, 1), alpha=0, double=False, nstr=1.0, q=(88, 90, 82), size=None, emis=None, emap=None):
+    def material(s, name, col=None, nor=None, orm=None, rough=.6, metal=0.0, color=(1, 1, 1), alpha=0, double=False, nstr=1.0, q=(86, 86, 76), size=None, emis=None, emap=None):
         p = {'baseColorFactor': [*map(float, color), 1.0], 'roughnessFactor': float(1 if orm else rough), 'metallicFactor': float(metal)}
         m = {'name': name, 'pbrMetallicRoughness': p}
         if col:

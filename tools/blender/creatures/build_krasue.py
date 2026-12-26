@@ -8,13 +8,21 @@ O = np.load(work + '/organs.npz')
 ORIGIN = np.array([0, float(O['AX'][1]) + .03, float(S_['bhead'][src.index('head')][2]) + .045])      # the middle of the head
 SCALE = 1.12
 # the neck is torn off: a ragged edge a little above the collar bones
-_a = np.arctan2(lo[:, 0], lo[:, 1] - O['AX'][1])
 from hlib import fbm
-_q = np.stack([np.cos(_a) * 2, np.sin(_a) * 2, _a * 0], 1)
-_edge = float(O['Z0']) + .004 + .016 * fbm(_q, 1.4, 4, .7, 5) + .006 * np.sin(_a * 7 + 1)
-_t = lo[:, 2] - _edge
+
+
+def _edge(p):
+    a = np.arctan2(p[:, 0], p[:, 1] - O['AX'][1])
+    q = np.stack([np.cos(a) * 2, np.sin(a) * 2, a * 0], 1)
+    return float(O['Z0']) + .004 + .016 * fbm(q, 1.4, 4, .7, 5) + .006 * np.sin(a * 7 + 1)
+
+
+_t = lo[:, 2] - _edge(lo)
+_m = (_t < 0) & (np.abs(lo[:, 0]) < .10) & (_t > -.03)
+lo[_m, 2] -= _t[_m]      # the skin ends along the tear itself, not in steps of whole quads
+_t[_m & (_t > -.012)] = 0
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
-cfg['hide'] = lambda lo_, F_, fc, part: ((_t[F_].mean(1) < 0) | ((lo_[F_][..., 0].__abs__().max(1) > .10) & (lo_[F_][..., 2].max(1) < O['Z0'] + .05))) & (part != 2)
+cfg['hide'] = lambda lo_, F_, fc, part: ((_t[F_].min(1) < 0) | ((lo_[F_][..., 0].__abs__().max(1) > .10) & (lo_[F_][..., 2].max(1) < O['Z0'] + .05))) & (part != 2)
 
 
 def build():
@@ -48,6 +56,9 @@ def build():
         lp[n] = np.array(pts)
         for i in range(4):
             add_bone(f'{n}_{i}', 'gut_0' if i == 0 and n != 'colon' else ('core_4' if i == 0 else f'{n}_{i - 1}'), pts[i], pts[i + 1])
+    # the torn strips begin under the ragged edge, not through it
+    m = np.isin(part, [i for i, n in enumerate(nm) if n.startswith('strip')])
+    v[m, 2] = np.minimum(v[m, 2], _edge(v[m]) - .002)
     W = np.zeros((len(v), len(names)), f32)
     ix = names.index
 

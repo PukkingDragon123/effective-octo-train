@@ -64,6 +64,14 @@ for name, (f, tris, sc, yaw, px, drop) in M.items():
                 bpy.data.objects.remove(q)
         except ReferenceError:
             pass
+    if name == 'statue_kneel':  # exported as loose triangles: weld them or the decimation shreds the figure
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        sz = max(v.co.length for v in bm.verts)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=sz * 2e-5)
+        bm.to_mesh(o.data)
+        bm.free()
     if name in SCRAPS:  # photogrammetry crumbs: keep the largest island only
         import bmesh
         bm = bmesh.new()

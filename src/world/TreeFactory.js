@@ -823,7 +823,7 @@ function palm(rng, opts) {
 /** Thorny bamboo clump (ไผ่ป่า): crowded arching culms, leaf sprays at the nodes, dead canes leaning in it. */
 function bamboo(rng, opts) {
   const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
-  const sc = opts.scale ?? 1, n = 17 + Math.floor(rng() * 8);
+  const sc = opts.scale ?? 1, n = 20 + Math.floor(rng() * 9);
   for (let c = 0; c < n; c++) {
     const a = c * GOLDEN, rr = 0.95 * Math.sqrt((c + 0.5) / n) * sc, dead = rng() < 0.14, len = range(rng, 7, 11.5) * sc * (dead ? 0.6 : 1), r = range(rng, 0.03, 0.05) * sc, out = horiz(a + (rng() - 0.5) * 0.8);
     const tilt = 0.06 + (rr / sc) * 0.24 + (dead ? 0.45 * rng() : 0);
@@ -831,10 +831,10 @@ function bamboo(rng, opts) {
     const l = range(rng, 0.75, 1.05), dry = rng() < 0.25;
     skel.branches.push({ pts, level: 1, mat: 'bamboo', radial: 6, vMeters: 0.4, uMeters: 0.3, noCollar: true, color: (i, t, y) => { const g = l * (0.5 + 0.5 * clamp01(y / 1.6)); return dead ? [0.95 * g, 0.8 * g, 0.55 * g] : dry ? [0.95 * g, 0.92 * g, 0.62 * g] : [0.78 * g, 0.9 * g, 0.66 * g]; } });
     if (dead) continue;
-    const m = 7 + Math.floor(rng() * 3);
+    const m = 11 + Math.floor(rng() * 4);
     for (let k = 0; k < m; k++) {
-      const q = pointOn(pts, 0.34 + 0.64 * ((k + rng() * 0.6) / m)), d = horiz(k * GOLDEN + c).add(out.clone().multiplyScalar(0.5)).add(V(0, -0.05 - 0.5 * (k / m), 0)).normalize();
-      skel.leaves.push({ p: V(q.x, q.y, q.z), d, n: V(0, 1, 0).addScaledVector(randPerp(rng, d), 0.8), card: pick(rng, ['bambooA', 'bambooB']), s: range(rng, 0.75, 1.05) * sc, tint: shadeTint(rng, 1, 0.3), fold: -0.15, droop: 0.9, ny: 2, bend: 0.5 });
+      const q = pointOn(pts, 0.26 + 0.72 * ((k + rng() * 0.6) / m)), d = horiz(k * GOLDEN + c).add(out.clone().multiplyScalar(0.5)).add(V(0, -0.05 - 0.5 * (k / m), 0)).normalize();
+      skel.leaves.push({ p: V(q.x, q.y, q.z), d, n: V(0, 1, 0).addScaledVector(randPerp(rng, d), 0.8), card: pick(rng, ['bambooA', 'bambooB']), s: range(rng, 0.8, 1.12) * sc, tint: shadeTint(rng, 1, 0.3), fold: -0.15, droop: 0.9, ny: 2, bend: 0.5 });
     }
   }
   return { skel, height: 11 * sc, radius: 5 * sc, crownY: 6.5 * sc, trunkR: 1.0 * sc, kind: 'mid' };

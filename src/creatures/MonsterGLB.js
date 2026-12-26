@@ -113,7 +113,7 @@ const DETAIL_FRAG = `
 const KINDS = [
   [/^(skin|hide)/i, { skin: true, sss: 0.55, wet: 0.25, puddles: 0, atmoRim: 0.7 }],
   [/^(eye|cornea)/i, { wet: 0, puddles: 0, atmoRim: 0, envReflect: 1.6 }],
-  [/^(tongue|gum|mouth|organ|wet|gut|lung|heart|liver)/i, { skin: true, sss: 0.8, wet: 0.35, puddles: 0, envReflect: 1.5, atmoRim: 0.5 }],
+  [/^(tongue|gum|mouth|organ|wet|gut|lung|heart|liver)/i, { skin: true, sss: 0.8, wet: 0.35, puddles: 0, envReflect: 1.2, atmoRim: 0.5 }],
   [/^(teeth|tooth|nail|claw|horn|bone)/i, { wet: 0.3, puddles: 0, atmoRim: 0.3 }],
   [/^(hair|fur|lash|brow)/i, { alphaTest: 0.38, side: THREE.DoubleSide, wet: 0.3, puddles: 0, atmoRim: 0.5, envReflect: 0.7 }],
   [/^(cloth|fabric|thread|rope)/i, { side: THREE.DoubleSide, wet: 0.45, puddles: 0, atmoRim: 0.6 }],
@@ -133,6 +133,7 @@ function shaded(src, over, fade) {
   const detail = o.detailMap || null;
   const m = (o.skin ? skinMaterial : paintedMaterial)(o);
   if (src.metalnessMap && (src.metalness ?? 1) > 0) m.metalnessMap = src.metalnessMap;
+  if (o.alphaTest > 0) m.alphaToCoverage = true; // single hairs keep soft edges under MSAA
   if (src.aoMap) m.aoMapIntensity = o.aoIntensity ?? 1;
   for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap, detail]) if (t) crispTexture(t);
   const uD = { value: detail }, uP = { value: new THREE.Vector2(o.detailRepeat ?? 24, o.detailStrength ?? 0.5) };

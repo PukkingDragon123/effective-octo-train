@@ -657,7 +657,7 @@ export function oilDrum(k, o = {}) {
   // models: Barrel_01 = worn red fuel drum, barrel_03 = blue drum (picked by the requested colour)
   const c = new THREE.Color(o.color ?? (o.rusty ? 0x7a3a1a : 0x2a4a6a));
   const blue = c.b > c.r * 1.2;
-  if (useAsset(k, blue ? 'barrel_03' : 'Barrel_01', o, { fit: { h: 0.88 }, color: o.rusty ? 0xc8b8a8 : 0xe8e4dc, w: { ...dw, streak: o.rusty ? 0.8 : 0.5 } })) return;
+  if (useAsset(k, blue ? 'barrel_03' : 'Barrel_01', o, { fit: { h: 0.88 }, color: o.rusty ? 0x86705e : 0xb8b2a8, w: { ...dw, grime: o.rusty ? 0.9 : 0.6, streak: o.rusty ? 0.9 : 0.6 } })) return;
   k.at(o.p, o.r, o.s, () => {
     k.add(mat(o.rusty ? 'rust' : 'metal'), G('drum', () => cyl(0.29, 0.29, 0.88, 18, 0.012, 6)), { color: o.color ?? 0x2a4a6a, w: { grime: 0.6, grimeH: 0.3, streak: 0.6 } });
     for (const y of [0.29, 0.59]) k.add(mat('metal'), G('drumring', () => torus(0.293, 0.009, 4, 22)), { p: [0, y, 0], r: [Math.PI / 2, 0, 0], color: o.color ?? 0x2a4a6a });

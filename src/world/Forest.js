@@ -6,7 +6,7 @@
 // are re-selected by distance into LOD0 / LOD1 / cross-billboard impostors (rendered from the
 // real trees at build time) or culled. Road-edge litter (RoadEdge.js) is near field only.
 import * as THREE from 'three';
-import { paintedMaterial, foliageMaterial } from '../render/index.js';
+import { paintedMaterial, foliageMaterial, setPaintedParams } from '../render/index.js';
 import { tex, hasPhotoTexture, DETAIL_MEAN } from '../textures/index.js';
 import { engine } from '../core/Engine.js';
 import { makeRng, SimplexNoise, smoothstep } from '../core/math.js';
@@ -35,6 +35,7 @@ const cellKey = (ix, iz) => (ix + 4096) * 8192 + (iz + 4096);
 
 /** Undo three's back-face normal flip so crown-bent normals light both card sides alike. */
 function unflipNormals(m, key) {
+  setPaintedParams(m, { atmoRim: 0 }); // its fog rim assumes per-face normals: half the cards would glow fog-coloured
   return chainPatch(m, key, (shader) => {
     shader.fragmentShader = inject(shader.fragmentShader, '#include <normal_fragment_begin>', '#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif');
   });
@@ -651,13 +652,13 @@ export class Forest {
   }
 
   /**
-   * Openings in the roadside canopy (~20 % of the road, one side or both) where moonlight and
+   * Openings in the roadside canopy (~10 % of the road, one side or both) where moonlight and
    * the dawn shafts come through; the tunnel of trees closes again in between.
    */
   _canopyGap(sp, s, side) {
     const g = this.noise.noise2D(s / 70 + sp.id.length * 13.7, side * 3.1);
     const both = this.noise.noise2D(s / 110 + 40, sp.id.length);
-    return g > 0.42 || both > 0.62;
+    return g > 0.56 || both > 0.72;
   }
 
   _water(x, z) {
@@ -960,9 +961,9 @@ export class Forest {
 
     // ---------------- roadside reach trees: slender forked trees arching over the road ----------
     for (const sp of road.splines.values()) {
-      for (let s = 6 + rng() * 6; s < sp.length - 6; s += 7 + rng() * 9) {
+      for (let s = 6 + rng() * 6; s < sp.length - 6; s += 6 + rng() * 7) {
         for (const side of [-1, 1]) {
-          if (rng() > 0.6) continue;
+          if (rng() > 0.72) continue;
           if (this._canopyGap(sp, s, side)) continue;
           const e = 2.5 + rng() * 4.5;
           const p = sp.pointAt(s, side * (W.halfWidth + e));
@@ -1087,7 +1088,7 @@ export class Forest {
           if (!nr.sp || nr.e < 4.6 || nr.e > corridor - W.halfWidth) continue;
           const zone = nz.noise2D(x / 90, z / 90) * 0.5 + 0.5;
           const dk = darkAt(x, z);
-          if (rng() > 0.45 + 0.5 * zone + 0.35 * dk) continue;
+          if (rng() > (nr.e < 30 ? 0.68 : 0.5) + 0.4 * zone + 0.35 * dk) continue;
           if (nr.exact && nr.e < 15 && this._canopyGap(nr.sp, nr.s, nr.side)) continue;
           if (this._blocked(x, z, 4) || this._water(x, z) < 3) continue;
           const near = nr.e < 14;
@@ -1175,7 +1176,7 @@ export class Forest {
             this._place('log', Math.floor(rng() * 2), x, z, rng() * 6.28, 0.8 + rng() * 0.4, rng, { dy: -0.1 });
             continue;
           }
-          if (r < 0.5 + 0.3 * darkAt(x, z) && nr.e > 2.8) {
+          if (r < (nr.e < 16 ? 0.6 : 0.5) + 0.3 * darkAt(x, z) && nr.e > 2.8) {
             let lean = null;
             if (nr.exact && nr.e < 9) {
               const tg = nr.sp.tangents[nr.i];

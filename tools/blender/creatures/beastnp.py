@@ -135,27 +135,27 @@ def fill_bg(img, bg, grow=3):
     """replace background pixels of a photograph by the nearest pixel of the animal, so an outline never bleeds in"""
     from scipy import ndimage as nd
     m = nd.binary_dilation(bg, iterations=grow); i = nd.distance_transform_edt(m, return_distances=False, return_indices=True); return img[i[0], i[1]]
-def cards(P, N, D, L, Wd, seg=3, droop=.35, lift=.35, curl=.15, rng=None, ucells=4, uw=.25):
+def cards(P, N, D, L, Wd, seg=3, droop=.35, lift=.35, curl=.15, rng=None, ucells=4, uw=.25, cells=None):
     """hair cards: roots P, surface normals N, growth directions D, lengths L, widths Wd -> V, F, UV, root index. v runs root (0) to tip (1)"""
     rng = rng or np.random.RandomState(0); n = len(P); T = D - N * (D * N).sum(1, keepdims=True); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9; B = np.cross(N, T); B /= np.linalg.norm(B, axis=1, keepdims=True) + 1e-9; V, F, UV, R = [], [], [], []
-    tw = rng.uniform(-.6, .6, n)[:, None]; B2 = B * np.cos(tw) + N * np.sin(tw); u0 = rng.randint(0, ucells, n) * (1 / ucells) + rng.uniform(0, 1 / ucells - uw if uw < 1 / ucells else 0, n); fl = rng.rand(n) < .5; cu = rng.uniform(-curl, curl, n)[:, None]; p = P - N * (.006 * 0 + L[:, None] * .04); d = T * np.cos(lift) + N * np.sin(lift); vid = 0
+    tw = rng.uniform(-.6, .6, n)[:, None]; cell = rng.randint(0, ucells, n) if cells is None else rng.choice(ucells, n, p=np.array(cells) / sum(cells)); B2 = B * np.cos(tw) + N * np.sin(tw); u0 = cell * (1 / ucells) + rng.uniform(0, 1 / ucells - uw if uw < 1 / ucells else 0, n); fl = rng.rand(n) < .5; cu = rng.uniform(-curl, curl, n)[:, None]; p = P - N * (.006 * 0 + L[:, None] * .04); d = T * np.cos(lift) + N * np.sin(lift); vid = 0
     for k in range(seg + 1):
         t = k / seg; w = Wd[:, None] * (1 - .55 * t ** 1.5) * .5
         for s in (-1, 1): V.append(p + B2 * w * s); UV.append(np.stack([np.where(fl, u0 + uw * (s * .5 + .5), u0 + uw * (.5 - s * .5)), np.full(n, t)], 1)); R.append(np.arange(n))
         d = d + np.array([0, 0, -1.]) * droop / seg + B * cu / seg - N * .18 / seg; d /= np.linalg.norm(d, axis=1, keepdims=True); p = p + d * (L[:, None] / seg)
     i = np.arange(n)
-    for k in range(seg): a, b_, c, e = i + 2 * k * n, i + (2 * k + 1) * n, i + (2 * k + 3) * n, i + (2 * k + 2) * n; F += [np.stack([a, b_, c], 1), np.stack([a, c, e], 1)]
+    for k in range(seg): a, b_, c, e = i + 2 * k * n, i + (2 * k + 1) * n, i + (2 * k + 3) * n, i + (2 * k + 2) * n; F += [np.stack([a, c, b_], 1), np.stack([a, e, c], 1)]     # front face = outward, or double-sided shading flips the normals black
     return np.concatenate(V), np.concatenate(F), np.concatenate(UV), np.concatenate(R)
 def scatter(V, F, dens, n, rng):
     """n random surface points, probability ~ area x per-vertex density -> points, face index, bary"""
     fn = fnormals(V, F); a = np.linalg.norm(fn, axis=1) * dens[F].mean(1); c = np.cumsum(a); i = np.searchsorted(c, rng.rand(n) * c[-1]).clip(0, len(F) - 1); s, t = rng.rand(n), rng.rand(n); m = s + t > 1; s[m], t[m] = 1 - s[m], 1 - t[m]; b = np.stack([1 - s - t, s, t], 1); return (V[F[i]] * b[:, :, None]).sum(1), i, b
 
 
-def eye_maps(src, out, iris, sclera=(.80, .72, .58), S=512, grow=1.0, redness=.0):
+def eye_maps(src, out, iris, sclera=(.80, .72, .58), S=512, grow=1.0, redness=.0, rough=.10):
     """recolour a photographed eyeball sheet (two eyes): iris = linear rgb of its brightest fibres; writes base, emis (iris + pupil mask for eye-shine) and orm"""
     from PIL import Image
     im = np.asarray(Image.open(src).convert('RGB').resize((S, S), Image.LANCZOS), np.float32) / 255; lin = im ** 2.2; yy, xx = np.mgrid[0:S, 0:S] / S; E = np.zeros((S, S)); o = lin * np.array(sclera, np.float32)
     for cx, cy in ((.705, .298), (.290, .710)):
         r = np.hypot(xx - cx, yy - cy); R0 = .117; m = 1 - np.clip((r - R0 * .97) / .006, 0, 1); lum = lin.max(-1); L_ = np.clip(lum / np.percentile(lum[m > .9], 92), 0, 1.15) ** .75; fib = L_ * np.where(r < R0 * .62, 1.25, .95); p = np.clip((r - .036 * grow) / .006, 0, 1); col = fib[..., None] * np.array(iris, np.float32) * p[..., None]; o = o * (1 - m[..., None]) + col * m[..., None]; E = np.maximum(E, m * (.35 + .65 * (1 - np.clip((r - .045) / .05, 0, 1))))
         ring = np.clip((r - .12) / .07, 0, 1) * (r < .29); o *= (1 - ring[..., None] * np.array([.25, .55, .6]) * (.5 + redness))
-    s8 = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)); s8(np.clip(o, 0, 1) ** (1 / 2.2)).save(out + '_base.png'); s8(np.repeat(E[..., None], 3, 2)).save(out + '_emis.png'); s8(np.dstack([np.ones((S, S)), np.full((S, S), .10), np.zeros((S, S))])).resize((64, 64)).save(out + '_orm.png')
+    s8 = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)); s8(np.clip(o, 0, 1) ** (1 / 2.2)).save(out + '_base.png'); s8(np.repeat(E[..., None], 3, 2)).save(out + '_emis.png'); s8(np.dstack([np.ones((S, S)), np.full((S, S), rough), np.zeros((S, S))])).resize((64, 64)).save(out + '_orm.png')

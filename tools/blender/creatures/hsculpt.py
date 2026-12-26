@@ -79,6 +79,17 @@ def targets(*lst):
     v = v + np.asarray(I @ d)
 
 
+def close_lips(gap):
+    """the lips meet: skin near the mouth line moves `gap` toward it"""
+    a, e = (lm('lipUp') + lm('lipLo')) / 2, (lm('mouthR') + lm('mouthL')) / 2
+    xm = abs(lm('mouthR')[0] - lm('mouthL')[0]) / 2
+    x = np.clip((v[:, 0] - e[0]) / xm, -1.2, 1.2)
+    d = v[:, 2] - (a[2] + (e[2] - a[2]) * x ** 2)
+    w = gauss(d, .0065) * np.clip(1 - x ** 2, 0, 1) ** .5 * sstep(a[1] - .035, a[1] - .015, v[:, 1])
+    v[:, 2] -= np.tanh(d / .0004) * w * gap
+    v[:, 1] += gauss(d, .0012) * np.clip(1 - x ** 2, 0, 1) * -.0004
+
+
 def limb_thin(ks=None):
     """shafts wasted to the bone, joints left wide"""
     global v

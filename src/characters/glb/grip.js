@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 // phalanx radii of a grown hand (m, measured on the scanned hand), proximal -> distal
-const R = { index: [0.0092, 0.008, 0.007], middle: [0.0094, 0.0084, 0.007], ring: [0.0089, 0.0074, 0.0066], pinky: [0.0074, 0.0062, 0.0055], thumb: [0.0135, 0.0112, 0.0086] };
+const R = { index: [0.0092, 0.008, 0.007], middle: [0.0094, 0.0084, 0.007], ring: [0.0089, 0.0074, 0.0066], pinky: [0.0074, 0.0066, 0.0064], thumb: [0.0135, 0.0112, 0.0086] };
 const LIM = [1.55, 1.85, 1.15];
 // flexion axes at rest, left hand (the right hand mirrors them: x, -y, -z)
 const FLEX = { index: [-0.007, 0.203, -0.979], middle: [-0.02, 0.06, -0.998], ring: [0.005, 0.043, -0.999], pinky: [-0.035, -0.042, -0.999], thumb: [0.533, 0.846, -0.024] };

@@ -390,6 +390,7 @@ class Cabin(ti.Interior):
     # ---------------------------------------------------------------------------------
     def inner_trim(self):
         super().inner_trim()
+        self.quarter_trims()
         # moulded garnish around both glass openings: hides the pinch weld and the painted flange
         for nm, (P, Nn) in (('garnish_ws', self.E.ws_loop), ('garnish_rw', self.E.rw_loop)):
             path = smooth_loop(resample(np.vstack([P, P[:1]]), 401)[:-1], 4)
@@ -411,6 +412,33 @@ class Cabin(ti.Interior):
             set_sharp_by_angle(g, 50)
             assign_mat(g, 'plastic_trim')
             self.objs[nm] = g
+
+    # ---------------------------------------------------------------------------------
+    def quarter_trims(self):
+        """Side trim beside the rear bench: a moulded panel up to the belt line that swells over the
+        wheelhouse, carpeted low down. Without it the bare (culled) quarter panel shows the road."""
+        for side in (1, -1):
+            nu, nv = 34, 30
+            verts, zs = [], []
+            for i in range(nu + 1):
+                y = lerp(-0.965, -1.56, i / nu)
+                for j in range(nv + 1):
+                    z = lerp(0.235, 0.915, j / nv)
+                    h = self.E.bvh.ray_cast(Vector((0, y, z)), Vector((side, 0, 0)))
+                    bx = abs(h[0].x) if h[0] is not None else 0.80
+                    x = min(bx, 0.80) - 0.028
+                    d = math.hypot(y + 1.155, z - 0.292)
+                    house = (1 - smoothstep(0.335, 0.425, d)) * (1 - smoothstep(-1.045, -0.99, y))
+                    x = lerp(x, min(x, 0.645), house)
+                    x += 0.006 * smoothstep(0.012, 0.0, abs(z - 0.735))      # pressed style line
+                    verts.append((side * x, y, z))
+                    zs.append(z)
+            o = new_mesh_obj('quarter_trim_' + ('r' if side > 0 else 'l'), verts, grid_faces(nu + 1, nv + 1), smooth=True)
+            ti.orient(o, (-side, 0, 0))
+            vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
+            idx = [1 if p.center.z < 0.60 else 0 for p in o.data.polygons]
+            vlib.set_mats(o, ['plastic_dash', 'carpet_floor'], idx)
+            self.objs[o.name] = o
 
     # ---------------------------------------------------------------------------------
     def door_cards(self):

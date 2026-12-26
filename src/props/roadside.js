@@ -144,7 +144,12 @@ export function createNoodleStall(opts = {}) {
       condimentCaddy(k, [x + 0.15, 0.68, z - 0.05], r);
       k.add(mat('plastic'), G('chopcup', () => cyl(0.04, 0.035, 0.12, 10, 0.004)), { p: [x - 0.2, 0.68, z - 0.12], color: 0xd0c8b0, w: false });
       for (let i = 0; i < 10; i++) k.add(mat('wood'), G('chopstick', () => cyl(0.003, 0.004, 0.22, 3, 0)), { p: [x - 0.2 + (rng() - 0.5) * 0.04, 0.7, z - 0.12 + (rng() - 0.5) * 0.04], r: [(rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3], color: 0xd8c8a0, w: false });
-      k.add(mat('plastic'), G('napkins', () => bbox(0.14, 0.08, 0.1, 0.008, 0.1)), { p: [x - 0.05, 0.68, z + 0.15], r, color: 0xc84a6a, w: false });
+      // napkin box: a thin plastic lid over the tray, two sheets pulled half out of the slot
+      k.at([x - 0.05, 0.68, z + 0.15], r + 0.2, null, () => {
+        k.add(mat('plastic'), G('napkins', () => bbox(0.14, 0.055, 0.1, 0.012, 0.03)), { color: 0x9a4a56, w: { grime: 0.5, grimeH: 0.03, vary: 0.2 } });
+        k.add(mat('plastic'), G('napkinlid', () => bbox(0.146, 0.022, 0.106, 0.01, 0.03)), { p: [0, 0.056, 0], color: 0x8a3e4a, w: { dust: 0.4, vary: 0.2 } });
+        for (const s of [0, 1]) k.add(mat('cloth_static'), G('napkinsheet' + s, () => { const g = quad(0.085, 0.05, 8, 5); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const px = p.getX(i), t = p.getY(i) / 0.05 + 0.5; p.setZ(i, (s ? -1 : 1) * t * t * 0.022 + Math.sin(px * 90 + s * 2) * 0.006 * t); p.setX(i, px * (0.55 + 0.45 * t)); } g.computeVertexNormals(); return g; }), { p: [0.004, 0.096, 0], color: 0xd8cfc4, uv: 'keep', w: false });
+      });
       if (ti === 0) {
         bowl(k, { p: [x - 0.25, 0.68, z + 0.12], rad: 0.08, color: 0xe8e0d0 });
         k.add(mat('ceramic'), G('soup', () => cyl(0.07, 0.07, 0.004, 12, 0)), { p: [x - 0.25, 0.73, z + 0.12], color: 0x5a2a14, w: false });
@@ -739,8 +744,9 @@ export function createAccidentMemorial(opts = {}) {
   k.at([1.5, 0.08, 0.3], [-Math.PI / 2 + 0.15, 0.8, 0], 0.9, () => wreath(k, { seed: seed + 9, faded: 0.9, accent: 0x8a8a6a }));
   out.colliders.push({ x: -0.95, z: -0.75, r: 0.45 }, { x: 0.95, z: -0.8, r: 0.45 });
   // crashed old motorbike on its side in the grass behind
-  k.at([-1.6, 0, 0.25], [0, 0.9, 0], null, () => brokenScooter(k, { seed: seed + 11, fallen: true }));
-  out.colliders.push({ x: -1.6, z: 0.25, hx: 0.9, hz: 0.4, yaw: -0.9 });
+  // (the machine lies along local z and falls toward -x; kept clear of the 1.5 m strip beside the road)
+  k.at([-2.45, 0, -0.65], [0, 0.9, 0], null, () => brokenScooter(k, { seed: seed + 11, fallen: true }));
+  out.colliders.push({ x: -2.57, z: -0.49, hx: 0.5, hz: 0.92, yaw: 0.9 });
   // scattered plastic shards / broken indicator glass
   for (let i = 0; i < 12; i++) k.add(mat('plastic'), G('mshard', () => bbox(0.05, 0.005, 0.03, 0.002, 0.05)), { p: [-0.8 + rng() * 2.4, 0.012, 0.2 + rng() * 1.0], r: rng() * 6, color: [0xe0801a, 0xd8d0c0, 0x9a1a14, 0x1a1a1a][Math.floor(rng() * 4)], w: false });
   group.add(k.build({ name: 'accidentMemorial', detailDistance: 35 }));
@@ -775,7 +781,8 @@ export function createAccidentMemorial(opts = {}) {
 export function createGhostGate(opts = {}) {
   const seed = opts.seed ?? 1;
   const rng = makeRng(seed * 71 + 5);
-  const Wd = opts.width ?? 9.5, Hh = opts.height ?? 5.0;
+  // posts at least 5.05 m from the centre line: their footings stay out of the 1.5 m strip beside the asphalt
+  const Wd = Math.max(opts.width ?? 9.5, 10.1), Hh = opts.height ?? 5.0;
   const group = new THREE.Group();
   group.name = 'ghostGate';
   const k = new Kit(seed, { grime: 0.6, grimeH: 0.9, mossLow: 0.8, mossH: 0.9, moss: 0.5, streak: 0.6, vary: 0.25 });
@@ -790,7 +797,7 @@ export function createGhostGate(opts = {}) {
       colorFn: (p, n, c, lp) => { const a = Math.atan2(lp.z, lp.x); if (Math.abs(Math.sin(a * 5 + Math.sin(lp.y * 1.3) * 0.4)) > 0.985) c.multiplyScalar(0.35); },
     });
     // sacred cloth wrapped round each post
-    k.add(mat('cloth_static'), G('postcloth', () => cyl(0.235, 0.235, 0.5, 14, 0, 2, false)), { p: [s * px, 1.2, 0], color: 0xe8e4d8, w: { vary: 0.3, grime: 0.3 }, jitter: 0.008, jitterFreq: 20 });
+    k.add(mat('cloth_static'), G('postcloth', () => cyl(0.235, 0.235, 0.5, 14, 0, 2, false)), { p: [s * px, 1.2, 0], color: 0x948a78, w: { vary: 0.5, grime: 0.7, grimeH: 1.4, streak: 0.6 }, jitter: 0.012, jitterFreq: 20 });
     // stone drum base (lathe) the post sits in, carved cap where it meets the tie beam
     k.add(mat('stone'), G('gdrum', () => lathe([[0, 0], [0.36, 0], [0.37, 0.05], [0.33, 0.09], [0.34, 0.16], [0.3, 0.22], [0.27, 0.26], [0, 0.26]], 18)), { p: [s * px, 0.38, 0], color: 0x7a766a, jitter: 0.01, jitterFreq: 7, w: { moss: 0.8, mossLow: 0.6, grime: 0.4 } });
     k.add(mat('wood'), G('gcap', () => lathe([[0.21, 0], [0.25, 0.04], [0.25, 0.08], [0.22, 0.1], [0.27, 0.16], [0.27, 0.2], [0, 0.2]], 14)), { p: [s * px, Hh - 0.78, 0], color: 0x3e3228, w: { moss: 0.5 } });
@@ -842,13 +849,6 @@ export function createGhostGate(opts = {}) {
     });
   }
   for (let i = 0; i < 4; i++) k.add(mat('cloth_static'), G('stripfallen', () => quad(0.08, 0.9, 1, 4).rotateX(-Math.PI / 2)), { p: [(rng() - 0.5) * Wd * 0.7, 0.012, (rng() - 0.5) * 2.5], r: rng() * 6, color: 0xb8b2a4, uv: 'keep', w: { grime: 0.6, grimeH: 0.1 }, deform: (p) => { p.y += Math.max(0, Math.sin(p.z * 9)) * 0.015; } });
-  // yellow paper talismans pasted on the posts (red brush marks)
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-    k.add(mat('paper'), G('talisman', () => quad(0.09, 0.28, 1, 3)), {
-      p: [s * px - s * Math.sin(0.4 * (i - 1)) * 0.0, 2.0 + i * 0.36 + rng() * 0.1, 0.235], r: [0, (i - 1) * 0.35, (rng() - 0.5) * 0.15], color: 0xd8c060, uv: 'keep', w: { vary: 0.35, streak: 0.4 },
-      colorFn: (p, n, c, lp) => { if (Math.abs(lp.x + Math.sin(lp.y * 40) * 0.01) < 0.012 || Math.abs(lp.y - 0.09) < 0.008) c.set(0x8a1a12); },
-    });
-  }
   // sacred threads crisscrossing between the posts
   for (let i = 0; i < 2; i++) k.add(mat('cloth_static'), tube(sagCurve(V(-px + 0.2, Hh - 1.6 - i * 0.8, 0.22), V(px - 0.2, Hh - 1.0 - i * 1.1, 0.22), 0.4, 20), 0.005, 3), { color: 0xe8e4d8, w: false });
   // white paper lanterns hanging (dim)

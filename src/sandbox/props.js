@@ -203,6 +203,7 @@ export default async function ({ engine, cameraRig, params }) {
     s.castShadow = params.get('shadows') !== '0';
     s.shadow.mapSize.set(1024, 1024);
     s.shadow.bias = -0.0005;
+    s.shadow.normalBias = 0.03;
     s.shadow.camera.near = 0.3;
     scene.add(s, s.target);
     GLOBAL_UNIFORMS.uHeadlightPos.value.copy(hl);
@@ -240,6 +241,7 @@ export default async function ({ engine, cameraRig, params }) {
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
     spot.shadow.bias = -0.0005;
+    spot.shadow.normalBias = 0.03;
     spot.shadow.camera.near = 0.3;
     scene.add(spot, spot.target);
     return placed[0].r;

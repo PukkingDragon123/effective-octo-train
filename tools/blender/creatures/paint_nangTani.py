@@ -1,7 +1,7 @@
 # skin like the inside of a banana stem: cool ivory, almost no blood in it, waxy fine
 def shade(T, nm):
     ph = crisp(photo(A1 + 'young_asian_female/young_lightskinned_female_diffuse3.png', T['old'], 3 if nm == 'head' else 1), None, 0.5, T, 2.2)
-    col = mix(ph, lum(ph)[..., None], 0.42) * hexl('ecd9c4') / hexl('ecd9c4').max() * 0.60
+    col = mix(ph, lum(ph)[..., None], 0.50) * hexl('eedfcd') / hexl('eedfcd').max() * 0.63
     big, mid, fin = nz(T, 26, 3, 11), nz(T, 110, 3, 12), nz(T, 700, 2, 13)
     col = col * (1 + 0.10 * big + 0.06 * mid + 0.05 * fin)[..., None]
     lp = sstep(.42, .95, np.clip(T['lips'], 0, 1))

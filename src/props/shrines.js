@@ -141,8 +141,9 @@ export function createSpiritHouse(opts = {}) {
       const nb = style === 'thai' ? 2 + Math.floor(rng() * 2) : 3;
       for (let i = 0; i < nb; i++) {
         const sx = i % 2 ? 1 : -1;
-        const x = style === 'thai' ? sx * (0.4 - Math.floor(i / 2) * 0.08) : -0.3 + i * 0.12;
-        bottle(k, { p: [x, 0, front + (style === 'thai' ? 0.04 : 0.11) - Math.floor(i / 2) * 0.08], straw: true, strawYaw: rng() * 6, kind: 'soda', color: rng() < 0.8 ? PAL.sodaRed : PAL.sodaGreen, s: 0.9 });
+        const onDeck = style === 'twin' && hasBuilding(modelled); // modelled deck: keep them behind the lip, left of the censer
+        const x = style === 'thai' ? sx * (0.4 - Math.floor(i / 2) * 0.08) : onDeck ? -0.38 + i * 0.1 : -0.3 + i * 0.12;
+        bottle(k, { p: [x, 0, front + (style === 'thai' ? 0.04 : onDeck ? 0.02 : 0.11) - Math.floor(i / 2) * 0.08], straw: true, strawYaw: rng() * 6, kind: 'soda', color: rng() < 0.8 ? PAL.sodaRed : PAL.sodaGreen, s: 0.9 });
       }
       dancers(k, { p: [0.24, 0, front - 0.1], n: 1, size: 1.0 });
       dancers(k, { p: [-0.24, 0, front - 0.1], n: 1, size: 1.0 });
@@ -160,7 +161,6 @@ export function createSpiritHouse(opts = {}) {
       glassWater(k, { p: [0.16, 0, front - 0.13], s: 0.9 });
       fruitPlate(k, { p: [-0.13, 0, front - 0.12], kind: 'banana', s: 0.75, seed: seed + 3 });
       garland(k, { p: [0, 0.36, 0.16], len: 0.13, s: 0.9 });
-      garland(k, { p: [0.2, 0.05, 0.43], r: [-0.2, 0.2, 0], len: 0.14, color: 0xa89468, accent: 0x7a5a30, rose: 0x4a1a14 });
     }
     k.pop();
     // ground-level clutter: zebras, old bottles, dried garlands, more figurines
@@ -190,7 +190,8 @@ export function createSpiritHouse(opts = {}) {
   out.candleAnchors.push(out.candleAnchor, anchor(group, 'candle2', -0.11 * S, ay + 0.12 * S, (front + 0.03) * S));
   out.offeringAnchor = anchor(group, 'offering', -0.12 * S, ay + 0.02 * S, (front - 0.1) * S);
   out.groundOfferingAnchor = anchor(group, 'groundOffering', 0, 0, 0.6 * S);
-  if (style !== 'chinese') for (const a of out.candleAnchors) out.lights.push(lightSpec('candle', a, { intensity: 0.5, offset: new THREE.Vector3(0, 0.05, 0.08) }));
+  // no halo sprite: the light sits in front of the flame, a halo there would hang in the air
+  if (style !== 'chinese' || hasBuilding(modelled)) for (const a of out.candleAnchors) out.lights.push(lightSpec('candle', a, { intensity: 0.5, glow: false, offset: new THREE.Vector3(0, 0.05, 0.08) }));
   out.lightSpec = out.lights[0];
   out.colliders.push(style === 'twin' ? { x: 0, z: 0, hx: 0.55 * S, hz: 0.35 * S, yaw: 0 } : style === 'thai' ? { x: 0, z: 0, hx: 0.48 * S, hz: 0.42 * S, yaw: 0 } : { x: 0, z: 0, hx: 0.42 * S, hz: 0.36 * S, yaw: 0 });
   return out;

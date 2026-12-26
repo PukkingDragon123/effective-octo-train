@@ -1,7 +1,7 @@
 # Step 5 (python3): low meshes + baked maps + hair, cloth, organs + skeleton + clips -> GLB (then gltfpack: quantised, meshopt)
 #   NODE_DIR=<dir with gltfpack + meshoptimizer in node_modules> python3 hbuild.py <work> <id> <out.glb> <packs> [--noclips]
-import sys
-from PIL import Image, os, json, subprocess, numpy as np
+import sys, os, json, subprocess, numpy as np
+from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from hrig import *
@@ -123,7 +123,7 @@ def emit(p, l1):
         vi, u = vi[cidx], u[cidx]
         pos, nor = cv((p['v'][vi] - ORIGIN) * SCALE), cv(p['N'][vi])
         nor /= np.linalg.norm(nor, axis=1, keepdims=True) + 1e-12
-        ratio = p['lod'] if l1 else p['dec']
+        ratio = p['lod'] if l1 else (p['dec'][mi_] if isinstance(p['dec'], (tuple, list)) else p['dec'])
         if ratio < 1:
             idx = simplify(pos, nor, u, idx, ratio, p['err'], NODE)
             keepv = np.unique(idx)
@@ -293,7 +293,7 @@ elif os.path.exists(f'{work}/{who}_body_col.png'):
     mats.append(material('skinbody', *[f'{work}/{who}_body_{k}.png' for k in ('col', 'nor', 'orm')]))
 else:
     mats.append(mats[0])
-mouth_m = material('mouth', f'{work}/{who}_mouth.png', orm=None, rough=cfg['mouth'].get('rough', .22))
+mouth_m = material('mouth', f'{work}/{who}_mouth.png', orm=None, rough=cfg['mouth'].get('rough', .42))
 mats.append(mouth_m)
 mi = np.where(part == 3, 0, np.where(part == 2, 2, part))
 uvb[part == 3] = UV[part == 0].reshape(-1, 2).mean(0) * 0 + np.array(cfg.get('socket_uv', (.38, .5)))
@@ -302,7 +302,7 @@ used = np.unique(f_)
 rm = -np.ones(len(lo), int)
 rm[used] = np.arange(len(used))
 nl = L_['nlo'].astype(float)
-body = mesh(who + '_body', lo[used], rm[f_], u_, mats, m_, Wb[used], nl[used], morphs={k: d[used] for k, d in mz.items()}, lod=cfg['body_lod'])
+body = mesh(who + '_body', lo[used], rm[f_], u_, mats, m_, Wb[used], nl[used], morphs={k: d[used] for k, d in mz.items()}, lod=cfg['body_lod'], dec=cfg.get('body_dec', 1))
 print('body quads', len(f_), 'per part', np.bincount(m_))
 
 # ---------------------------------------------------------------- eyes: the eyeball pushed out to the cornea (a real bulge that catches the light)

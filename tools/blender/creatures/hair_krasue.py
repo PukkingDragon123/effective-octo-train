@@ -45,11 +45,11 @@ for k, (x, z, dx, L) in enumerate(((-.030, .100, .05, .25), (.044, .092, -.10, .
     f = v[idx]
     j = idx[np.argmin(((f - p) ** 2) @ np.array([1, .05, 1]) + 10 * (f[:, 1] < headc[1]))]
     P = grow(v[j], np.array([dx, .1, -1.]), L, .0016, gravity=.14, wander=.035, seed=50 + k)
-    card(P, .013, 3, segs=13, taper=.45, curve=.0, wroot=.7, flip=k % 2 == 0)
-for k, i in enumerate(roots(14, top, seed=77)):
+    card(P, .0105, 2, segs=13, taper=.35, curve=.0, wroot=.6, flip=k % 2 == 0)
+for k, i in enumerate(roots(12, top * (hl < .02), seed=77)):
     p, nn = v[i], vn[i]
-    P = grow(p, comb(p, nn) + nn * .12, R.uniform(.4, .7), .013, gravity=.09, wander=.05, seed=300 + k, field=back)
-    card(P, .040, 3, segs=8, taper=.9, twist=R.normal(0, .8))
+    P = grow(p, comb(p, nn) + nn * .04, R.uniform(.4, .7), .013, gravity=.09, wander=.05, seed=300 + k, field=back)
+    card(P, .034, 3, segs=12, taper=.9, twist=R.normal(0, .8))
 z0 = lm('jawR')[2]
 chains = [(f'hair{k}', np.array([[x, y, z0], [x * 1.05, y - .012, z0 - .28], [x * 1.0, y - .02, z0 - .60]])) for k, (x, y) in enumerate(((0, headc[1] - .085), (-.055, headc[1] - .06), (.055, headc[1] - .06), (-.088, headc[1] - .005), (.088, headc[1] - .005)))]
 chain_top, chain_r, chain_n = z0 + .01, .05, 5

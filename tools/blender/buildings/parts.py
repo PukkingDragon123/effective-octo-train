@@ -250,12 +250,12 @@ def bamboo_bed(b, w=1.75, d=.85, h=.42):
     """แคร่ไม้ไผ่: split-bamboo slats on a pole frame. Origin floor centre, long side along x"""
     for sx in (-1, 1):
         for sz in (-1, 1):
-            bamboo(b, (sx * (w / 2 - .1), 0, sz * (d / 2 - .07)), (sx * (w / 2 - .1), h - .04, sz * (d / 2 - .07)), .036, 0x9a8458)
+            bamboo(b, (sx * (w / 2 - .1), 0, sz * (d / 2 - .07)), (sx * (w / 2 - .1), h - .04, sz * (d / 2 - .07)), .036, 0x7a683f)
     for sz in (-1, 1):
-        bamboo(b, (-w / 2, h - .06, sz * (d / 2 - .07)), (w / 2, h - .06, sz * (d / 2 - .07)), .03, 0xa08a5c)
-        bamboo(b, (-w / 2 + .1, .14, sz * (d / 2 - .07)), (w / 2 - .1, .14, sz * (d / 2 - .07)), .02, 0x94804e)
+        bamboo(b, (-w / 2, h - .06, sz * (d / 2 - .07)), (w / 2, h - .06, sz * (d / 2 - .07)), .03, 0x7e6c46)
+        bamboo(b, (-w / 2 + .1, .14, sz * (d / 2 - .07)), (w / 2 - .1, .14, sz * (d / 2 - .07)), .02, 0x746138)
     for x in np.linspace(-w / 2 + .12, w / 2 - .12, 5):
-        bamboo(b, (x, h - .022, -d / 2), (x, h - .022, d / 2), .017, 0x9a8458)
+        bamboo(b, (x, h - .022, -d / 2), (x, h - .022, d / 2), .017, 0x7a683f)
     n = int(d / .032)
     for i in range(n):
         z = -d / 2 + (i + .5) * d / n
@@ -264,7 +264,7 @@ def bamboo_bed(b, w=1.75, d=.85, h=.42):
         pr = [(math.sin(x) * rr, math.cos(x) * rr - rr * .62 + .006) for x in an] + [(.013, -.001), (-.013, -.001)]
         k = b.u(-.012, .012)
         P = np.array([[-w / 2 + k, h, z], [-w / 4, h + b.u(-.002, .003), z], [0, h + b.u(-.004, .002), z + b.u(-.002, .002)], [w / 4, h + b.u(-.002, .003), z], [w / 2 + k, h, z]])
-        b.add('g:flower', sweep(pr[::-1], P), col=0xb8a470, vary=.22, ao=.8)
+        b.add('g:flower', sweep(pr[::-1], P), col=0x8a7750, vary=.28, ao=.9)
 
 
 def pillow(b, p, r, w=.42, d=.26, h=.10, col=0x8a6a5a):

@@ -2,7 +2,7 @@
 //   ?who=<id>[,<id>...]|all  &view=full|face|grab|lod|lineup
 //   &clip=<name> &t=<sec> (freeze that clip there; without t it plays) &over=<clip> &k=0..1 (grabPose) &speed=1
 //   &light=road|headlights|studio  &dist= &yaw=deg (turn the monster) &cam=x,y,z &look=x,y,z &fov= &motion=<ghost motion>
-//   &raw=0 (use the behaviour class from index.js, not just the GLB) &bg=0 (plain dark floor instead of the test road)
+//   &ent=1 (use the behaviour class from index.js, not just the GLB) &bg=0 (plain dark floor instead of the test road)
 //   &morph=name:0.5,name2:1  &hide=<mesh / material name regexp>  &lod=0|1
 // A monster whose GLB does not exist yet is skipped with a note. window.__mon = { <id>: { ent, glb } }
 import * as THREE from 'three';
@@ -70,7 +70,7 @@ export default async function ({ engine, cameraRig, params }) {
   for (const id of row) {
     let ent = null, glb = null;
     const at = new THREE.Vector3(xs[id] || 0, id === 'krasue' ? 1.55 : 0, 0);
-    if (view === 'grab' || P('raw', '1') === '0') {
+    if (view === 'grab' || P('ent') === '1') {
       try {
         ent = C[FACTORY[id]]?.() || null;
         glb = ent?.m || null;
@@ -167,16 +167,16 @@ export default async function ({ engine, cameraRig, params }) {
   const T = close ? head : look;
   if (light === 'studio') {
     const s = close ? 1 : Math.max(1, h * 0.62);
-    spot(0xfff0dc, 26 * s * s, T.clone().add(new THREE.Vector3(1.5, 1.4, 2.0).multiplyScalar(s)), T, 0.9, true);
+    spot(0xfff0dc, 15 * s * s, T.clone().add(new THREE.Vector3(1.5, 1.4, 2.0).multiplyScalar(s)), T, 0.9, true);
     spot(0xa8bcd8, 9 * s * s, T.clone().add(new THREE.Vector3(-2.2, 0.3, 1.2).multiplyScalar(s)), T, 0.9);
     spot(0xffd9b0, 20 * s * s, T.clone().add(new THREE.Vector3(-1.0, 1.6, -2.0).multiplyScalar(s)), T, 0.9);
   } else if (light === 'headlights') {
     for (const sx of [-0.62, 0.62]) spot(0xfff2dc, 38, new THREE.Vector3(sx, 0.75, 9), new THREE.Vector3(sx * 1.1, 0.9, -4), 0.5, sx > 0);
-    if (close) spot(0xfff2dc, 3.2, T.clone().add(new THREE.Vector3(0.6, -0.7, 1.6)), T, 0.8);
+    if (close) spot(0xfff2dc, 1.6, T.clone().add(new THREE.Vector3(0.6, -0.7, 1.6)), T, 0.8);
   } else if (close) {
     // cab light: a weak warm lamp under the eye line and cold night from the side
-    spot(0xffc890, 5, T.clone().add(new THREE.Vector3(0.45, -0.5, 1.1)), T, 0.9, true);
-    spot(0x8ea6c8, 5, T.clone().add(new THREE.Vector3(-1.4, 0.7, 0.3)), T, 0.9);
+    spot(0xffc890, 1.9, T.clone().add(new THREE.Vector3(0.45, -0.5, 1.1)), T, 0.9, true);
+    spot(0x8ea6c8, 2.6, T.clone().add(new THREE.Vector3(-1.4, 0.7, 0.3)), T, 0.9);
   }
   return {};
 }

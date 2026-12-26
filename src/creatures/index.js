@@ -26,6 +26,8 @@
 //                        setEyeShine(k), call(s), roar(), pounce(), stand()       (full list at the top of SueaSaming.js)
 //   createKhwaiThanu()   ควายธนู: setGait('idle'|'walk'|'charge', mps), setEmber(k), paw(), toss(), chargeAt(point, mps), dodgeMiss(),
 //                        burst() -> Promise, collapse()                           (full list at the top of KhwaiThanu.js)
+//   createKongKoi()      ผีกองกอย: setGait('idle'|'hop', mps), hop(), hopPath(points), landOnRoof(taxi), clingWindow(taxi, pane), peek(),
+//                        suck(), tug(), sniff(), screech(), letGo()               (full list at the top of KongKoi.js)
 //   createEgretFlock(n)  dawn egrets: takeOff(origin, dir)
 //   createAnimal('elephant'|'elephantCalf'|'dog', {tint, scale, groundFn})
 //                        walkTo(pos,{speed,gait}), followPath(points,{speed}), follow(leader, offset), chase(obj,
@@ -46,6 +48,7 @@ import { createFaceRat, FaceRat, faceRatGeometry } from './FaceRat.js';
 import { Pret, pretGeometry, PRET_MOTIONS } from './Pret.js';
 import { SueaSaming } from './SueaSaming.js';
 import { KhwaiThanu } from './KhwaiThanu.js';
+import { KongKoi } from './KongKoi.js';
 import { createEgretFlock, EgretFlock, egretGeometry } from './Birds.js';
 import { HandRig, handGeometry } from './hand.js';
 import { MonsterGLB, MONSTER_IDS, preloadMonsters, monsterReady } from './MonsterGLB.js';
@@ -98,6 +101,10 @@ export function createSueaSaming(opts = {}) {
 export function createKhwaiThanu(opts = {}) {
   return new KhwaiThanu(opts);
 }
+/** ผีกองกอย — the one-legged forest ghost with a sucker for a mouth. */
+export function createKongKoi(opts = {}) {
+  return new KongKoi(opts);
+}
 /** Generic window-scare puppet: a ghost humanoid driven by scripted procedural behaviours
  *  (upside-down head at windshield, fingers on the door frame, face pressed to glass, roof crawler). */
 export function createWindowGhost(opts = {}) {
@@ -139,6 +146,6 @@ export { DynamicTube, Rope, tubeGeometry } from './util.js';
 export { createCoffin, createKrathong, createFloodWater } from './Ritual.js';
 export { breakPane, isPaneBroken, repairAllPanes, PaneBreak } from './Shatter.js';
 export { MonsterGLB, MONSTER_IDS, preloadMonsters, monsterReady };
-export { YaiSpeed, Krasue, Krahang, NangTani, SueaSaming, KhwaiThanu, WireCrawler, ForestGiant, GiantHand, PhiTaiHong, WindowGhost, Pret, pretGeometry, PRET_MOTIONS };
+export { YaiSpeed, Krasue, Krahang, NangTani, SueaSaming, KhwaiThanu, KongKoi, WireCrawler, ForestGiant, GiantHand, PhiTaiHong, WindowGhost, Pret, pretGeometry, PRET_MOTIONS };
 export { prebuildSculpts } from './sculpt.js';
 export { whistleBuffer, shriekBuffer, crunchBuffer, playVoice } from './voices.js';

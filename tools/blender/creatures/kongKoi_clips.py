@@ -4,7 +4,7 @@ import numpy as np
 from math import sin, cos, pi, radians as rad
 from mathutils import Vector, Quaternion, Matrix
 from sueaSaming_clips import sm, seg, keys, X, Y, Z, qx
-FN = ('thumb', 'index', 'middle', 'ring', 'pinky'); FR = {}; GLASS = .235        # GLASS: how far in front of the root the pane is in the clinging clips
+FN = ('thumb', 'index', 'middle', 'ring', 'pinky'); FR = {}; GLASS = .255        # GLASS: how far in front of the root the pane is in the clinging clips
 def load_bones(d):
     H = np.load(os.path.join(d, 'high.npz')); J = {str(b): H['j_' + str(b)] for b in H['names']}; e, tip, m, ax = H['eye'], H['tipc'], H['mouth'], H['axis']; t0 = m + (tip - m) * .12; tm = m + (tip - m) * .55; B = [('root', None, (0, 0, 0), (0, .15, 0))]; par = dict(pelvis='root', spine1='pelvis', spine2='spine1', chest='spine2', neck='chest', head='neck', thigh='pelvis', shin='thigh', foot='shin', toes='foot')
     for b in ('pelvis', 'spine1', 'spine2', 'chest', 'neck', 'head', 'thigh', 'shin', 'foot', 'toes'): B.append((b, par[b], *J[b]))
@@ -42,11 +42,11 @@ def blinklook(P, yaw=0, up=0):
 def idle(P, t, s):
     """folded on its foot, knuckles on the ground, the head jerking from one sound to the next"""
     w = 2 * pi * t; b = sin(w * 2); yaw = keys(t, [(0, 0), (.16, 0), (.20, .55), (.44, .50), (.49, -.35), (.74, -.40), (.80, 0), (1, 0)]); tl = keys(t, [(0, .05), (.20, .22), (.46, .18), (.50, -.28), (.76, -.2), (.82, .05), (1, .05)])
-    body(P, .235 + .010 * b, .95, .55 + .04 * b, y=-.075 + .01 * sin(w), x=.012 * sin(w), fp=.10); neck(P, 1.05 + .05 * b, yaw, tl); tube(P, -.15 + .25 * sin(w * 3) * .4, .25 * sin(w * 2 + 1)); arm(P, 'R', (.185, .30, .105 + .006 * b), (.15, .35, -1), (-.1, -1, -.35), shrug=.20); arm(P, 'L', (.215, .19, .115), (.10, .2, -1), (-.2, -1, -.2), shrug=.22)
+    body(P, .235 + .010 * b, .95, .55 + .04 * b, y=-.075 + .01 * sin(w), x=.012 * sin(w), fp=.10); neck(P, 1.05 + .05 * b, yaw, tl); tube(P, -.15 + .25 * sin(w * 3) * .4, .25 * sin(w * 2 + 1)); arm(P, 'R', (.185, .30, .172 + .006 * b), (.15, .35, -1), (-.1, -1, -.35), shrug=.20); arm(P, 'L', (.215, .19, .178), (.10, .2, -1), (-.2, -1, -.2), shrug=.22)
     curl(P, 'R', .42, wig=.06, t=t); curl(P, 'L', .55, wig=.06, t=t + .3); blinklook(P, yaw * .3)
 def crouch(P, t, s):
-    w = 2 * pi * t; b = sin(w); body(P, .315 + .006 * b, 1.10, .75, y=-.10, fp=.55); neck(P, 1.45 + .03 * b, .06 * sin(w), .04); tube(P, -.35, .1 * b); arm(P, 'R', (.20, .26, .045), (.35, 1, -.10), (0, 0, -1), shrug=.35); arm(P, 'L', (.20, .20, .045), (.35, 1, -.10), (0, 0, -1), shrug=.35)
-    for S_ in 'RL': curl(P, S_, .10, .25, spread=.25)
+    w = 2 * pi * t; b = sin(w); body(P, .315 + .006 * b, 1.10, .75, y=-.10, fp=.55); neck(P, 1.45 + .03 * b, .06 * sin(w), .04); tube(P, -.35, .1 * b); arm(P, 'R', (.20, .26, .062), (.35, 1, .02), (0, 0, -1), shrug=.35); arm(P, 'L', (.20, .20, .062), (.35, 1, .02), (0, 0, -1), shrug=.35)
+    for S_ in 'RL': curl(P, S_, .03, .13, spread=.25)
 HOP = 1.35
 def hop(P, t, s):
     """one bound: sinks on the leg, snaps straight off the toes, folds in the air and reaches for the ground"""
@@ -62,21 +62,21 @@ def leap(P, t, s):
 def land(P, t, s):
     """drops out of the dark on to the roof: heel, hands, chest almost to the metal, then the head comes up"""
     d = keys(t, [(0, .05), (.20, .10), (.34, .37), (.60, .32), (1, .315)]); z = .30 * (1 - min(1, t / .24)) ** 1.0 if t < .24 else 0; k = seg(t, .16, .32); body(P, d, .55 + .60 * k, .35 + .45 * k, y=-.10 * k, lift=z, foot=(0, 0, z), fp=.55 * k); neck(P, .5 + .35 * seg(t, .3, .45) + .62 * seg(t, .55, .85), .12 * sin(t * 9) * seg(t, .7, .9), .14 * seg(t, .6, .9)); tube(P, -.5 * k + .4 * sin(t * 26) * (1 - t))
-    for S_ in 'RL': arm(P, S_, (.34 - .13 * k, .20 + .06 * k, .62 * (1 - k) + .045), (.5 - .1 * k, .7 + .3 * k, -.2), (0, 0, -1), shrug=.5 * (1 - k) + .35); curl(P, S_, .1, .3, spread=.5)
+    for S_ in 'RL': arm(P, S_, (.34 - .13 * k, .20 + .06 * k, .62 * (1 - k) + .062), (.5 - .1 * k, .7 + .3 * k, -.2 + .22 * k), (0, 0, -1), shrug=.5 * (1 - k) + .35); curl(P, S_, .03, .14, spread=.5)
 def sniff(P, t, s):
-    e = seg(t, 0, .15) * (1 - seg(t, .88, 1)); n = sin(2 * pi * t * 7) * e; body(P, .235 - .05 * e, .95 - .25 * e, .55, y=-.06 + .03 * e, fp=.1 + .2 * e); neck(P, 1.05 + .30 * e + .03 * n, .55 * sin(2 * pi * t * 1.5) * e, .20 * sin(2 * pi * t) * e); tube(P, .55 * e + .22 * n, .5 * sin(2 * pi * t * 2) * e); arm(P, 'R', (.185, .30 - .02 * e, .105 + .02 * e), (.15, .35, -1), (-.1, -1, -.35), shrug=.2); arm(P, 'L', (.17 + .02 * e, .24 + .06 * e, .115 + .36 * e), (.05, .9 * e + .2, -1 + .6 * e), (-.2, -1 + .6 * e, -.2 - .6 * e), shrug=.25)
+    e = seg(t, 0, .15) * (1 - seg(t, .88, 1)); n = sin(2 * pi * t * 7) * e; body(P, .235 - .05 * e, .95 - .25 * e, .55, y=-.06 + .03 * e, fp=.1 + .2 * e); neck(P, 1.05 + .30 * e + .03 * n, .55 * sin(2 * pi * t * 1.5) * e, .20 * sin(2 * pi * t) * e); tube(P, .55 * e + .22 * n, .5 * sin(2 * pi * t * 2) * e); arm(P, 'R', (.185, .30 - .02 * e, .172 + .01 * e), (.15, .35, -1), (-.1, -1, -.35), shrug=.2); arm(P, 'L', (.17 + .02 * e, .24 + .06 * e, .178 + .30 * e), (.05, .9 * e + .2, -1 + .6 * e), (-.2, -1 + .6 * e, -.2 - .6 * e), shrug=.25)
     curl(P, 'R', .42); curl(P, 'L', .55 + .2 * e, wig=.12 * e, t=t * 3)
-def prone(P, k=1., b=0.):
-    """flat on the roof on its belly, leg folded out behind, head over the edge"""
-    P.move('pelvis', (0, -.10, -.505)); P.rot('pelvis', X, -1.50)
-    for x_ in ('spine1', 'spine2', 'chest'): P.rot(x_, X, .10 + .02 * b)
-    P.aim2('thigh', 'shin', P.head['foot'], (.17, -.43, .085), (.9, .2, .35)); P.orient('foot', Quaternion(Z, -.9) @ qx(-1.35))
+def prone(P, b=0.):
+    """on its belly on the roof, leg folded out behind, chest and head hung over the front edge"""
+    P.move('pelvis', (0, -.33, -.505)); P.rot('pelvis', X, -1.50)
+    for x_, k in (('spine1', .16), ('spine2', .34), ('chest', .48)): P.rot(x_, X, -k - .02 * b)
+    P.aim2('thigh', 'shin', P.head['foot'], (.17, -.66, .085), (.9, .2, .35)); P.orient('foot', Quaternion(Z, -.9) @ qx(-1.35))
 def peek(P, t, s):
     """hangs its head down over the windscreen, upside-down, and looks in; one hand feels along the glass"""
-    w = 2 * pi * t; b = sin(w); d = .5 + .5 * sin(w - .6); prone(P, 1, b); neck(P, -1.72 - .10 * d, .18 * sin(w * 2 + .5), .24 * sin(w)); tube(P, .5 + .35 * sin(w * 3), .3 * sin(w * 2)); arm(P, 'L', (.255, .475, .030), (.12, 1, -.25), (0, 0, -1), pole=(1, -.3, .5), shrug=.1); arm(P, 'R', (.21 + .02 * b, .575, -.135 + .03 * b), (-.05 + .1 * b, .15, -1), (0, -1, -.1), pole=(1, .3, .6), shrug=.1); curl(P, 'L', .18, .3, spread=.45); curl(P, 'R', .16, .3, spread=.5, wig=.14, t=t * 2)
+    w = 2 * pi * t; b = sin(w); d = .5 + .5 * sin(w - .6); prone(P, b); neck(P, -.62 - .12 * d, .20 * sin(w * 2 + .5), .26 * sin(w)); tube(P, .15 + .35 * sin(w * 3), .35 * sin(w * 2)); arm(P, 'L', (.300, -.400, .055), (.35, 1, -.05), (0, 0, -1), pole=(1, .5, .9), shrug=.1); arm(P, 'R', (.235 + .03 * b, -.185, -.215 + .03 * b), (.05 + .15 * b, .41, -.91), (0, -.91, -.41), pole=(1, .7, .4), shrug=.1); curl(P, 'L', .06, .18, spread=.45); curl(P, 'R', .02, .05, spread=.6, wig=.10, t=t * 2)
 def cling_(P, b=0., pull=0., x=0.):
     """flat against a pane: knee up beside it, sole on the door"""
-    body(P, .245 + .10 * pull, .16 - .10 * pull, .10, y=-.035 - .05 * pull, x=x, foot=(.05, .10, .105), fp=.95, toe=-.2, knee=(1, .55, .2))
+    body(P, .245 + .10 * pull, .16 - .10 * pull, .10, y=-.035 - .05 * pull, x=x, foot=(.05, -.02, .125), fp=1.05, toe=-.2, knee=(1, .55, .2))
 def press(P, t, s):
     """face to the glass, eyes too wide, both palms spread on it"""
     w = 2 * pi * t; b = sin(w); cling_(P, b, 0, .02 * sin(w)); neck(P, .02 + .04 * b, .22 * sin(w), .30 * sin(w + .6)); tube(P, -.95 + .15 * sin(3 * w), .55 * sin(w * 2)); sl = .035 * sin(w); arm(P, 'R', (.225, .160, .955 + sl), (.15, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35); arm(P, 'L', (.265, .160, .80 - sl), (.35, .10, 1), (0, 1, 0), pole=(1, -.6, -.7), shrug=.3)

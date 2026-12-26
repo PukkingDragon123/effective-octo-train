@@ -133,30 +133,36 @@ function deityBodyColor(x, y, z, nx, ny, nz, out) {
   return out;
 }
 /**
- * Cloth laid over the seated body's lap: the body is probed along rays from inside the lap, the hit
- * surface is bridged from knee to knee (cloth hangs in a shallow curve between them) and folded.
+ * Robe draped over the seated body from the breast, over the folded hands, down to the shins: the body
+ * is probed along rays from inside the lap, the hit surface is bridged across (cloth hangs in a shallow
+ * curve between hands and between knees) and folded. Fold depth goes into the vertex colours.
  */
 export function robeOverLap() {
-  const NX = 49, NA = 34, W = 0.33, ED = 0.205, O = { y: 0.06, z: 0.1 };
+  const NX = 61, NA = 40, W = 0.33, ED = 0.205, O = { y: 0.06, z: 0.1 };
   const R = [];
   for (let j = 0; j < NA; j++) {
-    const a = 0.25 + (j / (NA - 1)) * 2.19, dy = Math.cos(a), dz = Math.sin(a), row = [];
+    const a = 0.03 + (j / (NA - 1)) * 2.41, dy = Math.cos(a), dz = Math.sin(a), row = [];
     for (let i = 0; i < NX; i++) {
       const x = Math.max(-ED, Math.min(ED, ((i / (NX - 1)) * 2 - 1) * W));
-      let r = dy > 0.03 ? Math.min(0.62, (0.232 - O.y) / dy) : 0.62; // under his hands
+      let r = 0.62;
       for (let s = 0; s < 40; s++) { const d = deityBodySDF(x, O.y + dy * r, O.z + dz * r); if (d < 0.002) break; r -= Math.max(0.003, d * 0.8); if (r < 0.05) break; }
       row.push(r);
     }
     // taut hull across the lap, let down a little between the supports
     const hull = row.map((r, i) => { let m = r; for (let p = 0; p <= i; p++) for (let q = i; q < NX; q++) if (q > p) { const t = (i - p) / (q - p); m = Math.max(m, row[p] * (1 - t) + row[q] * t); } return m; });
-    R.push(row.map((r, i) => r + (hull[i] - r) * 0.72 + 0.012));
+    R.push(row.map((r, i) => r + (hull[i] - r) * 0.94 + 0.012));
   }
   for (let j = NA - 2; j >= 0; j--) for (let i = 0; i < NX; i++) if (j > NA * 0.62) R[j + 1][i] = Math.max(R[j + 1][i], R[j][i] * 0.985);
-  const pos = [], idx = [], uv = [];
+  const pos = [], idx = [], uv = [], col = [];
   for (let j = 0; j < NA; j++) for (let i = 0; i < NX; i++) {
     const u = (i / (NX - 1)) * 2 - 1, x0 = u * W, ex = Math.max(0, Math.abs(x0) - ED), v = j / (NA - 1);
-    const a = 0.25 + v * 2.19;
-    const fold = (Math.sin(x0 * 62 + v * 1.6) * 0.5 + Math.sin(x0 * 113 + 1.3) * 0.28 + noise.noise3D(x0 * 14, v * 3, 4) * 0.7) * 0.0085 * Math.min(1, v * 1.8) + noise.noise3D(x0 * 22, v * 9, 9) * 0.003;
+    const a = 0.03 + v * 2.41;
+    // folds fan out from the left shoulder across the breast and fall straight below the knees
+    const w = Math.min(1, v * 1.7), ph = x0 * 58 + (1 - w) * v * 26 + noise.noise3D(x0 * 5, v * 2.5, 7) * 2.6;
+    const f = Math.sin(ph) * 0.55 + Math.sin(ph * 1.9 + 1.1) * 0.25 + noise.noise3D(x0 * 12, v * 5, 4) * 0.6;
+    const fold = f * (0.008 + 0.008 * w) + noise.noise3D(x0 * 26, v * 14, 9) * 0.0025;
+    const sh = 0.62 + 0.38 * Math.max(-1, Math.min(1, f));
+    col.push(sh, sh, sh);
     const r = R[j][i] + fold, drop = Math.max(0, ex - 0.012);
     pos.push(Math.sign(x0) * (Math.min(Math.abs(x0), ED) + Math.min(ex, 0.03) * 0.9 + 0.004 * Math.sin(v * 30) * (ex > 0 ? 1 : 0)), O.y + Math.cos(a) * r - drop * 1.5, O.z + Math.sin(a) * r);
     uv.push(x0, v * 0.9);
@@ -165,6 +171,7 @@ export function robeOverLap() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;

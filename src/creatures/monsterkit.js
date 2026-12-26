@@ -289,6 +289,8 @@ export class MonsterEntity extends Entity {
     }
     const sc = this.o.screamMorph ?? 'scream';
     if (sc && Math.abs(mo.v - (this._scOut ?? 0)) > 1e-3) this.m.setMorph(sc, (this._scOut = mo.v));
+    // hardly any light gets between closed lips
+    if (this.m.materials.mouth) this.m.materials.mouth.color.setScalar(Math.min(1, 0.22 + 1.1 * Math.max(mo.v, (F.smile?.v || 0) * 0.15, (F.grin?.v || 0) * 0.3, (F.wrong?.v || 0) * 0.3)));
     for (const s of ['R', 'L']) {
       const c = this.arms[s];
       if (c) c.w += (c.wT - c.w) * Math.min(1, dt * c.speed);
@@ -298,7 +300,12 @@ export class MonsterEntity extends Entity {
   _post(m, dt) {
     if (this._mouth.v > 0.002) {
       const j = m.bone('jaw');
-      if (j) j.quaternion.multiply(_q.setFromAxisAngle(X, -this._mouth.v * (this.o.jaw ?? 30) * (Math.PI / 180) * (1 + 0.05 * Math.sin(this.time * 55) * this._mouth.v)));
+      if (j) {
+        // the clips open the jaw too: only what is still missing is added
+        const want = this._mouth.v * (this.o.jaw ?? 30) * (Math.PI / 180) * (1 + 0.05 * Math.sin(this.time * 55) * this._mouth.v);
+        const add = want + 2 * Math.atan2(j.quaternion.x, j.quaternion.w);
+        if (add > 0) j.quaternion.multiply(_q.setFromAxisAngle(X, -add));
+      }
     }
     this._eyes(m, dt);
     for (const s of ['R', 'L']) {

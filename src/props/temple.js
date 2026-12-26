@@ -218,9 +218,9 @@ export function createForestTemple(opts = {}) {
   const bs = 2.3;
   kp.add(mat('stone'), bbox(3.4, 0.9, 2.6, 0.05, 0.4), { p: [0, PY, bz], color: 0x857c6c, jitter: 0.015, jitterFreq: 3, w: { ground: PY, mossLow: 1, mossH: 0.6 } });
   k.push([0, PY + 0.9, bz]);
-  lotusBase(k, 1.05, 0.55, { color: 0x9a9080 });
+  if (!M) lotusBase(k, 1.05, 0.55, { color: 0x9a9080 }); // else modelled petal seat
   // a thousand-year-old bronze (CC0 museum scan), its stand sunk into the lotus seat
-  const scan = useAsset(k, 'statue_buddha', { p: [0, 0.33, -0.05] }, { fit: { h: 2.75 }, color: 0xd8d0c0, w: { ground: 0.5, grime: 0.3, moss: 0.8, streak: 0.8, vary: 0.2 } });
+  const scan = useAsset(k, 'statue_buddha', { p: [0, 0.33, -0.05] }, { fit: { h: 2.75 }, color: 0xa49c8c, w: { ground: 0.5, grime: 0.3, moss: 0.8, streak: 0.8, vary: 0.2 } });
   if (!scan) k.add(mat('stone'), buddhaSeatedGeo(false, 0.85), { p: [0, 0.52, -0.05], s: bs, color: 0xb0a898, w: { ground: -PY - 0.9, moss: 0.85, streak: 0.9 } });
   if (!scan) k.at([0, 0.52, -0.05], null, bs, () => saffronSash(k));
   k.pop();

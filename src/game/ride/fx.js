@@ -17,6 +17,20 @@ export function taxiRoad() {
   return { id: ref.id, s: ref.s, lateral: sim.lateral ?? 0 };
 }
 
+/**
+ * Which way the taxi has gone at the fork: 'left' (ghost) | 'right' (human) | null (not clear yet).
+ * The branches lie on top of each other for their first metres, so the nearest one means nothing there (a car
+ * keeping left on the right-hand road is nearer the left-hand one): wait until it is plainly on one and off the other.
+ */
+export function forkSide() {
+  const r = taxiRoad();
+  if (!r || (r.id === 'main' && r.s < g.world.fork.decisionS) || !['main', 'ghost', 'human'].includes(r.id)) return null;
+  const road = g.world.road, p = g.taxi.physicsSim.pos;
+  const l = road.projectOnto('ghost', p).distance, h = road.projectOnto('human', p).distance;
+  if (Math.min(l, h) > 5.2 || Math.abs(l - h) < 2.4) return null;
+  return l < h ? 'left' : 'right';
+}
+
 /** Main-road arc length of a world point. */
 export function mainS(pos) {
   return g.world.road.projectOnto('main', pos).s;

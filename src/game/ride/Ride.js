@@ -31,7 +31,7 @@ import { input } from '../../core/Input.js';
 import { wait, until } from '../util.js';
 import { clamp } from '../../core/math.js';
 import { Passenger } from './Passenger.js';
-import { taxiRoad, foldBack, mainS } from './fx.js';
+import { taxiRoad, foldBack, forkSide, mainS } from './fx.js';
 import { CHARACTERS } from '../data/characters.js';
 import { ENCOUNTERS } from '../data/encounters.js';
 import { DIALOGUE_EVENT_PARAMS as DEP } from '../data/passengers.js';
@@ -575,10 +575,8 @@ export class Ride {
       if (!this.alive) return null;
       const r = taxiRoad();
       if (!r) continue;
-      if (r.id === 'ghost' || r.id === 'human') {
-        if (r.s > 4) return r.id === 'ghost' ? 'left' : 'right';
-        continue;
-      }
+      const side = forkSide();
+      if (side) return side;
       if (r.id !== 'main') continue;
       const remaining = this.forkS - r.s;
       const minS = this.data.pacing?.minSeconds || 120;
@@ -607,8 +605,6 @@ export class Ride {
         bus.emit('ride:forkApproach', { ride: this.id });
         this._approachFx();
       }
-      // passing the decision point by the lateral offset (projection still on main)
-      if (r.s >= this.forkS && Math.abs(r.lateral) > RP.forkDecisionLateralM + 1.5) return r.lateral < 0 ? 'left' : 'right';
       void t;
     }
     return null;

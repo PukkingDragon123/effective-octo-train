@@ -30,7 +30,10 @@ def shade(T, nm):
     col = mix(col, col * np.array([.55, .42, .36]), sstep(.16, .08, a) * (idc > .86) * (1 - sc) * .8)
     cut, bru = TORN(T)
     col = mix(col, col * np.array([.62, .40, .44]), bru * .75)
-    col = mix(col, hexl('a02a22') * (0.45 + 1.1 * np.clip(nz(T, 90, 4, 17) + .4, 0, 1))[..., None], cut * .92)
+    # raw flesh: the photographed inside of a mouth, reddened
+    fl = tri(work + '/krasue_flesh.png', T['P'], T['N'], 22.)
+    fl = lum(fl)[..., None]
+    col = mix(col, fl / fl.mean() * hexl('5a1c18') * (.7 + .6 * nz(T, 160, 3, 77))[..., None], cut * .95)
     # pores: nose and cheeks strongest
     pk = np.clip(.35 + .8 * no + .35 * near(T, [0, L_('noseTip')[1], L_('noseTip')[2]], 1.2 * UNIT), 0, 1) * (1 - lp) * (1 - sc)
     a, b_, _ = cells(T, 1250, 21)
@@ -47,6 +50,6 @@ ZCUT = float(np.load(work + '/organs.npz')['Z0'])
 
 
 def TORN(T):
-    """the bloody edge, and the bruise that climbs the throat from it"""
+    """the raw edge, and the bruise that climbs the throat from it"""
     d = T['P'][..., 2] - ZCUT
-    return sstep(.030, .012, d + .020 * nz(T, 60, 3, 51)), sstep(.085, .015, d + .03 * nz(T, 26, 3, 52))
+    return sstep(.016, .004, d + .022 * nz(T, 120, 4, 51) - .004), sstep(.075, .010, d + .04 * nz(T, 26, 3, 52))

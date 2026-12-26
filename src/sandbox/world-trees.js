@@ -1,7 +1,7 @@
 // Tree lineup sandbox: every species/variant of the world TreeFactory on a flat ground.
 // Params: species (comma list, name or name:variant, default one of each big species), hour (default 29.6), lod (0|1|imp), dist, h, look, paint, fogd, single
 import * as THREE from 'three';
-import { sky, postfx, paintedMaterial } from '../render/index.js';
+import { sky, postfx, paintedMaterial, GLOBAL_UNIFORMS } from '../render/index.js';
 import { Forest } from '../world/Forest.js';
 import { SPECIES } from '../world/TreeFactory.js';
 import { preloadTextures, tex } from '../textures/index.js';
@@ -22,6 +22,8 @@ export default async function (ctx) {
   forest._materials();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), paintedMaterial({ color: 0xffffff, map: tex('soil', { repeat: [130, 130] }), roughness: 0.95 }));
   engine.scene.add(ground);
+  // a clear view of the shapes: no haze or ground mist (haze=1 keeps the weather)
+  if (params.get('haze') !== '1') engine.onUpdate(() => { for (const k of ['uFogDensity', 'uFogHeightDensity', 'uGroundMist']) GLOBAL_UNIFORMS[k].value = 0; }, 95);
   const lod = params.get('lod') || '0';
   let x = 0;
   const gap = num('gap', 1);

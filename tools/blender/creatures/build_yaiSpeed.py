@@ -4,6 +4,7 @@ cfg['morphs'] = {
     'scream': lr('mouthStretch', .8) + lr('mouthLowerDown', .8) + lr('mouthUpperUp', .8) + lr('browInnerUp', 0) if 0 else lr('mouthStretch', .8) + lr('mouthLowerDown', .8) + lr('mouthUpperUp', .8) + lr('eyeWide', .8),
     'blink': lr('eyeBlink', 1.0),
 }
+cfg['body_dec'] = (1, .80, 1)
 cfg['hide'] = cloaked(S_['bhead'][src.index('lowerleg01.R')][2] + .035, S_['bhead'][src.index('upperarm01.R')][2] - .085, ['sarong', 'blouse'])
 cfg['eyelashes'] = False
 cfg['lash_color'] = (.35, .33, .30)

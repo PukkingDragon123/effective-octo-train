@@ -34,6 +34,20 @@ def frame_matrix(origin, x, y, z):
                    (x[2], y[2], z[2], origin[2]), (0, 0, 0, 1)))
 
 
+def dial_disc(name, radius, r_uv, n=48):
+    """Round dial face; UVs as if it were a square quad of side 2*r_uv (the ring hides the rim)."""
+    verts = [(0.0, 0.0, 0.0)] + [(radius * math.cos(2 * math.pi * k / n), radius * math.sin(2 * math.pi * k / n), 0.0)
+                                 for k in range(n)]
+    faces = [(0, 1 + k, 1 + (k + 1) % n) for k in range(n)]
+    ob = new_mesh_obj(name, verts, faces, smooth=False)
+    uv = ob.data.uv_layers.get('UVMap') or ob.data.uv_layers.new(name='UVMap')
+    for lp in ob.data.loops:
+        x, y, _ = verts[lp.vertex_index]
+        uv.data[lp.index].uv = (0.5 + x / (2 * r_uv), 0.5 + y / (2 * r_uv))
+    assign_mat(ob, 'emissive_gauge')
+    return ob
+
+
 def quad(name, center, right, up, w, h, material, flip=False):
     c = np.array(center)
     r = np.array(right) / np.linalg.norm(right)
@@ -281,6 +295,8 @@ class Interior:
         up = np.cross(nrm, right)
         up = -up if up[2] < 0 else up
         self.cl_frame = (ctr, nrm, right, up)
+        ctr = ctr + nrm * 0.021                 # clear of the dash roll behind it (it used to cut the dials)
+        self.cl_frame = (ctr, nrm, right, up)
         M = frame_matrix(ctr, right, up, nrm)   # local x right, y up, z toward the eye
         panel = extrude_outline('cluster_panel', rounded_rect_2d(-0.215, -0.075, 0.215, 0.075, 0.025, 6), -0.03, -0.0068,
                                 plane='XY')
@@ -299,7 +315,7 @@ class Interior:
             parts.append(ring)
             # square face quad (0..1 UV, u to the driver's right), dial centre = quad centre; the
             # game paints it with VT.gaugeTex (dial radius 0.47 of the quad)
-            face = quad(f'gauge_{nm}', (0, 0, 0), (1, 0, 0), (0, 1, 0), 2 * r, 2 * r, 'emissive_gauge')
+            face = dial_disc(f'gauge_{nm}', r + 0.0015, r)
             face.data.transform(M @ Matrix.Translation((gx, gy, -0.0055)))
             self.objs[face.name] = face
             needle = self.needle(f'needle_{"speedo" if nm == "speedo" else "tacho"}', r * 0.88)

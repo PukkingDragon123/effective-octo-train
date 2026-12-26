@@ -80,7 +80,7 @@ export const PROP_ASSETS = {
   wooden_cutting_board: { path: 'polyhaven/wooden_cutting_board.glb', shadows: false },
   pot_enamel_01: { path: 'polyhaven/pot_enamel_01.glb' },
   plastic_bottle_gallon: { path: 'polyhaven/plastic_bottle_gallon.glb' },
-  wall_clock: { path: 'polyhaven/wall_clock.glb', shadows: false },
+  wall_clock: { path: 'polyhaven/wall_clock.glb', shadows: false, dropGlass: true },
   portable_cassette_player: { path: 'polyhaven/portable_cassette_player.glb', shadows: false },
   // food, drink and clutter (polyhaven.com, CC0; fictional labels only): see docs/credits/polyhaven.md
   long_life_food: { path: 'polyhaven/long_life_food.glb', shadows: false },
@@ -107,10 +107,10 @@ export const PROP_ASSETS = {
 const PACKED = {
   wooden_broom: { shadows: false },
   zebra_statue: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
-  naga_hood: { brush: 0.25, grade: 'saturate(0.55) brightness(0.95)' },
-  statue_kneel: { brush: 0.25, grade: 'sepia(0.35) saturate(1.1) brightness(1.35)' },
-  statue_lady: { brush: 0.25, grade: 'sepia(0.3) brightness(0.78)' },
-  statue_buddha: { brush: 0.25, grade: 'saturate(0.7) brightness(1.25)' },
+  naga_hood: { opaque: true, brush: 0.25, grade: 'saturate(0.55) brightness(0.95)' },
+  statue_kneel: { opaque: true, brush: 0.25, grade: 'sepia(0.35) saturate(1.1) brightness(1.35)' },
+  statue_lady: { opaque: true, brush: 0.25, grade: 'sepia(0.3) brightness(0.78)' },
+  statue_buddha: { opaque: true, brush: 0.25, grade: 'saturate(0.7) brightness(1.25)' },
   zebra_statue_lo: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
 };
 
@@ -193,9 +193,10 @@ function prepare(id, gltf) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (def.dropGlass && src.transmission > 0.5) return; // a transmissive pane would render as an opaque white disc
     let mat = matCache.get(src);
     if (!mat) {
-      const blend = def.alpha || src.transparent || src.alphaTest > 0;
+      const blend = !def.opaque && (def.alpha || src.transparent || src.alphaTest > 0);
       mat = paintedMaterial({
         color: 0xffffff,
         vertexColors: true,

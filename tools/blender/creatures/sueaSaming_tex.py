@@ -17,7 +17,8 @@ cav = smooth(Ah, ((V - _d) * N).sum(1), 3); print('cavity', np.percentile(cav, [
 def closed(p, j, a=np.radians(22)):
     y, z = p[:, 1] - HINGE[0], p[:, 2] - HINGE[1]; q = p.copy(); c, s = np.cos(a * j), np.sin(a * j); q[:, 1] = HINGE[0] + y * c - z * s; q[:, 2] = HINGE[1] + y * s + z * c; return q
 bv = BVH(V, F); cand = (V0[:, 1] > 1.03) & (np.abs(V[:, 0]) < .075) & (V[:, 2] > .8) & (V[:, 2] < 1.05); i = np.nonzero(cand)[0]; o = V[i] + N[i] * 1e-3; up = bv.rays(o, np.repeat([[0, 0, 1.]], len(i), 0), 0, .16)[0] < .155; dn = bv.rays(o, np.repeat([[0, 0, -1.]], len(i), 0), 0, .16)[0] < .155
-mouth = np.zeros(len(V)); mouth[i] = up & dn; mouth = smooth(Ah, mouth, 6); red = b['lc'][:, 0] - b['lc'][:, 1]; nosepad = sstep(.10, .25, red) * (V0[:, 1] > 1.2) * (V0[:, 2] > 1.02)
+lf, rt = [bv.rays(o, np.repeat([[k_, 0, 0.]], len(i), 0), 0, .20)[0] < .195 for k_ in (1, -1)]     # inside = roof, floor and both cheeks: not the chin, not the snarl folds
+mouth = np.zeros(len(V)); mouth[i] = up & dn & lf & rt; mouth = smooth(Ah, mouth, 6); red = b['lc'][:, 0] - b['lc'][:, 1]; nosepad = sstep(.10, .25, red) * (V0[:, 1] > 1.2) * (V0[:, 2] > 1.02)
 
 # ------------------------------------------------------------------ low meshes
 def cut_paw(V, F): c = V[F].mean(1); return F[~((c[:, 2] < float(b['top'])) & (c[:, 1] > .3) & (c[:, 1] < .9))]
@@ -113,7 +114,9 @@ def compose(nm):
     # crisper stripes: push the tone curve around the edge of the dark fur
     dark = sstep(.115, .035, L[:, 0]); c = mix(c, c * .45, dark * .9)
     # old, dusty animal: colour drained out of the coat, stripes gone brown
-    c = mix(c, lum(c)[:, None] * np.array([1.06, 1.0, .88]), np.full(len(c), .42)); c = c * np.array([.94, .86, .80]) * .80 + np.array([.010, .008, .006])
+    c = mix(c, lum(c)[:, None] * np.array([1.06, 1.0, .88]), np.full(len(c), .26))
+    if nm == 'B': l_ = lum(c); c = c * (np.where(l_ > .20, .20 + (l_ - .20) * .45, l_) / (l_ + 1e-4))[:, None]     # no bleached patches on the body
+    c = c * np.array([.56, .425, .31]) + np.array([.008, .006, .0045])
     n1, n2, n3 = fbm(p, 5, 4, seed=31), fbm(p, 17, 4, seed=32), fbm(p, 45, 3, seed=33); f_ = T3(furd, .115) * .65 + T3(furd, .06, (.3, .7, .1)) * .45; c = c * (1 + f_[:, None] * .75) * (1 + .30 * n2[:, None])
     # mange: bald, scabbed patches of grey skin on elbows, hips, spine, flank, neck
     sk = T3(SK1, .30); sk = sk / (sk.mean(0) + 1e-6) * np.array([.092, .064, .054]); sk = sk * (1 + .6 * n3[:, None])
@@ -130,15 +133,15 @@ def compose(nm):
         fade = np.clip(sstep(.235, .150, wr + .030 * n2) * h, 0, 1); hs = T3(SK1, .20); hs = hs / (hs.mean(0) + 1e-6) * np.array([.125, .078, .056]); hs = hs * (1 + .55 * n3[:, None] + .5 * n2[:, None]); hs = mix(hs, hs * np.array([1.35, 1.0, .95]), sstep(.2, -.6, n[:, 2]) * .5); c = mix(c, hs, fade * .93); c = mix(c, soil * .75, fade * np.clip((1 - ao) * 1.5 + sstep(.05, .0, wr) * .5, 0, 1) * .85); rough = mix(rough, .56, fade); hh = hh * (1 - fade) + fade * n3 * .25
         # lids, lips, nose: bare wet skin
         el = np.zeros(len(p))
-        for e in b['eyec']: dd = np.linalg.norm(p - e, axis=1) / float(b['eyer']); el = np.maximum(el, sstep(1.13, 1.01, dd + .05 * n2))
-        c = mix(c, sk * np.array([1.0, .78, .74]), el * .8); c = mix(c, np.array([.045, .016, .013]), sstep(1.03, .99, np.min([np.linalg.norm(p - e, axis=1) / float(b['eyer']) for e in b['eyec']], 0)) * .9); rough = mix(rough, .34, el)
-        mo = np.clip(g('mouth') * 1.6, 0, 1) * (1 - pt); gum = np.array([.20, .058, .050]) * (1 + .5 * n3[:, None] + .5 * n2[:, None]) * (.55 + .6 * T3(gr, .05)[:, None]); c = mix(c, gum, mo * .95); rough = mix(rough, .24, mo); lipz = np.clip(sstep(.02, .3, g('mouth')) * sstep(.95, .6, g('mouth')), 0, 1); c = mix(c, c * np.array([.35, .28, .28]), lipz * .7)
+        for e in b['eyec']: dd = np.linalg.norm(p - e, axis=1) / float(b['eyer']); el = np.maximum(el, sstep(1.20, 1.01, dd + .09 * n2 + .05 * n3))
+        c = mix(c, sk * np.array([.66, .47, .42]), el * .72); c = mix(c, np.array([.045, .016, .013]), sstep(1.03, .99, np.min([np.linalg.norm(p - e, axis=1) / float(b['eyer']) for e in b['eyec']], 0)) * .9); rough = mix(rough, .34, el)
+        mo = np.clip(g('mouth') * 1.6, 0, 1) * (1 - pt); gum = np.array([.115, .036, .032]) * (1 + .5 * n3[:, None] + .5 * n2[:, None]) * (.55 + .6 * T3(gr, .05)[:, None]); c = mix(c, gum, mo * .95); rough = mix(rough, .36, mo); lipz = np.clip(sstep(.015, .16, g('mouth')) * sstep(.95, .55, g('mouth')), 0, 1) * (1 - pt); c = mix(c, np.array([.016, .010, .009]) * (1 + .6 * n3[:, None]), lipz * .9); rough = mix(rough, .42, lipz)     # black cat lips
         ns = np.clip(g('nose') * 1.4, 0, 1) * (1 - pt); c = mix(c, np.array([.105, .048, .042]) * (.5 + .9 * T3(gr, .035)[:, None]), ns * .9); rough = mix(rough, .22, ns); hh = hh * (1 - ns) * (1 - mo)
         # teeth, tongue, claws
         pc_ = g('pc'); lc_ = lum(pc_)[:, None]; hn = T3(hornt, .035); hn = hn / (lum(hn).mean() + 1e-6); tip = 0
-        tooth = (kn > .5) & (kn < 1.5) & pt; tongue = (kn > 1.5) & (kn < 2.5) & pt; claw = (kn > 2.5) & pt; base_ = lum(pc_)[:, None] * np.array([1.0, .80, .50]) * .75; stain = T3(gr, .022)[:, None]; tcol = base_ * (.55 + .55 * stain) * (.35 + .65 * ao[:, None] ** 1.2); c = np.where(tooth[:, None], tcol, c); c = np.where(tongue[:, None], np.array([.17, .060, .055]) * (.5 + 1.0 * T3(gr, .04)[:, None]), c); c = np.where(claw[:, None], lum(hn)[:, None] * np.array([.060, .050, .040]) * (1 + .5 * n3[:, None]), c); rough = np.where(tooth, .30, np.where(tongue, .28, np.where(claw, .42, rough))); hh = np.where(pt, 0, hh)
+        tooth = (kn > .5) & (kn < 1.5) & pt; tongue = (kn > 1.5) & (kn < 2.5) & pt; claw = (kn > 2.5) & pt; base_ = lum(pc_)[:, None] * np.array([1.0, .80, .50]) * .75; stain = T3(gr, .022)[:, None]; tcol = base_ * .72 * (.55 + .55 * stain) * (.35 + .65 * ao[:, None] ** 1.2); c = np.where(tooth[:, None], tcol, c); c = np.where(tongue[:, None], np.array([.115, .046, .042]) * (.5 + 1.0 * T3(gr, .04)[:, None]), c); c = np.where(claw[:, None], lum(hn)[:, None] * np.array([.060, .050, .040]) * (1 + .5 * n3[:, None]), c); rough = np.where(tooth, .30, np.where(tongue, .28, np.where(claw, .42, rough))); hh = np.where(pt, 0, hh)
         # old blood: around the mouth, down the chin and throat, on the fingers and claws
-        cl = closed(p, g('jaw')); bl = np.exp(-(((cl[:, 1] - 1.235) / .085) ** 2 + ((cl[:, 2] - .930) / .055) ** 2)) + .8 * sstep(.93, .83, p[:, 2]) * sstep(.95, 1.08, p[:, 1]) + h * sstep(.055, .0, wr) * .8 + claw * .5 + mo * .25 + tooth * .22; bl = np.clip(sstep(.42, .75, bl * (.50 + .75 * gm) + .30 * n2), 0, 1) * (1 - el); c = mix(c, np.array([.040, .0075, .0055]) * (1 + n3[:, None]), bl * .86); rough = mix(rough, .33, bl * .7)
+        cl = closed(p, g('jaw')); bl = np.exp(-(((cl[:, 1] - 1.235) / .085) ** 2 + ((cl[:, 2] - .930) / .055) ** 2)) + .8 * sstep(.93, .83, p[:, 2]) * sstep(.95, 1.08, p[:, 1]) + h * sstep(.055, .0, wr) * .8 + claw * .5 + mo * .25 + tooth * .22; bl = np.clip(sstep(.42, .75, bl * (.34 + .80 * gm) + .34 * n2 + .16 * n3), 0, 1) * (1 - el); c = mix(c, np.array([.040, .0075, .0055]) * (1 + n3[:, None]), bl * .86); rough = mix(rough, .50, bl * .7)
     cv = g('cav'); c = c * np.clip(1 + np.where(cv < 0, cv * 260, cv * 70), .35, 1.22)[:, None]
     c = np.clip(c, .002, .9) * (.42 + .58 * ao[:, None]); out = {}
     H = put((hh * 1.0).astype(np.float32)); nr = r['nrm'].copy(); nr = add_detail(nr, h2n(H, 1.9) * mm[..., None]); idx = None

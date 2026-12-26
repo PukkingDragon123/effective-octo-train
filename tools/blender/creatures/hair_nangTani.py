@@ -22,13 +22,15 @@ sh = J('upperarm01.R')[2]
 def back(p, t):
     if p[2] > sh + .02 and p[1] > ear[1] - .02:
         return np.array([-np.sign(p[0]) * .04 * (p[2] < sh + .14), -.30, 0])
+    if p[2] < sh + .10 and p[1] > J('neck01')[1] + .01:      # never across the throat
+        return np.array([np.sign(p[0]) * .25, -.55, 0])
     if p[2] < sh + .10 and p[2] > sh - .12:      # over the shoulders to the back, drawn together
         return np.array([-p[0] * 2.6, -.22 if p[1] > J('neck01')[1] - .03 else 0, 0])
     if p[2] < sh - .12:
         return np.array([-p[0] * .5, .02, 0])
 
 
-for lay, (n, lift, tile, wd, L0, L1) in enumerate(((66, .005, 0, .055, .70, .84), (64, .011, 0, .050, .74, .92), (34, .016, 2, .040, .74, .96))):
+for lay, (n, lift, tile, wd, L0, L1) in enumerate(((56, .005, 0, .058, .70, .84), (50, .011, 0, .052, .74, .92), (22, .016, 2, .040, .74, .96))):
     for k, i in enumerate(roots(n, top * ((scalp > .97) | (hl < .03)), seed=3 + lay)):
         p, nn = v[i], vn[i]
         P = grow(p - nn * .002, comb(p, nn), R.uniform(L0, L1), lift * R.uniform(.8, 1.2), gravity=R.uniform(.09, .14), wander=.006 + .005 * lay, seed=100 * lay + k, field=back)
@@ -37,7 +39,7 @@ for lay, (n, lift, tile, wd, L0, L1) in enumerate(((66, .005, 0, .055, .70, .84)
         P = P + np.array([0, -.016, 0]) * body_
         card(P, wd * R.uniform(.85, 1.15), tile, segs=12, taper=R.uniform(.5, .8), flip=R.rand() < .5, twist=R.normal(0, .15), wroot=.8, dense=1.7)
 parting(0, comb, 13, (.70, .88), .046, 0, .006, gravity=.11, wander=.006, field=back)
-for k, i in enumerate(roots(70, top * (hl > .02) * (scalp < .97), seed=21)):
+for k, i in enumerate(roots(56, top * (hl > .02) * (scalp < .97), seed=21)):
     p, nn = v[i], vn[i]
     P = grow(p - nn * .001, comb(p, nn), R.uniform(.18, .30), .0048, gravity=.09, wander=.01, seed=900 + k, field=back)
     card(P, R.uniform(.014, .024), 2 if k % 3 else 3, segs=9, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
@@ -53,7 +55,7 @@ for k, i in enumerate(roots(13, top * (v[:, 0] > .055) * (np.abs(v[:, 1] - ear[1
     P = grow(v[i], np.array([.3, .1, -1.]), R.uniform(.52, .66), .007 + .003 * (k % 3), gravity=.13, wander=.008, seed=500 + k, field=front)
     P = P + np.array([0, .012, 0]) * sstep(sh, sh - .06, P[:, 2])[:, None]
     card(P, R.uniform(.034, .046), k % 2, segs=11, taper=.55, wroot=.8)
-for k, i in enumerate(roots(12, top, seed=77)):
+for k, i in enumerate(roots(8, top * (hl < .02), seed=77)):
     p, nn = v[i], vn[i]
     P = grow(p, comb(p, nn) + nn * .15, R.uniform(.5, .9), .016, gravity=.09, wander=.025, seed=300 + k, field=back)
     card(P, .045, 3, segs=9, taper=.9)

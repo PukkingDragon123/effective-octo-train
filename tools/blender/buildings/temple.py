@@ -205,6 +205,12 @@ def hall(b):
         mould(b, 'moss', P, sc(BASE, 1.0, .72), (0, -.03, 0), col=STU, seg=.09, tint=lambda P_, C: wet(P_, C, PY), deform=dmg)
         mould(b, 'moss', P, [(.04, 0), (.10, .03), (.10, .08), (.16, .12), (.16, .18), (0, .21)], (0, .69, 0), col=STU, seg=.09, tint=lambda P_, C: wet(P_, C, PY + .5), deform=dmg)
         petals(b, redent(1.44, 1.06, .10, 2), .70, .10, .13, .05, 'moss', STU, p=(0, 0, 0))
+        # lotus seat under the bronze: a row of petals turned down, a row turned up, their tips chipped
+        cir = lambda r, n: [(r * math.cos(t), -r * math.sin(t)) for t in np.linspace(0, 2 * PI, n, endpoint=False)]
+        SEAT = 0xa89e8c
+        mould(b, 'moss', cir(.92, 36), [(.12, .88), (.22, .88), (.23, .93), (.16, .96), (.05, 1.08), (0, 1.15), (.03, 1.20), (.14, 1.36), (.17, 1.40), (.17, 1.45), (-.15, 1.45)], (0, 0, 0), col=SEAT, seg=.2, deform=lambda V: V + noise(V, 5, 8)[:, None] * [.012, .006, .012])
+        petals(b, cir(.95, 22), 1.16, .22, .272, .17, 'moss', SEAT, up=False)
+        petals(b, cir(.93, 22), 1.15, .24, .265, .15, 'moss', SEAT)
         for i in range(14):
             brick(b, (1.45 + b.u(-.2, .35), b.u(0, .10), 1.35 + b.u(-.1, .35)), (b.u(-.4, .4), b.u(0, 6), b.u(-.4, .4)), L=b.u(.1, .22))
 

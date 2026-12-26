@@ -31,11 +31,11 @@ export class GiantHand extends Entity {
     this.risen = 0;
     this.held = null;
     this.tremor = 1;
-    // a weak, dirty-warm light cupped in the palm: just enough to read the creases (the fog glows around it)
+    // a weak, dirty-warm light cupped in the palm: just enough to read the creases (no fog glow: it would show as a ball)
     this.lightAnchor = new THREE.Object3D();
-    this.lightAnchor.position.set(0, 0.55, 0.9);
+    this.lightAnchor.position.set(0, 0.7, 0.75);
     this.hand.b.wrist.add(this.lightAnchor);
-    this.light = opts.light === false ? null : lightPool.add({ object: this.lightAnchor, color: opts.lightColor ?? 0xc9b48c, intensity: 0, distance: 6 * this.S, decay: 1.6, flicker: 'none', glow: false, priority: 4 });
+    this.light = opts.light === false ? null : lightPool.add({ object: this.lightAnchor, color: opts.lightColor ?? 0xc9b48c, intensity: 0, distance: 6 * this.S, decay: 1.6, flicker: 'none', glow: false, scatter: 0, priority: 4 });
     this.mist = null;
     this._rumble = null;
     this.hand.mesh.visible = false;

@@ -178,7 +178,13 @@ export class PlayerBodyGLB {
       spin.updateWorldMatrix(true, false);
       const eyeW = A.driverEye ? A.driverEye.getWorldPosition(new THREE.Vector3()) : seat.localToWorld(new THREE.Vector3(0, 0.7, 0));
       const toDriver = Math.sign(spin.worldToLocal(eyeW).z) || 1; // +1: +Z faces the driver
-      for (const [side, ang] of [['L', Math.PI + 0.32], ['R', -0.32]]) {
+      // the same for up and right: the taxi's wheel has +Y pointing DOWN, which turned both hands over (palms
+      // to the driver, thumbs hanging behind the rim)
+      const inW = spin.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const up = Math.sign(new THREE.Vector3(0, 1, 0).applyQuaternion(inW).y) || 1;
+      const rt = Math.sign(new THREE.Vector3(1, 0, 0).applyQuaternion(seat.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(inW).x) || 1;
+      for (const [side, sx] of [['L', -rt], ['R', rt]]) {
+        const ang = Math.atan2(up * 0.17, sx); // a little above the spokes: ten to three
         const g = new THREE.Object3D();
         g.name = 'grip' + side;
         spin.add(g);
@@ -186,7 +192,7 @@ export class PlayerBodyGLB {
         // of the rim toward the dash
         g.position.set(Math.cos(ang) * R, Math.sin(ang) * R, 0);
         const radial = new THREE.Vector3(Math.cos(ang), Math.sin(ang), 0);
-        const along = new THREE.Vector3(0, 0, -toDriver).addScaledVector(radial, -0.25).add(new THREE.Vector3(0, 0.55, 0)).normalize(); // fingers wrap forward/up
+        const along = new THREE.Vector3(0, 0, -toDriver).addScaledVector(radial, -0.25).add(new THREE.Vector3(0, 0.55 * up, 0)).normalize(); // fingers wrap forward/up
         const palm = radial.clone().multiplyScalar(-1).add(new THREE.Vector3(0, 0, -0.35 * toDriver)).normalize(); // palm toward the rim/centre
         const z = along.clone().negate(), y = palm.clone().negate();
         const x = new THREE.Vector3().crossVectors(y, z).normalize();

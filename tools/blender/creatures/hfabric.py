@@ -25,7 +25,7 @@ def dyed(src, name, lo, hi, gain=1.0, sat=0.0, rough=(.55, .9), diff='diff', k=N
 
 
 dyed('quatrefoil_jacquard_fabric', 'green', '16241b', '44573c', 1.0, rough=(.35, .92))
-dyed('rough_linen', 'linen', '655b49', 'a3987f', 1.0, rough=(.5, 1.0))
+dyed('rough_linen', 'linen', '6b5648', 'b2998a', 1.0, rough=(.5, 1.0))
 dyed('rough_linen', 'rag', '2c2219', '6b5842', 1.0, rough=(.5, 1.0))
 c = rd('fabric_pattern_07_col_1')
 print('plaid mean', c.mean((0, 1)))
