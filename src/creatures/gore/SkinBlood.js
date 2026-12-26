@@ -4,6 +4,7 @@
 //   const b = new SkinBlood(humanoid)          coordinates: bind space (Y up, face +Z); b.eye = between the eyes
 //   b.stamp(point, outward, size, tile, { amount, rot })      b.run(point, length, { width, gravity }) -> end
 //   b.gash([points], width)    b.shards(point, n)    b.grow(0..1) runs creep down    b.dispose()
+import { glassBitMaterial } from '../Shatter.js';
 import * as THREE from 'three';
 import { bloodDecalMaterial, bloodLiquidMaterial, bloodRunMesh, paintedMaterial } from '../../render/index.js';
 import { makeRng } from '../../core/math.js';
@@ -160,11 +161,11 @@ export class SkinBlood {
   }
   /** Splinters of windscreen left standing in the skin. */
   shards(p, n = 6, spread = 0.045, dir = new THREE.Vector3(0, 0.3, 1)) {
-    const mat = paintedMaterial({ color: 0x3c4a45, roughness: 0.03, transparent: true, opacity: 0.55, envReflect: 2.4, brush: 0, puddles: 0, side: THREE.DoubleSide, flatShading: true, name: 'glassSplinter' });
+    const mat = glassBitMaterial();
     for (let i = 0; i < n; i++) {
       const r = this.rng, hit = this.on(p.clone().add(new THREE.Vector3(r.range(-1, 1) * spread, r.range(-1, 1) * spread * 0.7, 0)), dir);
       if (!hit) continue;
-      const L = r.range(0.006, 0.016), w = L * r.range(0.35, 0.6), d = 0.0016;
+      const L = r.range(0.004, 0.010), w = L * r.range(0.35, 0.6), d = 0.0012;
       const g = new THREE.BufferGeometry();
       const q = [[-w, 0, d], [w * 0.8, 0, d], [w * 0.15, L, d * 0.4], [-w, 0, -d], [w * 0.8, 0, -d], [w * 0.15, L, -d * 0.4]];
       const tri = [0, 1, 2, 5, 4, 3, 0, 2, 5, 0, 5, 3, 1, 4, 5, 1, 5, 2];

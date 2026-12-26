@@ -1,6 +1,6 @@
 // Taxi exterior beauty shots at night: under a sodium streetlight, in the headlights of
 // another car, on wet asphalt in the forest set.
-// Params: cam=tq|side|front|rear|reartq|low|interior|doors|wheel|nose|bay (hood=1), hour, rain, fog, lights=off|low|high,
+// Params: hit=8 (a crash at that speed, m/s, on the front right corner), cam=tq|side|front|rear|reartq|low|interior|doors|wheel|nose|bay (hood=1), hour, rain, fog, lights=off|low|high,
 //         other=1 (second car's headlights), open=0..1 (doors/trunk), dist (camera distance scale)
 import * as THREE from 'three';
 import { Taxi, loadVehicleAssets } from '../vehicle/index.js';
@@ -47,6 +47,11 @@ export default async function ({ engine, cameraRig, params }) {
       });
       other.chassis.visible = false;
     }
+  }
+  if (params.get('hit')) {
+    taxi.root.updateMatrixWorld(true);
+    const at = taxi.bodyInner.localToWorld(new THREE.Vector3(0.45, 0.45, -2.1));
+    taxi.damage.hit({ speed: Number(params.get('hit')), point: at });
   }
   const cam = params.get('cam') || 'tq';
   const k = Number(params.get('dist') ?? 1);

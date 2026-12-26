@@ -192,6 +192,53 @@ export function solveSheetGrip(t, side) {
   return out;
 }
 
+/**
+ * A small sheet (a banknote) between the pads of thumb and index finger: the index bends down to the thumb, the other
+ * fingers stay behind the sheet. Returns { set, C, n, d }: the finger rotations, and in the hand's rest frame, measured from
+ * the point the arm places (0.085 along the hand, 0.02 under the palm line): where the pads meet, the direction from thumb to
+ * index (across the sheet) and the direction the finger tips point (into the sheet).
+ */
+export function solvePinchGrip(t, side) {
+  const size = handSize(t), out = [], m = side === 'L' ? 1 : -1, W = t.Gp[t.index[side === 'L' ? 'hand_l' : 'hand_r']], acc = new THREE.Quaternion();
+  const D = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], P = mk(), I = mk();
+  const bend = { index: [0.8, 0.42, 0.08], middle: [0.62, 0.42, 0.15], ring: [0.55, 0.42, 0.15], pinky: [0.48, 0.42, 0.15] };
+  for (const f of FINGERS) {
+    const c = chain(t, f, side), ax = flexAxis(f, side);
+    if (!c) return null;
+    for (let k = 0; k < 3; k++) D[k].setFromAxisAngle(ax, bend[f][k]);
+    if (f === 'index') fk(c.P, D, I, acc);
+    toLocal(t, c.ids, D, out);
+  }
+  // the index pad, and the way its last bone points
+  const d = I[3].clone().sub(I[2]).normalize(), across = flexAxis('index', side), nrm = new THREE.Vector3().crossVectors(d, across).normalize();
+  const pad = I[2].clone().lerp(I[3], 0.62);
+  if (nrm.dot(_e.copy(W).sub(pad)) > 0) nrm.negate(); // from the thumb to the index: away from the palm
+  const c = chain(t, 'thumb', side), fx = flexAxis('thumb', side), a = [0.3, 0.4, 0.3, 0.3], lo = [-0.6, -1, -0.35, -0.2], hi = [1.1, 1.3, 0.9, 0.9];
+  const want = pad.clone().addScaledVector(nrm, -(R.index[2] + R.thumb[2]) * size * 0.95), td = new THREE.Vector3();
+  const cost = () => {
+    D[0].setFromAxisAngle(fx, a[0]).premultiply(_q.setFromAxisAngle(_e.set(m, 0, 0), a[1] * m));
+    D[1].setFromAxisAngle(fx, a[2]);
+    D[2].setFromAxisAngle(fx, a[3]);
+    fk(c.P, D, P, acc);
+    td.copy(P[3]).sub(P[2]).normalize();
+    let e = _d.copy(P[2]).lerp(P[3], 0.62).distanceToSquared(want) + 2.5e-5 * (1 - td.dot(d)) + 4e-5 * td.dot(nrm) ** 2;
+    for (let k = 0; k < 4; k++) e += (a[k] - 0.3) ** 2 * 2e-6;
+    return e;
+  };
+  let best = cost();
+  for (let step = 0.35; step > 0.005; step *= 0.62) for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) for (const sg of [1, -1]) {
+    const o = a[k];
+    a[k] = Math.min(hi[k], Math.max(lo[k], o + sg * step));
+    const e = cost();
+    if (e < best) best = e; else a[k] = o;
+  }
+  cost();
+  toLocal(t, c.ids, D, out);
+  const tp = P[2].clone().lerp(P[3], 0.62), C = pad.clone().addScaledVector(nrm, -R.index[2] * size * 0.95).lerp(tp.addScaledVector(nrm, R.thumb[2] * size * 0.95), 0.5);
+  C.sub(_e.set(W.x + 0.085 * m, W.y - 0.02, W.z));
+  return { set: out, C, n: nrm, d, gap: Math.sqrt(best) };
+}
+
 /** Explicit pose: { index: [a1,a2,a3], ..., thumb: [flex, oppose, a2, a3], spread } in radians */
 export function poseHand(t, side, pose) {
   const out = [], m = side === 'L' ? 1 : -1;

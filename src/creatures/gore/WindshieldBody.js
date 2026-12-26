@@ -9,6 +9,7 @@ import { Entity } from '../util.js';
 import { human } from '../humans.js';
 import { paneFrame, toBody, dirToBody, bodyOf, humanoidFacing } from '../taxiGeo.js';
 import { SkinBlood } from './SkinBlood.js';
+import { WetHair } from './WetHair.js';
 
 const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _e = new THREE.Euler();
 /** Turn a bone by the world rotation R (kept about its joint). */
@@ -71,6 +72,7 @@ export class WindshieldBody extends Entity {
     h.lookAt(null);
     this.eyes(false);
     h.setGhost({ mouthStretch: 0.1 }, 100); // the jaw hangs
+    h.U?.uSkinTint?.value.multiply(new THREE.Vector3(0.6, 0.65, 0.72)); // drained, and a lamp half a metre away must not bleach her
     // one arm thrown up on the glass, the other folded under her
     const hand = (side, off) => {
       const o = new THREE.Object3D();
@@ -90,7 +92,7 @@ export class WindshieldBody extends Entity {
     const at = (x, y, z = 0.02) => new THREE.Vector3(e.x + x, e.y + y, e.z + z);
     const G = new THREE.Vector3(0.12, -1, 0.05), F = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 0.5, 1);
     b.gash([at(-0.036, 0.03), at(-0.024, 0.052), at(-0.004, 0.068), at(0.014, 0.088)], 0.013, up);
-    b.stamp(at(-0.012, 0.062), up, 0.13, 'pool', { amount: 1.0, rot: 0.6 });
+    b.stamp(at(-0.022, 0.082), up, 0.1, 'pool', { amount: 0.85, rot: 0.6 });
     b.stamp(at(0.01, 0.0), F, 0.24, 'spatter1', { amount: 1.5 });
     b.stamp(at(0.045, -0.045), new THREE.Vector3(0.7, 0, 1), 0.1, 'smear1', { amount: 0.55, rot: 1.1 });
     b.shards(at(0.004, 0.035), 5, 0.03);
@@ -98,6 +100,10 @@ export class WindshieldBody extends Entity {
     b.run(at(-0.008, -0.043), 0.09, { width: 0.004, gravity: G, dir: F, at: 0.1 });
     b.run(at(0.021, -0.075), 0.06, { width: 0.0045, gravity: G, dir: F, at: 0.15 });
     b.grow(0.1);
+  }
+  hide() {
+    this.h.root.visible = false;
+    if (this.hair) this.hair.visible = false;
   }
   bleed(k) {
     this.blood?.grow(k);
@@ -154,10 +160,12 @@ if (this.seen) {
     const off = body.worldToLocal(this.headWorld(_v)).sub(h.root.position);
     h.root.position.lerpVectors(this.from.p, at.sub(off), k);
     h.root.updateMatrixWorld(true);
+    (this.hair ||= new WetHair(h, this.car, { head: this.faceAt, face: this.faceL, crown: this.crownL })).update(dt, this.eye);
   }
   dispose() {
     for (const o of this.targets || []) o.removeFromParent();
     this.blood?.dispose();
+    this.hair?.dispose();
     this.h.dispose();
     super.dispose();
   }

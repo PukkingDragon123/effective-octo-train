@@ -38,7 +38,7 @@ const MAP = /* glsl */ `
   if (bCov < 0.01) discard;
   {
     float thick = smoothstep(0.05, 0.6, bT);
-    vec3 wetC = mix(vec3(0.15, 0.006, 0.006), vec3(0.019, 0.0009, 0.0012), thick);
+    vec3 wetC = mix(vec3(0.15, 0.006, 0.006), vec3(0.030, 0.0013, 0.0016), thick);
     vec3 dryC = mix(vec3(0.115, 0.036, 0.021), vec3(0.030, 0.011, 0.008), thick);
     vec3 bc = mix(wetC, dryC, uBloodP.y);
     bc = mix(bc, bc * 0.62, uBloodP.w);

@@ -29,8 +29,8 @@ import { GhostLayer, GHOST_MOTIONS } from './ghost.js';
 import { MH } from './mhpack.js';
 import { buildPerson, personTemplate, personLod, personNoMouth, releasePerson } from './mhperson.js';
 import { mhRecipe, mhSkinKey, mhDefaults } from './mhrecipe.js';
-import { solveTubeGrip, solveSheetGrip, heldSheet, handSize, flexAxis } from './grip.js';
-import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace } from './mhmaterials.js';
+import { solveTubeGrip, solveSheetGrip, solvePinchGrip, heldSheet, handSize, flexAxis } from './grip.js';
+import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace, MORPH_CHANNELS } from './mhmaterials.js';
 import { sharedMHClips } from './assets.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
@@ -112,7 +112,10 @@ export class HumanoidGLB {
     U.uPartsMap.value = tex.parts;
     const sc = new THREE.Color(look.skin);
     const avg = tex.skinAvg[skinKey] || [0.6, 0.35, 0.22];
+    sc.lerp(new THREE.Color().setScalar(sc.r * 0.2126 + sc.g * 0.7152 + sc.b * 0.0722), 0.16); // the hues of the tone table are stronger than living skin
     U.uSkinCol.value.copy(sc);
+    if (recipe.look?.browShape) U.uBrow.value.set(...recipe.look.browShape);
+    this._rest = Object.entries(recipe.look?.rest || {}).map(([k, v]) => [MORPH_CHANNELS.indexOf(k), v]);
     U.uSkinTint.value.set(clamp(sc.r / avg[0], 0.15, 3), clamp(sc.g / avg[1], 0.15, 3), clamp(sc.b / avg[2], 0.15, 3));
     U.uHairCol.value.set(look.hair.color);
     const lx = recipe.look || {};
@@ -121,7 +124,7 @@ export class HumanoidGLB {
     U.uRoots.value = lx.shaved ? 0.2 : recipe.hair ? 1 - (lx.thin || 0) * 0.45 : 0;
     // the relief of an old face by age (faint folds already on the young), blood, pores, brow density
     const ag = look.age, wr = look.child > 0.3 ? 0.03 : ag < 45 ? 0.1 + 0.2 * Math.max(0, (ag - 20) / 25) : 0.3 + 0.85 * Math.min(1, (ag - 45) / 27);
-    U.uRel.value.set(lx.relief ?? wr * (male ? 1 : 0.82), look.child > 0.3 ? 0.4 : 0.6, look.child > 0.3 ? 0.4 : male ? 1.1 : 0.8, lx.brows ?? (male ? 0.72 : 0.42) - 0.16 * look.old);
+    U.uRel.value.set(lx.relief ?? wr * (male ? 1 : 0.55), look.child > 0.3 ? 0.4 : 0.6, look.child > 0.3 ? 0.4 : male ? 1.1 : 0.8, lx.brows ?? (male ? 0.72 : 0.42) - 0.16 * look.old);
     U.uGrey.value = lx.grey ?? clamp((ag - 42) / 40, 0, 0.85);
     U.uLook2.value.set(look.old, (lx.moustache || 0) * male, male, look.face.wrinkles);
     // hand relief: smooth on children, softer on young women, deeper with age and hard work
@@ -605,7 +608,7 @@ export class HumanoidGLB {
     this.isMH = true;
     this.person = null;
     this.U = makeMHUniforms(this.t, src.person);
-    for (const k of ['uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFab', 'uGar', 'uPrint', 'uGarCol', 'uGarPrint', 'uGarK', 'uSway', 'uShoeCol', 'uHead', 'uRel', 'uGrey', 'uRoots', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
+    for (const k of ['uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFab', 'uGar', 'uPrint', 'uGarCol', 'uGarPrint', 'uGarK', 'uShoeCol', 'uHead', 'uRel', 'uBrow', 'uGrey', 'uRoots', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
     this.materials = {
       body: mhBodyMaterial(this.U, { map: MH.tex.parts, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
       eyes: mhEyeMaterial(this.U, src.materials.eyes.map),
@@ -657,6 +660,8 @@ export class HumanoidGLB {
         const b = this.boneList[i], s = this.srcBones[i];
         b.position.copy(s.position); b.quaternion.copy(s.quaternion); b.scale.copy(s.scale);
       }
+      // the moving cloth belongs to the pose: a reflection with a pose of its own keeps what it had
+      for (let i = 0; i < 16; i++) this.U.uSway.value[i].copy(src.U.uSway.value[i]);
     }
     for (const k of ['uFaceA', 'uFaceB', 'uEye', 'uGhost', 'uEyeShape', 'uTwistO', 'uTwistD', 'uGore', 'uGoreW']) this.U[k].value.copy(src.U[k].value);
     // same LOD / mouth geometry as the source (views of the same buffers)
@@ -769,7 +774,7 @@ export class HumanoidGLB {
     acc.clear();
     // contact grips replace the preset curls
     for (const s of ['L', 'R']) {
-     for (const G of [this._gripS?.[s], this._sheetS?.[s]]) {
+     for (const G of [this._gripS?.[s], this._sheetS?.[s], this._pinchS?.[s]]) {
       if (!G || !G.set) continue;
       if (!G.live) G.w = Math.max(0, G.w - dt * 5);
       G.live = false;
@@ -1220,6 +1225,14 @@ export class HumanoidGLB {
     S.root.updateWorldMatrix(true, false);
     const pos = a.pos.clone().applyMatrix4(S.root.matrixWorld);
     S.root.getWorldQuaternion(_fq1);
+    if (a.pinch) {
+      // a banknote between thumb and index: the whole hand is turned so that the pads lie flat on both of its faces
+      const G = (this._pinchS || (this._pinchS = {}))[sd] || (this._pinchS[sd] = { ...solvePinchGrip(this.t, sd), w: 0 }), m = sd === 'L' ? 1 : -1;
+      const n = a.normal.clone().applyQuaternion(_fq1).normalize(), d = a.along.clone().applyQuaternion(_fq1), sub = (v, k) => v.addScaledVector(k, -v.dot(k)).normalize();
+      sub(d, n);
+      const rot = new THREE.Matrix4().makeBasis(d, n, new THREE.Vector3().crossVectors(d, n)).multiply(new THREE.Matrix4().makeBasis(G.d, G.n, new THREE.Vector3().crossVectors(G.d, G.n)).transpose());
+      return { pos: pos.sub(G.C.clone().multiplyScalar(this.scale).applyMatrix4(rot)), along: new THREE.Vector3(m, 0, 0).applyMatrix4(rot), palm: new THREE.Vector3(0, -1, 0).applyMatrix4(rot), fingers: 'note' };
+    }
     const palm = new THREE.Vector3(0, 0, 1).applyQuaternion(_fq1), along = a.along.clone().applyQuaternion(_fq1);
     return { pos, along, palm };
   }
@@ -1231,7 +1244,7 @@ export class HumanoidGLB {
       const along = _v.set(R.side === 'L' ? 0.3 : -0.3, -0.1, 1).normalize().applyQuaternion(_q).clone();
       const palm = _v2.set(0, -0.3, 1).normalize().applyQuaternion(_q).clone();
       const ed = R.fingers === 'sheet' ? this._sheetEdge(R.side) : null;
-      this._mergeReq(R.side, ed ? { w: R.w, ...ed, fingers: 'sheet' } : { w: R.w, pos: R.pos.clone(), along, palm, fingers: R.fingers === 'sheet' ? 'pinch' : R.fingers });
+      this._mergeReq(R.side, ed ? { w: R.w, fingers: 'sheet', ...ed } : { w: R.w, pos: R.pos.clone(), along, palm, fingers: R.fingers === 'sheet' ? 'pinch' : R.fingers });
     }
     // held items in view: each hand fades in / out over ~0.35 s (switching items or hands never snaps)
     const H = this.holdReq;
@@ -1560,6 +1573,7 @@ export class HumanoidGLB {
         G.live = true;
         break;
       }
+      case 'note': if (this._pinchS?.[s]) Object.assign(this._pinchS[s], { w, live: true }); break;
       case 'pinch': curl('index', 0.6, 0.6, 0.4); for (const f of F.slice(1)) curl(f, 0.9, 1.0, 0.7); thumb(0.5, 0.3, 0.3); break;
       default: break;
     }
@@ -1644,6 +1658,11 @@ export class HumanoidGLB {
       fear: ex.fear, anger: ex.anger, talk: F.talk, syl: F.syl || 0, uncanny: gv.uncanny,
       amp: this._exprAmp ?? 1,
     });
+    // the resting face, given up as an expression or speech takes over
+    if (this._rest?.length) {
+      const free = 1 - clamp(ex.sad + ex.fear + ex.anger + ex.creepy + ex.surprise + (F.talk ? 0.5 : 0), 0, 1), W0 = U.uMorphW.value;
+      for (const [i, v] of this._rest) W0[i] = Math.min(1.4, W0[i] + v * free);
+    }
     this.face.apply(U.uMorphW.value, ex);
     const b = this._mhBase || { veins: 0, pupils: 0, veil: 0 };
     U.uGhost2.value.x = b.veins + gv.veins;

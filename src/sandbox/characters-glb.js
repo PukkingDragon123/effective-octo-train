@@ -216,6 +216,7 @@ export default async function ({ engine, cameraRig, params }) {
     d.root.position.set(0.45, 0, 0);
     d.setFollow(false);
     d.root.rotation.y = Math.PI;
+    engine.onUpdate(() => { h.rig.bones.forEach((s, i) => { const b = d.boneList[i]; b.position.copy(s.position); b.quaternion.copy(s.quaternion); }); h.U.uSway.value.forEach((v, i) => d.U.uSway.value[i].copy(v)); }, 20.5);
     d.root.traverse((o) => o.layers.set(LAYERS.DEFAULT));
     chars.push(h, d);
   } else if (view === 'fp') {
@@ -237,6 +238,16 @@ export default async function ({ engine, cameraRig, params }) {
     scene.add(player.root);
     player.enterVehicle({ kind: 'taxi', anchors: { driverSeat: seat, steeringWheel: wheel.anchor, pedalThrottle: pedT, pedalClutch: pedC }, parts: { steering: { spin: wheel.spin } }, steeringRadius: 0.19 });
     if (params.get('hold')) player.hold(params.get('hold')); // e.g. &hold=phone
+    if (params.get('note')) { // a banknote pinched in front of him, as from the wallet
+      const money = await import('../props/economy/index.js'), { registerHeldSheet } = await import('../characters/glb/rulesSheet.js'), { heldSheet } = await import('../characters/glb/grip.js');
+      await money.loadMoneyAssets();
+      const note = money.createNote(100, { seed: 3 }), W = money.NOTE_W, H = money.NOTE_H, corner = new THREE.Object3D(), V = (x, y, z) => new THREE.Vector3(x, y, z);
+      scene.add(note); registerHeldSheet(note, W, H); note.add(corner);
+      heldSheet.L = null; heldSheet.R = { pinch: true, pos: V(W * 0.5 - 0.013, -H * 0.2, 0), along: V(-0.45, 0.9, 0), normal: V(0, 0, -1) };
+      corner.position.copy(heldSheet.R.pos);
+      engine.onUpdate(() => { const c = engine.camera; note.position.set(-0.02, 0.03, -0.27).applyQuaternion(c.quaternion).add(c.position); note.quaternion.copy(c.quaternion); }, 14);
+      player.reach(corner, { hand: 'R', duration: 0.01, hold: 1e6, press: false });
+    }
     if (params.get('hold')) player.hold(params.get('hold'));
     chars.push(player.humanoid);
   }

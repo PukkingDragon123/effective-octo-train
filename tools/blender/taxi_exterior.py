@@ -231,11 +231,6 @@ class Ext:
         ys = np.array([tb.O(u)[1] for u in us])
         return float(np.interp(y, ys[::-1], us[::-1]))
 
-    def s_at_x_rear(self, x):
-        us = np.linspace(2, 3, 2001)
-        xs = np.array([tb.O(u)[0] for u in us])
-        return float(3.0 - np.interp(x, xs[::-1], us[::-1]))
-
     def s_at_y_rear(self, y):
         us = np.linspace(2, 3, 2001)
         ys = np.array([tb.O(u)[1] for u in us])          # decreasing along u

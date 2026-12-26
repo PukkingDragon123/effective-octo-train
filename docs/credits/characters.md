@@ -34,13 +34,12 @@ choices per cast member, the T-pose conversion, all shaders and runtime code. Sk
 | skin tone variation (`head_tone.webp`), colour only, no likeness | "Bellus3D 3/4 Head Scan Example", https://sketchfab.com/3d-models/6d78a7ffafed472683388fc4cb43d848 | bellus3d | CC BY 4.0 |
 | shirts with buttons (shirtS, shirtL, shirtT, shirtLT) | "Shirt For Ray II", https://sketchfab.com/3d-models/111eb353859b4add8742f5cc917935d6 | ChamberSu1996 | CC BY 4.0 |
 | trousers, shorts | "Trousers", https://sketchfab.com/3d-models/836ccbe0600f44ceb0c7b4c217843fe4 | ChamberSu1996 | CC BY 4.0 |
-| polo / T-shirt | "T-shirt", https://sketchfab.com/3d-models/7c8a4dede482474fa5a74f24c6fc5e81 | Hyperrealitystudio | CC BY 4.0 |
 | `print_check.webp`, `print_jacquard.webp`, `print_gingham.webp` | https://polyhaven.com/a/fabric_pattern_07, https://polyhaven.com/a/floral_jacquard, https://polyhaven.com/a/gingham_check | Poly Haven | CC0 1.0 |
 | `print_sarong.webp` | Fabric 061, https://ambientcg.com/view?id=Fabric061 | ambientCG | CC0 1.0 |
 
 Changes: the sculpt and the scan were fitted to the MakeHuman head and baked into our own maps (relief, tone); every
 face is our own mix, no real person is shown. The garments were re-fitted and draped on our body, closed into one
-cloth, reduced, re-unwrapped and re-baked; colours and prints are ours. Tank top, sarong, skirt, dress, monk's robe and
+cloth, reduced, re-unwrapped and re-baked; colours and prints are ours. T-shirt, tank top, sarong, skirt, dress, monk's robe and
 sabai are our own cuts.
 
 ## Scanned hands and skin relief (`public/assets/characters/hands/`)

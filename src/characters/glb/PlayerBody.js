@@ -45,7 +45,7 @@ function splitHead(geo, t) {
     const n = sh(a) + sh(b) + sh(c), card = part && pa > 1.5 && pa !== 7; // hair, lashes, teeth...: never his own view
     // teeth (5) / tongue (6) last in the head, so a closed mouth draws less
     if (card || n || (hw(a) + hw(b) + hw(c)) / 3 > 0.5) (pa > 4.5 && pa < 6.5 ? M : A).push(a, b, c);
-    if (!card && n < 3) B.push(a, b, c);
+    if (!card && (hw(a) + hw(b) + hw(c)) / 3 < 0.9) B.push(a, b, c); // the shader leaves the torso out unless he looks down at himself
   }
   const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
   const headGeo = mk(A.concat(M));
@@ -292,6 +292,7 @@ export class PlayerBodyGLB {
     } else this._vehicleReactions(dt);
     if (this.mode === 'taxi') this._seatClearance(dt);
     this._actionsUpdate(dt);
+    if (h.U?.uFpCut) h.U.uFpCut.value.w = (cameraRig.pitch || 0) < -0.7 ? 1.24 : 0; // his chest, only when he looks down at it
     // head follows the camera look (the body follows the camera on foot)
     const lookPt = _v.copy(cameraRig.lookDirection || _v2.set(0, 0, -1)).multiplyScalar(3);
     this.eye.getWorldPosition(_v2);
@@ -327,6 +328,8 @@ export class PlayerBodyGLB {
       _q.setFromEuler(_e.set(pitch, yaw, 0, 'YXZ'));
       _v2.copy(this._eyeOff).applyQuaternion(_q);
       this.eye.position.copy(this._eyeS).add(_v2);
+      // looking down at himself bends the neck: the eyes come forward, over the chest
+      if (this.mode !== 'foot') { const k = clamp((-pitch - 0.55) / 0.5, 0, 1); this.eye.position.z -= 0.13 * k * k * (3 - 2 * k) * Math.max(0, Math.cos(yaw)); }
     } else {
       _v2.copy(this._eyeLocal).applyMatrix4(hb.matrixWorld).applyMatrix4(_m);
       this.eye.position.copy(_v2);

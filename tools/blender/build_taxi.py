@@ -447,6 +447,7 @@ def build_lod(N, out, lod_files, export_atlas, opt):
     weather.inject_textures(glb, lod_files, export_atlas, extras={'lodOf': 'taxi.glb', 'tris': int(tot)})
     if opt['pack']:
         pack_glb(glb)
+    vlib.strip_images(glb)
     log('exported', glb, os.path.getsize(glb) // 1024, 'KB')
 
 

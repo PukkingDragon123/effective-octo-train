@@ -1,5 +1,5 @@
 # garments.py <work dir> [names]: clothes with a real cut, on the T-posed base body B0 (metres). Two sources:
-#   * artist garments with seams, plackets, collars and drape (ChamberSu1996 shirt and trousers, Hyperreality polo; CC BY 4.0):
+#   * artist garments with seams, plackets, collars and drape (ChamberSu1996 shirt and trousers; CC BY 4.0):
 #     the body is posed and scaled to the garment, the cloth is skinned to it and brought back to the T-pose
 #   * our own patterns (tubes and body-shell cuts with extra cloth) relaxed by a position-based cloth solver against the body
 # Writes g/<name>_hi.npz: v t slot(0 cloth 1 second cloth 2 trim 3 button) loose. garments_low.py (Blender) reduces and unwraps
@@ -73,7 +73,6 @@ def zmid(v, x, y, r): q = v[(np.hypot(v[:, 0] - x, v[:, 1] - y) < r)]; return (q
 def smoothW(W, t, it): A, dg = adj(t, len(W)); 
 def artist(name):
     f, ob, s, C = {'shirt': ('111eb353', None, 9260., dict(neck_01=(0, 13500), pelvis=(0, 9700), clavicle=(300, 13250), upperarm=(1531, 13028), lowerarm=(3280, 11960), hand=(5030, 10830), r=900)),
-                   'polo': ('7c8a4ded', None, 100., dict(neck_01=(0, 30), pelvis=(0, -20), clavicle=(3, 28.5), upperarm=(16.5, 24.2), lowerarm=(32, 1), hand=(47, -22), r=7)),
                    'trousers': ('836ccbe0', None, 74., dict(pelvis=(0, 95.5), spine_01=(0, 101), thigh=(7.2, 91.), calf=(12.2, 57), foot=(16.9, 27.5), r=9))}[name]
     z = np.load(f'{F}/srcc/{f}.npz'); v, t, o = z['v'].astype(float), z['t'], z['o']; v[:, 0] -= (v[:, 0].min() + v[:, 0].max()) / 2; r = C.pop('r'); tg = {}
     for k, (x, y) in C.items():
@@ -171,8 +170,13 @@ _c = {}
 def art(n):
     if n not in _c: _c[n] = artist(n)
     return [a.copy() for a in _c[n]]
+nk = jn('neck_01')
+def seam_y(x): return nk[1] - .042 + .052 * sm(.10, -.03, x[:, 2] - nk[2])  # the neck seam: low at the throat, high at the nape
+def lay(v, k):
+    """the artist's collar reached the jaw: folded down to a low one that lies on the shoulders"""
+    h = v[:, 1] - seam_y(v); r = np.hypot(v[:, 0], v[:, 2] - nk[2]); w = sm(.135, .115, r) * (h > 0); v = v.copy(); v[:, 1] -= h * (1 - k) * w; return v
 def g_shirt(name, sleeve, tuck, tri):
-    v, t, s = art('shirt'); v = roomy(v, .008); waist = yP + .055; g = lambda v: .006 + (.010 * sm(waist + .10, waist - .02, v[:, 1]) if not tuck else 0) - .002 * sm(xS, xS + .1, np.abs(v[:, 0])) - .003 * sm(yN - .02, yN + .01, v[:, 1])
+    v, t, s = art('shirt'); v = lay(roomy(v, .008), .42); waist = yP + .055; g = lambda v: .009 + (.007 * sm(waist + .10, waist - .02, v[:, 1]) if not tuck else 0) - .002 * sm(xS, xS + .1, np.abs(v[:, 0])) - .003 * sm(yN - .02, yN + .01, v[:, 1])
     if sleeve: L = xS + sleeve; v, t, s = cut(v, t, s, (np.abs(v[:, 0]) < L)); f = lambda x: np.abs(x[:, 0]) - L; v = snap(v, t, f)
     if tuck: f = lambda x: (waist - .03) - x[:, 1]; v, t, s = cut(v, t, s, (f(v) < 0) | (np.abs(v[:, 0]) > .3)); v = snap(v, t, f); k = sm(waist + .10, waist, v[:, 1]) * (np.abs(v[:, 0]) < .3); d, n = surf(v); v = v - n * (np.maximum(d - .007, 0) * k * .9)[:, None]
     cl = s != 3; v2 = push(v, t, g(v)); v2 = hang(v2, .012, yP + .05) if not tuck else v2; dv = v2 - v; kd = cKDTree(v[cl]); b = ~cl; dv[b] = dv[cl][kd.query(v[b])[1]]; v = v + dv
@@ -180,7 +184,22 @@ def g_shirt(name, sleeve, tuck, tri):
     save(name, v, t, s, np.zeros(len(v)) if tuck else .45 * loose_hem(v, yP + .10, yP - .10) * (np.abs(v[:, 0]) < .3), tri)
 do('shirtL', lambda: g_shirt('shirtL', 0, False, 6200)); do('shirtS', lambda: g_shirt('shirtS', .215, False, 4600)); do('shirtT', lambda: g_shirt('shirtT', .215, True, 4200)); do('shirtLT', lambda: g_shirt('shirtLT', 0, True, 5600))
 # the front of the artist's T-shirt stood out like a bow: it is brought back, then hemmed level
-def g_polo(): v, t, s = art('polo'); v = roomy(v, .012); v = push(v, t, .006 + .011 * sm(yP + .16, yP, v[:, 1])); v = hang(v, .014, yP + .05); m = (v[:, 1] < yP + .10) & (v[:, 2] > 0) & (np.abs(v[:, 0]) < .3); top_ = v[(np.abs(v[:, 1] - yP - .10) < .01) & (np.abs(v[:, 0]) < .3)][:, 2].max(); ys = np.arange(yP - .4, yP + .2, .02); fz = np.array([max([top_, *v[m & (np.abs(v[:, 1] - y) < .02)][:, 2]]) for y in ys]); fz = np.convolve(np.pad(fz, 4, 'edge'), np.ones(9) / 9, 'valid'); rz = top_ / fz; rz[ys > yP + .08] = 1; rz = np.convolve(np.pad(rz, 3, 'edge'), np.ones(7) / 7, 'valid'); v[(v[:, 2] > 0) & (np.abs(v[:, 0]) < .3), 2] *= np.interp(v[(v[:, 2] > 0) & (np.abs(v[:, 0]) < .3), 1], ys, rz); f = lambda x: np.where(np.abs(x[:, 0]) < .3, (yP - .115 - .012 * np.cos(x[:, 0] * 14)) - x[:, 1], -1.); v, t, s = cut(v, t, s, f(v) < 0); v = snap(v, t, f); save('polo', v, t, s, .55 * loose_hem(v, yP + .12, yP - .12) * (np.abs(v[:, 0]) < .3), 4400)
+def g_polo():
+    # a round-neck T-shirt of our own cut: the tank's method with short sleeves, worn loose
+    f = lambda x: np.maximum.reduce([neck(.046, .010, -.016)(x), np.abs(x[:, 0]) - xS - .165, np.where(np.abs(x[:, 0]) < .24, (yP - .095) - x[:, 1], -1.)])
+    v, t = shell(f, 1.04, .006, 60, 160); e = border(t); from scipy.sparse.csgraph import connected_components
+    lab = connected_components(csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v),) * 2), False)[1][e[:, 0]]
+    for c_ in np.unique(lab):  # the body mesh has a small gap at each armpit
+        q = e[lab == c_]
+        if len(q) < 60: t = np.r_[t, np.c_[q[:, 1], q[:, 0], np.full(len(q), len(v))]]; v = np.r_[v, v[q[:, 0]].mean(0)[None]]
+    A, dg = adj(t, len(v)); bd = np.zeros(len(v), bool); bd[np.unique(border(t))] = True; sl = sm(xS - .01, xS + .09, np.abs(v[:, 0]))
+    lap = lambda v, n: v if n == 0 else lap(np.where(bd[:, None], v, .5 * v + .5 * (A @ v) / dg), n - 1); v = lap(v, 60)
+    # it falls from chest and shoulder blades to the hips instead of following the waist
+    cz = (P2[(np.abs(P2[:, 1] - yP) < .02) & (np.abs(P2[:, 0]) < .05)][:, 2]); cz = (cz.min() + cz.max()) / 2; r = v * [1, 0, 1] - [0, 0, cz]; l = np.linalg.norm(r, axis=1) + 1e-9; y1, y0 = yS - .15, yP - .06; at = lambda y: hullR(np.c_[v[:, 0], np.full(len(v), y), v[:, 2]], cz); a = np.clip((v[:, 1] - y0) / (y1 - y0), 0, 1)
+    th = np.arctan2(v[:, 0], v[:, 2] - cz); w = sm(yS - .07, yS - .19, v[:, 1]) * (1 - sl); fold = .0045 * np.sin(th * 9 + 2.2 * np.sin(th * 2 + 1) + v[:, 1] * 3) * sm(yP + .26, yP - .06, v[:, 1]) + .003 * np.sin((v[:, 1] * 1.0 + np.abs(v[:, 0]) * 1.6) * 62 + np.sign(v[:, 0]) + 2 * np.sin(v[:, 1] * 13)) * sm(yP + .02, yP + .2, v[:, 1]) * sm(.05, .13, np.abs(v[:, 0]))
+    tgt = np.maximum(hullR(v, cz) + .012, .3 * hullR(v, cz) + .7 * (at(y0) * (1 - a) + at(y1) * a) + .012) + fold; v = v + r / l[:, None] * (np.maximum(tgt - l, 0) * w)[:, None]
+    n = vnormals(v, t); v = v + n * (sl * (.007 + .0028 * np.sin(np.abs(v[:, 0]) * 95 + v[:, 1] * 40) + .004 * (n[:, 1] < 0)))[:, None]; bd[:] = False; v = lap(v, 10); v = push(v, t, .0065 + .004 * sl); v = snap(v, t, f)
+    v, t, s = hem(v, t, np.zeros(len(v), int), .006, .002); save('polo', v, t, s, .55 * loose_hem(v, yP + .12, yP - .09) * (np.abs(v[:, 0]) < .3), 3600)
 do('polo', g_polo)
 def g_trousers(name, y, tri):
     v, t, s = art('trousers'); v = roomy(v, .005)
@@ -204,7 +223,9 @@ def g_sabai():
     for _ in range(int(min(200, (.009 / ms_) ** 2 * 4))): V = .5 * V + .5 * (A_ @ V) / d_  # silk falls in soft pleats, not in crumples
     nb = len(v) + len(w); V[:nb] = push(V[:nb], TT[(TT < nb).all(1)], np.r_[.005 + .006 * sm(yS - .26, yS - .18, v[:, 1]), np.full(len(w), .016)]); fr = np.ones(len(V)); fr[np.unique(border(TT))] = 0; fr = (fr * sm(yP + .12, yP + .22, V[:, 1]))[:, None]
     for _ in range(int(min(900, (.018 / ms_) ** 2 * 4))): V += fr * .5 * ((A_ @ V) / d_ - V)
-    save('sabai', V, TT, np.r_[s, r, np.zeros(len(g_), int)], np.r_[np.zeros(len(v) + len(w)), sm(.08, .5, r_.ravel())], 6000)
+    n_ = vnormals(V, TT); H_ = V.copy(); nv_ = len(v); irr = lambda a: .5 * np.sin(a * .43 + 1) + .3 * np.sin(a * .19)  # uneven pleats laid by hand, only in the baked relief
+    a_ = diag(V[nv_:nb]) / .0046; H_[nv_:nb] += n_[nv_:nb] * (.0017 * np.sin(a_ + irr(a_)))[:, None]; a_ = V[:nv_, 1] / .0075 + V[:nv_, 0] * 9; H_[:nv_] += n_[:nv_] * (.0009 * np.sin(a_ + irr(a_)))[:, None]; a_ = u.ravel() / .0046; H_[nb:] += n_[nb:] * (.0017 * np.sin(a_ + irr(a_)))[:, None]
+    save('sabai', H_, TT, np.r_[s, r, np.zeros(len(g_), int)], np.r_[np.zeros(len(v) + len(w)), sm(.08, .5, r_.ravel())], 6000)
     # three regular sheets instead of a reduced mesh: straight hems stay straight on every body
     def cast(o, d, tv):  # outermost hit of every ray on the triangles tv
         a, e1, e2 = tv[:, 0], tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0]; out = np.full(len(o), np.nan)

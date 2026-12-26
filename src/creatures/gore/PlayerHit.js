@@ -18,7 +18,7 @@ let hand = null, root = null, t = -1, len = 1;
 async function build() {
   const [, decal] = await Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/blood/smear_rgba.webp').catch(() => null)]);
   if (decal) decal.wrapS = decal.wrapT = THREE.RepeatWrapping;
-  hand = new HeroHand({ shape: { ...HAND_SHAPES.man, arm: 2.6 }, side: 'R', material: heroSkinMaterial({ tone: [0.56, 0.31, 0.2], pale: 0, vein: 0.12, relief: 0.6, dirt: 0.12, blood: 0.8, seed: 0.6, decal }), twitch: 0.05 });
+  hand = new HeroHand({ shape: { ...HAND_SHAPES.man, arm: 2.6 }, side: 'R', material: heroSkinMaterial({ tone: [0.44, 0.255, 0.17], pale: 0, vein: 0, relief: 0.32, dirt: 0, blood: 0.8, seed: 0.6, decal }), twitch: 0.05 });
   hand.setCurl({ i: 0.12, m: 0.1, r: 0.14, p: 0.2, t: 0.1 }, 100);
   hand.mesh.frustumCulled = false;
   hand.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1))); // fingers to the left, palm to the eyes

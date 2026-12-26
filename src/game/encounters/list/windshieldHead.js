@@ -4,7 +4,7 @@
 // too late to be alive. He blinks: no one there. The glass is only cracked, but some of the blood stays.
 // Never kills. Scheduling: Director._guaranteeHead (once a night, from ride 2, one big scare a ride).
 import * as THREE from 'three';
-import { WindshieldBody, prepareWipeHand, playerHit, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
+import { WindshieldBody, prepareWipeHand, playerHit, prepareSurface, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
 import { faceBlood } from '../../../render/index.js';
 import { audio } from '../../../audio/index.js';
 import { CHARACTERS } from '../../data/characters.js';
@@ -15,7 +15,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export function canStart() {
   const t = S.taxi();
-  if (!t?.glass?.panes?.windshield || !S.cameraInside() || isPaneBroken(t, 'windshield')) return false;
+  if (!t?.glass?.panes?.windshield || !S.cameraInside() || isPaneBroken(t, 'windshield') || t.glass.panes.windshield.uniforms.uHole.value.z > 0) return false;
   if (S.passengerId?.() === 'womanWhite') return false; // she is sitting behind him
   // open road: straight enough for the headlights to find her
   const a = S.roadAhead(10, 0), b = S.roadAhead(55, 0);
@@ -27,10 +27,11 @@ export async function run(E) {
   if (!t) return;
   const body = bodyOf(t), rig = E.g.cameraRig, sim = t.physicsSim;
   const base = CHARACTERS.womanWhite.appearance;
-  const b = E.track(new WindshieldBody({ ...base, id: 'windshieldWoman', ghost: { ...base.ghost, pale: 0.4, wet: 0.5 } }));
+  const b = E.track(new WindshieldBody({ ...base, id: 'windshieldWoman', ghost: { ...base.ghost, pale: 0.6, wet: 1, decay: 0.22 } }));
   const h = b.h;
   E.debug = { b, h };
   prepareWipeHand().catch(() => {});
+  prepareSurface(t); // what the glass and her hair will lie on
   // she stands on the verge, side on, then walks into the lane as the lights reach her
   const v0 = Math.max(6, (t.speedKmh || 30) / 3.6), far = Math.max(26, v0 * 2.7);
   const lane = S.roadAhead(far, -1.55), verge = S.roadAhead(far, -4.4);
@@ -92,7 +93,6 @@ export async function run(E) {
   if (off0) E.until((dt, el) => (rig.extraOffset.copy(off0).add(V(0, -0.035, -0.10).multiplyScalar(Math.exp(-el * 3.2) * Math.sin(Math.min(1, el / 0.22) * Math.PI * 0.5))), el > 1.6), 2).then(() => rig.extraOffset.copy(off0));
   await E.wait(0.09);
   if (!E.alive) return;
-  brk.crackAt({ x: hole.uv[0], y: hole.uv[1] }, { strength: 1, rays: 22, grow: 0.14 });
   brk.pierce(hole);
   t.damage?.dent?.(body.localToWorld(V(0.2, 0.86, -1.5)), 0.05, 0.5);
   t.damage?.breakLight?.(-1, 0.5);
@@ -113,14 +113,14 @@ export async function run(E) {
   audio.radio?.setStatic?.(1);
   E.cleanup(() => audio.radio?.setStatic?.(0));
   setTimeout(() => (radio && E.alive && t.setControl('radio', false), audio.radio?.setStatic?.(0)), 420);
-  t.setCabinOverride(0.22, 0.7); // the dome lamp's contact, shaken loose
+  t.setCabinOverride(0.13, 0.7); // the dome lamp's contact, shaken loose
   const lampAt = new THREE.Object3D();
   lampAt.position.copy(b.eye).add(V(-0.12, 0.2, -0.12));
   body.add(lampAt);
   E.track(lampAt);
-  const lamp = E.track(S.tempLight({ object: lampAt, color: 0xffd9a8, intensity: 0, distance: 2.2, decay: 2, flicker: 'none', glow: false, priority: 9 }));
+  const lamp = E.track(S.tempLight({ object: lampAt, color: 0xc9d6e0, intensity: 0, distance: 2.2, decay: 2, flicker: 'none', glow: false, priority: 9 }));
   E.frame((dt, el) => lamp?.setIntensity?.(lit * (0.86 + 0.14 * Math.sin(el * 31) * Math.sin(el * 7.3))));
-  let lit = 0.26;
+  let lit = 0.12;
   // the passenger: a person cannot look away, a ghost does not mind
   const ph = S.passengerHumanoid(E.ctx), ghost = E.ctx.ride?.data?.identity === 'ghost' || !!ph?.spec?.ghost;
   const headW = new THREE.Vector3();
@@ -132,6 +132,7 @@ export async function run(E) {
   // ---- silence
   let run = 0, drip = 0.6;
   E.frame((dt) => {
+    if (!h.root.visible) return;
     run = Math.min(1, run + dt / 5.5);
     b.bleed?.(run);
     b.headWorld(headW);
@@ -164,12 +165,8 @@ export async function run(E) {
   t.setCabinOverride(0, 0);
   faceBlood.flinch(0.3);
   if (!(await E.wait(0.12))) return;
-  h.root.visible = false;
+  b.hide(); // the hole, the cracks and the blood stay: until the glass is replaced
   held = false;
-  brk.heal();
-  t.glass.panes.windshield.clearBlood();
-  mark('blood_splatter', 0.02, 0.05, { size: 0.8, amount: 0.7, drips: 2, seed: 21 });
-  mark('blood_handprint', -0.31, 0.03, { size: 1, amount: 0.8, light: true, drips: 1, seed: 3 });
   S.sfx('sting_reveal', { volume: 0.25, rate: 0.6 });
   rig?.setFocus?.(null);
   if (!(await E.wait(1.6))) return;

@@ -103,14 +103,6 @@ def crisp(ob, k=1.5, passes=4, lim=0.0045):
     return ob
 
 
-def smooth_loop(a, w, it=2):
-    """Circular moving average of a closed loop of points or normals."""
-    a = np.asarray(a, float)
-    for _ in range(it):
-        a = sum(np.roll(a, k, axis=0) for k in range(-w, w + 1)) / (2 * w + 1)
-    return a
-
-
 def welt(seat, pts, origin, direction, ok, cord=0.0030, name='welt'):
     """Welt cord sewn into the cover along a polyline projected on the seat, plus the thread stitches
     beside it. pts: 3D points before projection; returns [cord, stitches]."""
@@ -474,10 +466,22 @@ class Cabin(ti.Interior):
                     verts.append((side * x, -1.155 + r * math.cos(a), max(0.232, 0.292 + r * math.sin(a))))
             house = new_mesh_obj('wheelhouse', verts, grid_faces(na + 1, len(prof)), smooth=True)
             assign_mat(house, 'carpet')
-            for o in (pan, house):
+            # lower trim of the centre pillar, bowed, its long edges tucked in behind the door cards
+            verts = []
+            for i in range(9):
+                w = 2 * i / 8 - 1
+                for j in range(nv + 1):
+                    z = lerp(0.235, 0.915, j / nv)
+                    y = -0.205 + w * lerp(0.105, 0.032, smoothstep(0.790, 0.842, z))      # narrows to the post at the belt
+                    h = self.E.skin.ray_cast(Vector((side * 0.45, y, z)), Vector((side, 0, 0)))
+                    x = min(abs(h[0].x) if h[0] is not None else 0.76, 0.80) - 0.034 + 0.014 * w * w
+                    verts.append((side * x, y, z))
+            post = new_mesh_obj('post_trim', verts, grid_faces(9, nv + 1), smooth=True)
+            assign_mat(post, 'plastic_dash')
+            for o in (pan, house, post):
                 ti.orient(o, (-side, 0, 0))
                 vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
-            o = join([pan, house], name='quarter_trim_' + ('r' if side > 0 else 'l'))
+            o = join([pan, house, post], name='quarter_trim_' + ('r' if side > 0 else 'l'))
             self.objs[o.name] = o
 
     # ---------------------------------------------------------------------------------

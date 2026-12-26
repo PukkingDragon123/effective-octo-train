@@ -1544,6 +1544,35 @@ def read_glb(path):
     return js, bytearray(binc)
 
 
+def strip_images(path):
+    """Drop every texture of a packed GLB, keeping geometry, uvs and material names (the far car borrows the near
+    car's materials at run time)."""
+    js, binc = read_glb(path)
+    for m in js['materials']:
+        for d in (m, m.get('pbrMetallicRoughness', {})):
+            for k in [k for k in d if k.endswith('Texture')]:
+                del d[k]
+        m.pop('extensions', None)
+    for k in ('images', 'textures', 'samplers'):
+        js.pop(k, None)
+    used = sorted({a['bufferView'] for a in js['accessors'] if 'bufferView' in a})
+    out, views = b'', []
+    for i in used:
+        v = dict(js['bufferViews'][i])
+        o = v.get('byteOffset', 0)
+        v['byteOffset'] = len(out)
+        out += bytes(binc[o:o + v['byteLength']])
+        out += b'\x00' * (-len(out) % 4)
+        views.append(v)
+    for a in js['accessors']:
+        if 'bufferView' in a:
+            a['bufferView'] = used.index(a['bufferView'])
+    js['bufferViews'] = views
+    js['buffers'] = [{'byteLength': len(out)}]
+    js['extensionsUsed'] = [e for e in js.get('extensionsUsed', []) if 'texture' not in e]
+    write_glb(path, js, out)
+
+
 def write_glb(path, js, binc):
     jb = json.dumps(js, separators=(',', ':')).encode('utf8')
     jb += b' ' * ((4 - len(jb) % 4) % 4)

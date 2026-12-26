@@ -495,7 +495,8 @@ class Shell:
         k = np.flatnonzero((s2.m == 'paint_green') & (g[:, 2] > 0.875) & (g[:, 1] < 0.84) & (g[:, 1] > -1.66)
                            & ~((g[:, 1] < -0.06) & (gn[:, 2] > 0.85) & (np.abs(g[:, 0]) < 0.5)))
         ln = s2.sub(k)
-        ln.P = (ln.P - ln.N * 0.013)[:, ::-1]
+        head = (ln.P[..., 1] > -0.12) & (ln.P[..., 2] > 1.2)      # above the windscreen: clear of the screen seal's own flange
+        ln.P = (ln.P - ln.N * np.where(head, 0.0175, 0.013)[..., None])[:, ::-1]
         ln.N = -ln.N[:, ::-1]
         ln.U = ln.U[:, ::-1]
         ln.m[:] = 'plastic_dash'

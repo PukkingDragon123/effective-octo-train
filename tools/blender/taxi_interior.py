@@ -725,35 +725,6 @@ class Interior:
         recalc_normals(ob)
         return ob
 
-    @staticmethod
-    def _bead_proto_full():
-        verts = []
-        rings, segs = 4, 7
-        r = 0.0098
-        verts.append((0, 0, -r))
-        for i in range(1, rings):
-            phi = math.pi * i / rings - math.pi / 2
-            for j in range(segs):
-                th = 2 * math.pi * j / segs
-                verts.append((r * math.cos(phi) * math.cos(th), r * math.cos(phi) * math.sin(th), r * math.sin(phi)))
-        verts.append((0, 0, r))
-        faces = []
-        for j in range(segs):
-            faces.append((0, 1 + (j + 1) % segs, 1 + j))
-        for i in range(rings - 2):
-            for j in range(segs):
-                a = 1 + i * segs + j
-                b = 1 + i * segs + (j + 1) % segs
-                faces.append((a, b, b + segs, a + segs))
-        top = len(verts) - 1
-        for j in range(segs):
-            a = 1 + (rings - 2) * segs + j
-            b = 1 + (rings - 2) * segs + (j + 1) % segs
-            faces.append((a, b, top))
-        ob = new_mesh_obj('bead', verts, faces, smooth=True)
-        recalc_normals(ob)
-        return ob
-
     # ---------------------------------------------------------------------------------
     def door_cards(self):
         E = self.E
@@ -871,6 +842,9 @@ class Interior:
                 z -= 0.022 * ey
                 sag = 0.045 * math.exp(-(((x + 0.46) / 0.13) ** 2 + ((y + 0.82) / 0.13) ** 2))
                 z -= sag
+                h = self.E.skin.ray_cast(Vector((x, y, 1.12)), Vector((0, 0, 1)))     # always under the lined sheet metal
+                if h[0] is not None:
+                    z = min(z, h[0].z - 0.004)
                 verts.append((x, y, z))
         hl = new_mesh_obj('headliner', verts, grid_faces(nx + 1, ny + 1), smooth=True)
         orient(hl, np.array([0, 0, -1]))

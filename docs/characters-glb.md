@@ -37,8 +37,11 @@ python3 tools/characters/textures.py          # skins, hair, parts atlas, eyes -
   other ids blend 2–3 archetypes of the same sex and age band (seeded by the id) plus face-detail axes. Hair styles:
   `long bob bobPlain bobShort ponytail bun braid short crop messy swept shag curls` and `shaved`, `bald`, plus the old
   names (`gray-short` → permed grey curls for women / a thinning crop for men, `pompadour` → swept, `messy` → shaggy
-  under 40, unkempt over). The bun (combed-back strands + a twisted knot) is our own geometry; thinning and balding
-  are shader effects on any style. Encounter ids get defaults (`yaiSpeed`, `nangTani`, `windowGhost`, `phiTaiHong`).
+  under 40, unkempt over). Tied hair (`bun`, `ponytail`, `braid`) has a parted front that falls over the temples; thinning
+  and balding are shader effects on any style. `PEOPLE` in the same file is the table that tells the cast apart: face axes
+  (plus `eyeSpace`, metres), `rest` (resting morphs, given up when an emotion or speech takes over), `brow` (thickness,
+  straightness, lift, distance apart), hair and clothes. Everyone else gets these from the seed. Women's shoulders, neck,
+  jaw and brow ridge are set by `reshape()` in `mhperson.js`; the joints go through the same function. Encounter ids get defaults (`yaiSpeed`, `nangTani`, `windowGhost`, `phiTaiHong`).
 * `mhperson.js`: builds the person (blended positions, joints, fitted proxies, one merged skinned geometry, the
   expression morph texture, the low-poly LOD from MakeHuman's proxy body; a loose top is laid over the trousers or sarong,
   which are cut away underneath) and a skeleton template compatible with
@@ -48,6 +51,8 @@ python3 tools/characters/textures.py          # skins, hair, parts atlas, eyes -
 * `soft.js`: loose cloth and long hair (`h.soft`): a verlet hem of 8 points (shirt tail, skirt, sarong, sabai end) and
   hair chains, driven by the final pose of the frame, pushed out by legs and seat; only near the camera; resets on
   teleport, seat change and LOD change. `h.noSoft = true` turns it off, `h.soft.reset()` settles it.
+* `PlayerBody.js`: his own view draws sleeves, hands, trousers and shoes; neck, torso and shirt front are cut per pixel
+  (`MH_FP`, `uFpCut` in the body shader) and appear only when he looks down at himself (pitch < -0.7). Mirrors see all of him.
 * `facial.js`: direct face controls (`h.face`): `blink(speed)`, `lids`, `jaw`, `lips`, `viseme`, `chew`, `breath`,
   `gaze`; expressions `pain, tired, held, lateSmile, jawTremor` next to the older ones in `setExpression`.
 

@@ -196,14 +196,16 @@ export class Hand {
     }
     this._grip(N.obj);
   }
-  /** the lower right corner of what he holds, in the wallet's space: that is where the right hand takes it */
+  /** the right edge of what he holds, in the wallet's space: thumb and index finger pinch it there */
   _grip(o) {
     const W = this.wallet, E = heldSheet.R;
     if (heldSheet.root !== W || !E) return;
     W.updateWorldMatrix(true, false);
     o.updateWorldMatrix(true, false);
-    W.worldToLocal(o.localToWorld(E.pos.set(NOTE_W * 0.5, -NOTE_H * 0.72, -0.002)));
-    W.worldToLocal(o.localToWorld(E.along.set(NOTE_W * 0.5 - 0.03, -NOTE_H * 0.72 + 0.095, -0.05))).sub(E.pos).normalize();
+    W.worldToLocal(o.localToWorld(E.pos.set(NOTE_W * 0.5 - 0.013, -NOTE_H * 0.2, 0)));
+    W.worldToLocal(o.localToWorld(E.along.set(NOTE_W * 0.5 - 0.013 - 0.045, -NOTE_H * 0.2 + 0.09, 0))).sub(E.pos).normalize();
+    W.worldToLocal(o.localToWorld((E.normal ||= V(0, 0, 0)).set(NOTE_W * 0.5 - 0.013, -NOTE_H * 0.2, -0.1))).sub(E.pos).normalize(); // away from him: the index finger is behind the note
+    E.pinch = true;
     this.corner.position.copy(E.pos);
   }
   _pose(o, f, u, r, pitch, yaw, roll) {

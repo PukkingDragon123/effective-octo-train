@@ -325,7 +325,7 @@ export function assetShelves(id) {
  * world.build(); factories built before it resolves use their procedural fallbacks.
  * opts {ids = all, base = 'assets/props/', onProgress(fraction)} -> Promise<{loaded, failed}>
  */
-// Models only needed further along the ride (the noodle stall, roadside crates): fetched after the
+// Models only needed further along the ride (the congee shop, roadside crates): fetched after the
 // boot set, while the menu is up; the world's background build waits for them (propAssetsLateReady).
 const LATE = new Set(['pot_enamel_01', 'wicker_basket_01', 'wicker_basket_02', 'wooden_cutting_board', 'food_lime_01', 'ceramic_pot', 'plastic_bottle_gallon', 'wooden_crate_02', 'plastic_crate_03', 'carved_wooden_elephant']);
 let lateLoading = null;

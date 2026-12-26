@@ -15,11 +15,6 @@ from vlib import (V, log, new_mesh_obj, grid_faces, sweep, lathe, tube, box, ext
 import taxi_body as tb
 
 
-def _flip_if(ob, cond):
-    if cond:
-        recalc_normals(ob, inside=True)
-
-
 def orient_out(ob, ref_dir):
     """Make face normals point along ref_dir on average."""
     me = ob.data
@@ -39,35 +34,6 @@ class Parts:
     # ---------------------------------------------------------------------------------
     # surface grids in W parameter space
     # ---------------------------------------------------------------------------------
-    def wgrid(self, name, fn, s0, s1, t0, t1, ns, nt, inset, disp=None, t0f=None, t1f=None):
-        """Grid over (s, t) on the body surface, pushed `inset` along -normal (+disp(i,j,s,t))."""
-        E = self.E
-        verts = []
-        for i in range(ns + 1):
-            s = lerp(s0, s1, i / ns)
-            a = t0f(s) if t0f else t0
-            b = t1f(s) if t1f else t1
-            for j in range(nt + 1):
-                t = lerp(a, b, j / nt)
-                p = fn(s, t)
-                loc, n = E.nearest(p)
-                d = inset + (disp(i, j, s, t) if disp else 0.0)
-                verts.append(np.array(loc) - np.array(n) * d)
-        ob = new_mesh_obj(name, verts, grid_faces(ns + 1, nt + 1), smooth=True)
-        return ob
-
-    def frame_at(self, fn, s, t):
-        """(point, normal, tangent_s, tangent_t) on the surface at (s, t)."""
-        E = self.E
-        p = np.array(fn(s, t))
-        ps = np.array(fn(s + 0.004, t)) - np.array(fn(s - 0.004, t))
-        pt = np.array(fn(s, t + 0.02)) - np.array(fn(s, t - 0.02))
-        loc, n = E.nearest(p)
-        n = np.array(n)
-        ts = ps / np.linalg.norm(ps)
-        tt = pt - n * np.dot(pt, n)
-        tt /= np.linalg.norm(tt)
-        return np.array(loc), n, ts, tt
 
     # ---------------------------------------------------------------------------------
     def build(self):

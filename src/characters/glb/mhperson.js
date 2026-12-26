@@ -166,7 +166,28 @@ function positions(recipe) {
       P[o + 2] += m.d[j * 3 + 2] * k;
     }
   }
+  reshape(P, recipe, P);
   return P;
+}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** what the MakeHuman targets do not offer: the distance between the eyes; a woman's narrower shoulders, slimmer neck and jaw,
+ * and a flat brow ridge. P is the shaped body, A the points to move (the body itself, or the joints). */
+function reshape(P, recipe, A) {
+  const L = MH.meta.landmarks, at = (n, k) => P[L[n] * 3 + k], H = at('top', 1) / 1.6;
+  const by = at('brow', 1), bz = at('brow', 2), cy = at('chin', 1), my = at('upperLipEdge', 1), ey = by - 0.02 * H, sp = recipe.face?.eyeSpace || 0;
+  const f = recipe.sex === 'f' && at('top', 1) > 1.38 ? 1 : 0;
+  if (!f && !sp) return;
+  const sh = cy - 0.115 * H; // height of the shoulders in the bind pose
+  for (let o = 0; o < A.length; o += 3) {
+    const x = A[o], y = A[o + 1], z = A[o + 2], a = Math.abs(x), s = Math.sign(x);
+    if (sp && z > bz - 0.07 && Math.abs(y - ey) < 0.05) A[o] += s * sp * Math.exp(-(((a - 0.032) / 0.02) ** 2)) * Math.exp(-(((y - ey) / 0.022) ** 2));
+    if (!f) continue;
+    if (y > sh - 0.24 * H && y < cy) A[o] -= s * 0.016 * H * sstep(0.06, 0.16, a) * sstep(sh - 0.24 * H, sh - 0.06 * H, y); // shoulders
+    const nk = sstep(sh, sh + 0.05 * H, y) * (1 - sstep(cy - 0.012, cy + 0.02, y)) * (1 - sstep(0.07, 0.1, a)); // neck
+    A[o] -= x * 0.07 * nk;
+    if (y > cy - 0.02 && y < my + 0.03 && z < bz - 0.012) A[o] -= x * 0.05 * sstep(0.03, 0.055, a) * (1 - sstep(my, my + 0.03, y)); // jaw angle
+    if (z > bz - 0.03) A[o + 2] -= 0.0022 * Math.exp(-(((y - by - 0.002) / 0.008) ** 2)) * (1 - sstep(0.035, 0.055, a)); // brow ridge
+  }
 }
 function jointsOf(recipe) {
   const d = dec();
@@ -278,11 +299,11 @@ function underOf(keys, P, N) {
 }
 /** a tucked top goes in under the waistband: hugs the skin there; what is further down is dropped */
 function tuckTop(fp, px, P, N, belt) {
-  const drop = new Uint8Array(px.nv);
+  const drop = new Float32Array(px.nv);
   for (let i = 0; i < px.nv; i++) {
     if (Math.abs(fp[i * 3]) > 0.3) continue;
     const under = belt(fp[i * 3], fp[i * 3 + 2]) - fp[i * 3 + 1];
-    if (under > 0.024) drop[i] = 1;
+    if (under > 0.024) drop[i] = 0.67; // only what is wholly below the band goes (keepTri3)
     const k = Math.min(1, Math.max(0, (under + 0.03) / 0.03));
     if (k <= 0) continue;
     for (let j = 0; j < 3; j++) {
@@ -292,7 +313,7 @@ function tuckTop(fp, px, P, N, belt) {
       _tk[j] = P[a] * w0 + P[b] * w1 + P[c] * w2; _tn[j] = nx;
     }
     const l = Math.hypot(_tn[0], _tn[1], _tn[2]) || 1, s = k * k * (3 - 2 * k);
-    for (let j = 0; j < 3; j++) fp[i * 3 + j] += (_tk[j] + (_tn[j] / l) * 0.0024 - fp[i * 3 + j]) * s;
+    for (let j = 0; j < 3; j++) fp[i * 3 + j] += (_tk[j] + (_tn[j] / l) * (0.0024 - Math.min(0.02, 0.3 * Math.max(0, under))) - fp[i * 3 + j]) * s; // sinks in below the band: no corner of it comes through
   }
   return drop;
 }
@@ -339,7 +360,7 @@ function severHead({ index, pos, nor, uv, si, swt, apart, amask, amorph, nbv, ba
 }
 function fitGarment(key, P, N) {
   const px = proxyData(key), fp = fitProxy(px, P);
-  if (/sabai/.test(key)) { evenOut(fp, px, 6); lift(fp, px, P, N, 0.012); return fp; } // free sheets that span hollows
+  if (/sabai/.test(key)) { evenOut(fp, px, 6); lift(fp, px, P, N, 0.01); lift(fp, px, P, N, 0.01); return fp; } // free sheets that span hollows
   const gap = /tank|trousers|shorts/.test(key) ? 0.002 : 0.0045;
   enforceGap(fp, px, P, N, gap);
   evenOut(fp, px, 3);
@@ -577,6 +598,7 @@ export function buildPerson(recipe) {
   const d = dec();
   const P = positions(recipe);
   const J = jointsOf(recipe);
+  reshape(P, recipe, J);
   const HD = HANDS.ready ? buildHands(P, J, recipe) : null;
   const chan = channels();
   const rects = MH.tex?.rects || {};
@@ -618,6 +640,20 @@ export function buildPerson(recipe) {
   const nbv = B.rv.length;
   const keepTri = [];
   const ntri = B.tris.length / 3;
+  // no thigh or hip skin under a skirt: a corner of it can come through a moving fold
+  const sk = parts.find((p) => /^gar_(sarong|skirt|gown)$/.test(p.key));
+  if (sk) {
+    const f = fitProxy(sk.px, P); let y1 = -9, y0 = -9;
+    for (let i = 1; i < f.length; i += 3) y1 = Math.max(y1, f[i]);
+    for (let i = 1; i < P.length; i += 3) y0 = Math.max(y0, P[i]);
+    const at = (i) => { const v = B.rv[B.tris[i]] * 3; return P[v + 1] < y1 - 0.03 && P[v + 1] > y0 * 0.3 && Math.abs(P[v]) < 0.24; };
+    for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
+  }
+  // nor any round the waist of a tucked top, which covers it above the band as the band does below
+  if (recipe.tucked && (recipe.shells || []).some((k) => isGarment(k) && !proxyData(k)?.bottom)) {
+    const b = beltOf(recipe.shells, P), at = (i) => { const v = B.rv[B.tris[i]] * 3; return Math.abs(P[v + 1] - b(P[v], P[v + 2])) < 0.05 && Math.abs(P[v]) < 0.22; };
+    for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
+  }
   // no skin where the trousers were cut away under the shirt
   if (over) {
     const cov = coveredBottom(P, { nv: P.length / 3 }, under), y1 = under.top + 0.01, at = (i) => { const v = B.rv[B.tris[i]]; return cov[v] && P[v * 3 + 1] < y1 && Math.abs(P[v * 3]) < 0.24; };

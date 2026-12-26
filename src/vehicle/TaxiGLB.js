@@ -244,6 +244,17 @@ export function buildTaxiLOD(gltf, ext) {
     for (let q = o; q && q !== root; q = q.parent) lamp = lamp || lamps[q.name];
     o.material = lamp || mats[o.material.userData?.sourceName] || o.material;
   });
+  ext.shell.updateMatrixWorld(true);
+  // small things that glow or stick out are borrowed from the near car, so nothing blinks at the switch
+  for (const n of ['vacant_lamp', 'light_ind_fl', 'light_ind_fr', 'light_ind_rl', 'light_ind_rr', 'light_reverse', 'mirror_housing_l', 'mirror_housing_r']) {
+    const near = ext.shell.getObjectByName(n);
+    near?.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = new THREE.Mesh(o.geometry, o.material);
+      m.applyMatrix4(new THREE.Matrix4().copy(ext.shell.matrixWorld).invert().multiply(o.matrixWorld));
+      root.add(m);
+    });
+  }
   mergeStaticMeshes(root, new Set());
   root.visible = false;
   return root;
@@ -330,6 +341,17 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
     ext.hood = { group: p };
     derived.hood = boxOf(hood).getCenter(new THREE.Vector3());
   }
+  // the bumpers stay separate and turn about their own middle: a hard hit leaves one hanging (Damage.js)
+  ext.bumpers = ['bumper_front', 'bumper_rear'].map(N).filter(Boolean).map((b) => {
+    const p = new THREE.Group();
+    b.parent.add(p);
+    p.position.copy(b.parent.worldToLocal(boxOf(b).getCenter(new THREE.Vector3())));
+    p.updateMatrixWorld(true);
+    p.attach(b);
+    p.name = b.name;
+    b.name = b.name.replace('bumper_', 'skin_');
+    return p;
+  });
 
   // ---- glass panes (geometry baked into the parent; mask uv1 + metric uv generated) -----------------
   const paneNodes = { windshield: 'glass_windshield', rear: 'glass_rear', fl: 'glass_fl', fr: 'glass_fr', rl: 'glass_rl', rr: 'glass_rr', ql: 'glass_ql', qr: 'glass_qr' };

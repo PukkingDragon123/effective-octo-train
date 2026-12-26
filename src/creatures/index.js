@@ -148,7 +148,7 @@ export { createAnimal, createFaceRat, createEgretFlock, EgretFlock, Quadruped, F
 export { paneFrame, panePoint, toBody, dirToBody, bodyOf, humanoidFacing };
 export { DynamicTube, Rope, tubeGeometry } from './util.js';
 export { createCoffin, createKrathong, createFloodWater } from './Ritual.js';
-export { breakPane, isPaneBroken, repairAllPanes, PaneBreak } from './Shatter.js';
+export { breakPane, isPaneBroken, repairAllPanes, prepareSurface, PaneBreak } from './Shatter.js';
 export { MonsterGLB, MONSTER_IDS, preloadMonsters, unloadMonsters, monsterReady, monsterScene };
 export { YaiSpeed, Krasue, Krahang, NangTani, SueaSaming, KhwaiThanu, KongKoi, WireCrawler, ForestGiant, GiantHand, PhiTaiHong, WindowGhost, Pret, pretGeometry, PRET_MOTIONS };
 export { prebuildSculpts } from './sculpt.js';

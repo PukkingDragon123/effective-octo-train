@@ -50,14 +50,14 @@ def comb(kind, r, n):
     else: raise ValueError(kind)
     return tang(d, n)
 def grow(r, t, n, L, N, clear, grav, lift, noise, stick, wave=0., cut=None, attract=None):
-    m = len(r); d = nrm(t + lift[:, None] * n); x = r - n * .0003; pts = [x]; nn = [n]; wg = np.r_[.25, np.linspace(.45, 1.65, N - 1)] if N >= 6 else np.ones(N); wph = rng.uniform(0, 6.3, m); sd0 = np.cross(t, n)
+    m = len(r); d = nrm(t + lift[:, None] * n); x = r - n * .0003; pts = [x]; nn = [n]; wg = np.r_[.25, np.linspace(.45, 1.65, N - 1)] if N >= 6 else np.ones(N); wg = np.array([.25, .42, .6, .7, .75, .82, .9, 1.5, 1.7, 1.7, 1.66]) if N == 11 and np.median(L) > .4 else wg; wph = rng.uniform(0, 6.3, m); sd0 = np.cross(t, n)
     for i in range(N):
         ds = L / N * wg[i]; s = L / N * wg[:i + 1].sum(); g = grav * np.clip(s / .04, .25, 1.5); d = d + UP * -(g * ds / .02 * .22)[:, None] + rng.normal(0, 1, (m, 3)) * (noise * np.sqrt(ds / .02))[:, None] + sd0 * (wave * np.cos(wph + s / .045) * .25)[:, None]
-        if attract is not None: a, k = attract; v = a - x; d = d * (1 - k) + nrm(v) * k
-        sd, ns = surf(x); d = d - ns * ((d * ns).sum(1) * stick * np.exp(-np.maximum(sd - clear, 0) / .02) * (sd < .05))[:, None]; d = nrm(d); xn = x + d * ds[:, None]; sd, ns = surf(xn); c = clear * np.clip(s / (.05 if stick > .7 and N > 4 else .012), .12, 1) + .034 * sm(br[1] - .13, br[1] - .21, xn[:, 1]); push = np.maximum(c - sd, 0); xn = xn + ns * push[:, None]
+        if attract is not None: a, k = attract; k = k if np.isscalar(k) else k[min(i, len(k) - 1)]; v = a - x; d = d * (1 - k) + nrm(v) * k
+        sd, ns = surf(x); d = d - ns * ((d * ns).sum(1) * stick * np.exp(-np.maximum(sd - clear, 0) / .02) * (sd < .05))[:, None]; d = nrm(d); xn = x + d * ds[:, None]; sd, ns = surf(xn); c = clear * np.clip(s / (.05 if stick > .7 and N > 4 else .012), .12, 1) + .032 * sm(br[1] - .08, br[1] - .27, xn[:, 1]); push = np.maximum(c - sd, 0); xn = xn + ns * push[:, None]
         if stick >= .7: xn -= ns * (np.maximum(sd - c, 0) * .8 * (sd < .03) * (xn[:, 1] > br[1] - .02))[:, None]  # combed hair lies on the skull
         if cut is not None: xn = x + (xn - x) * np.clip((x[:, 1] - cut) / np.maximum(x[:, 1] - xn[:, 1], 1e-6), 0, 1)[:, None] * (x[:, 1] > cut)[:, None]  # cut blunt, one length
-        ex = np.abs(xn[:, 0]) - .098 + .02 * np.sin(wph); xn[:, 0] -= np.sign(xn[:, 0]) * np.maximum(ex, 0) * .55 * (xn[:, 1] < br[1] - .1)  # long hair falls before and behind the shoulders, not over them
+        ex = np.abs(xn[:, 0]) - .098 + .02 * np.sin(wph); xn[:, 0] -= np.sign(xn[:, 0]) * np.maximum(ex, 0) * .7 * sm(br[1] - .02, br[1] - .12, xn[:, 1])  # long hair falls before and behind the shoulders, not over them
         if attract is not None: far = np.linalg.norm(xn - a, axis=1) < .02; xn[far] = a + (xn[far] - a) * .9
         d = nrm(xn - x); pts.append(xn); nn.append(ns); x = xn
     return np.stack(pts, 1), np.stack(nn, 1)
@@ -88,8 +88,9 @@ def layer(o, space, kind, L, N, clear, cols, wid, grav=.5, lift=.3, noise=.06, s
     if flt is not None: k = flt(r); r, bi, bw, h = r[k], bi[k], bw[k], h[k]
     n = surf(r)[1]; m = len(r); q = (r - br) * 1000; Ln = (L(r, q, h) if callable(L) else np.full(m, L)) * rng.uniform(.82, 1.12, m); lf = (lift(r, q, h) if callable(lift) else np.full(m, lift)) * rng.uniform(.6, 1.4, m)
     pts, nn = grow(r, comb(kind, r.copy(), n), n, Ln, N, clear * rng.uniform(.6, 1.4, m), np.full(m, grav), lf, np.full(m, noise), stick, wave, cut, attract)
-    if isinstance(kind, str) and kind in ('part', 'partc'):  # no lock across the face
-        k = ~((np.abs(pts[..., 0]) < .058) & (pts[..., 1] < br[1] + .035) & (pts[..., 2] > br[2] - .045)).any(1); pts, nn, bi, bw, m = pts[k], nn[k], bi[k], bw[k], int(k.sum())
+    if attract is not None or (isinstance(kind, str) and kind in ('part', 'partc')):  # no lock across the face
+        fly = ((surf(pts.reshape(-1, 3))[0].reshape(m, -1) > .024) & (pts[..., 1] > br[1] - .05)).any(1)  # nor one that stands off the head
+        k = ~fly & ~((np.abs(pts[..., 0]) < .058) & (pts[..., 1] < br[1] + .035) & (pts[..., 2] > br[2] - .045)).any(1); pts, nn, bi, bw, m = pts[k], nn[k], bi[k], bw[k], int(k.sum())
     if curl:
         t = nrm(pts[:, -1] - pts[:, 0]); a = tang(np.tile([.3, 1., .2], (m, 1)), t); b = np.cross(t, a); u = np.linspace(0, 1, N + 1); ph = rng.uniform(0, 6.3, m)[:, None] + u[None] * rng.uniform(7, 11, m)[:, None] * rng.choice([-1, 1], m)[:, None]; rr = curl * np.clip(u * 3, 0, 1)[None]; pts = pts + (np.cos(ph) * rr)[..., None] * a[:, None] + (np.sin(ph) * rr)[..., None] * b[:, None]
     o.cards(pts, nn, wid * rng.uniform(.75, 1.2, m), rng.choice(cols, m).astype(float), bi, bw, v1=v1, roll=rng.normal(0, roll, m))
@@ -118,14 +119,20 @@ def woman(name, kind, L, cut, clear=.004, vol=1., N=9, wave=.25, hang='loose', f
     x0 = .022 if kind == 'part' else 0; layer(o, .0062, kind, L * .55, 6, .0014, [0, 1], .013, .9, .05, .02, .85, lo=0, cut=cut, flt=lambda r: np.abs(r[:, 0] - x0) < .016)  # dense along the parting
     if fringe: layer(o, .010, [0, br[1] - .02, br[2] + .06], lambda r, q, h: np.full(len(r), .062), 5, .004, [2, 3, 1], .018, .8, .35, .05, .4, lo=0, hi=22, flt=lambda r: (r[:, 2] > br[2] - .06) & (np.abs(r[:, 0]) < .045))
     o.save(name, hang)
-ST['long'] = lambda: woman('long', 'partc', .52, None, N=9, wave=.3)
+ST['long'] = lambda: woman('long', 'partc', .52, None, N=11, wave=.3)
 ST['bob'] = lambda: woman('bob', 'part', .19, br[1] - .125, vol=1.0, N=8, wave=.08)
 ST['bobPlain'] = lambda: woman('bobPlain', 'part', .17, br[1] - .092, vol=1.2, N=7, wave=.1)
 ST['bobShort'] = lambda: woman('bobShort', 'part', .125, br[1] - .070, vol=2.2, N=6, wave=.6)
-def back(name, g, tail):
-    o = Out(); g = np.array(g); ln = lambda r, q, h: np.linalg.norm(r - g, axis=1) * 1.22
-    layer(o, .0128, g, ln, 9, .0016, [0, 0, 1], .025, .1, .06, .02, .9, lo=2, attract=(g, .16), roll=.08); layer(o, .0175, g, ln, 9, .0026, [1, 2, 2], .019, .1, .1, .03, .8, lo=2, attract=(g, .16), roll=.1)
-    layer(o, .029, g, ln, 9, .0034, [3, 4], .014, .1, .06, .02, .8, lo=3, attract=(g, .16)); layer(o, .0070, g, lambda r, q, h: .03 + .025 * rng.random(len(r)), 4, .0010, [4, 5, 7], .010, .15, .06, .04, .85, lo=-2.5, hi=5); layer(o, .03, g, .09, 7, .003, [5], .012, .2, .10, .04, .7, lo=1)
+def back(name, g, tail, kind='partc'):
+    # tied at the back: from the parting down over the temples and the tops of the ears, then back to the knot; a few loose strands frame the face
+    o = Out(); g = np.array(g); ln = lambda r, q, h: np.linalg.norm(r - g, axis=1) * 1.22; fr = lambda r: r[:, 2] > br[2] - .105; bk = lambda r: r[:, 2] < br[2] - .085; lp = lambda r, q, h: np.linalg.norm(r - g, axis=1) * 1.45 + .01
+    x0 = .022 if kind == 'part' else 0; far = lambda r: fr(r) & (np.abs(r[:, 0] - x0) > .0012); P_ = dict(attract=(g, np.r_[.10, .16, .24, .34, .44, .54, .64, .72, .8]))
+    layer(o, .0110, kind, lp, 11, .0030, [0, 0, 1], .024, .12, .08, .02, .85, lo=1.5, flt=far, roll=.08, **P_); layer(o, .0130, kind, lp, 11, .0062, [1, 1, 2], .022, .12, .14, .03, .78, lo=2, wave=.12, flt=far, roll=.12, **P_)
+    layer(o, .021, kind, lp, 11, .0085, [2, 3, 4], .015, .12, .16, .035, .74, lo=2, wave=.2, flt=far, roll=.15, **P_); layer(o, .0075, kind, lambda r, q, h: .035 + .02 * rng.random(len(r)), 3, .001, [4, 7, 5], .010, .5, .15, .1, .8, lo=-2.5, hi=6, flt=fr)
+    layer(o, .0062, kind, .09, 6, .0014, [0, 1], .013, .9, .05, .02, .85, lo=0, flt=lambda r: fr(r) & (np.abs(r[:, 0] - x0) < .016))
+    layer(o, .0105, kind, lambda r, q, h: .15 + .07 * rng.random(len(r)), 8, .003, [5, 6, 4], .0085, .75, .3, .05, .35, lo=0, hi=9, wave=.45, flt=lambda r: (np.abs(r[:, 0]) > .046) & (r[:, 2] > br[2] - .055) & (r[:, 1] > br[1] - .005) & (rng.random(len(r)) < .9))
+    layer(o, .0128, g, ln, 9, .0016, [0, 0, 1], .025, .1, .06, .02, .9, lo=2, attract=(g, .16), roll=.08, flt=bk); layer(o, .0175, g, ln, 9, .0026, [1, 2, 2], .019, .1, .1, .03, .8, lo=2, attract=(g, .16), roll=.1, flt=bk)
+    layer(o, .029, g, ln, 9, .0034, [3, 4], .014, .1, .06, .02, .8, lo=3, attract=(g, .16), flt=bk); layer(o, .0070, g, lambda r, q, h: .03 + .025 * rng.random(len(r)), 4, .0010, [4, 5, 7], .010, .15, .06, .04, .85, lo=-2.5, hi=5, flt=bk)
     bi, bw, r = anchor(g); one = lambda P, nn, w, cols, **k: o.cards(P, nn, w, cols, np.repeat(bi[None], len(P), 0), np.repeat(bw[None], len(P), 0), **k)
     if tail == 'bun':  # a coil: strands wound round a flattened ball, three layers
         c = g + [0, .004, -.022]; m = 120; ax = nrm(np.c_[rng.normal(0, .55, m), rng.normal(0, .55, m), np.ones(m)]); e1 = nrm(np.cross(ax, [0, 1, .1])); e2 = np.cross(ax, e1); ph = rng.uniform(0, 6.3, m)[:, None] + np.linspace(0, 2.4, 9)[None]; h = rng.uniform(-.85, .85, m)[:, None]; R = np.repeat([.026, .029, .031], m // 3)[:, None]
@@ -141,8 +148,8 @@ def back(name, g, tail):
             for a in np.linspace(0, 6.283, 6)[:-1]: d = np.c_[np.full(N, np.cos(a)), np.zeros(N), np.full(N, np.sin(a))]; P = c + d * (.0075 * (1 - .45 * u))[:, None]; one(P[None], d[None], np.full(1, .0125), np.array([float(rng.choice([1, 0, 1]))]), taper=.4)
         m = 10; P = c[-1] + np.c_[rng.normal(0, .004, m), np.zeros(m), rng.normal(0, .004, m)][:, None] + (np.c_[rng.normal(0, .014, m), np.full(m, -.045), rng.normal(0, .008, m)])[:, None] * np.linspace(0, 1, 4)[None, :, None]; one(P, np.tile([0, 0, -1.], (m, 4, 1)), np.full(m, .014), rng.choice([2, 3], m).astype(float))
     o.save(name, 'tail' if tail != 'bun' else None)
-ST['ponytail'] = lambda: back('ponytail', br + np.array([0, .030, -.176]), 'pony')
-ST['bun'] = lambda: back('bun', br + np.array([0, .012, -.180]), 'bun')
+ST['ponytail'] = lambda: back('ponytail', br + np.array([0, .004, -.182]), 'pony', 'part')
+ST['bun'] = lambda: back('bun', br + np.array([0, -.030, -.172]), 'bun')
 ST['braid'] = lambda: back('braid', br + np.array([0, -.040, -.170]), 'braid')
 for k, f in ST.items():
     if not only or k in only: rng = np.random.default_rng(hash(k) % 97 if False else sum(map(ord, k))); f()
