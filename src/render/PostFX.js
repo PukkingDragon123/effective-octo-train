@@ -29,7 +29,7 @@ import { clamp } from '../core/math.js';
 import { FS_VERT, GAUSS_FRAG } from './Painterly.js';
 import { COPY_FRAG, BLOOM_DOWN_FRAG, BLOOM_UP_FRAG, SHAFT_MASK_FRAG, SHAFT_BLUR_FRAG, FINAL_FRAG, OUTPUT_FRAG, AO_FRAG, AO_BLUR_FRAG, MOTION_BLUR_FRAG } from './PostShaders.js';
 import { lensDirtTexture } from './noiseTex.js';
-import { GORE_UNIFORM } from './Blood.js';
+import { faceBlood } from './FaceBlood.js';
 import { GLOBAL_UNIFORMS } from './uniforms.js';
 import { FrameClock, DynamicResolution, AutoQuality } from './Perf.js';
 import { cameraRig } from '../core/CameraRig.js';
@@ -89,13 +89,13 @@ class PostFX {
      *   exposure, bloom, grain, sharpen, saturation, contrast, tint (Color multiply).
      *   (painterly, chroma, vignette: accepted, no effect — those filters are removed.)
      * Absolute: temperature (added), letterbox 0..1, fade 0..1 + fadeColor, horror 0..1, amulet 0..1,
-     *   blur 0..1, distortion 0..1, blood 0..1 (blood splatter + runs on the lens; see bloodSplash()).
+     *   blur 0..1, distortion 0..1, lid 0..1 (eyelids shut); blood in the eyes: bloodSplash().
      */
     this.params = {
       exposure: 1, painterly: 1, bloom: 1, grain: 1, vignette: 1, chroma: 1, sharpen: 1,
       saturation: 1, contrast: 1, temperature: 0, tint: new THREE.Color(1, 1, 1),
       letterbox: 0, fade: 0, fadeColor: new THREE.Color(0, 0, 0), horror: 0, amulet: 0, blur: 0, distortion: 0,
-      blood: 0,
+      lid: 0,
     };
     /** Glass materials sample these (screen-space refraction of the opaque scene). */
     this.glassUniforms = {
@@ -126,7 +126,6 @@ class PostFX {
     this._glassUsed = false;
     this._frame = 0;
     this._flash = { color: new THREE.Color(), t: 0, dur: 1 };
-    this._blood = { splash: 0, age: 99, seed: Math.random(), runT: 0, last: 0 };
     this._w = 0;
     this._h = 0;
     this._ow = 0;
@@ -147,17 +146,9 @@ class PostFX {
     this._flash.dur = Math.max(0.01, duration);
   }
 
-  /**
-   * One-shot blood splatter on the lens (attack / death): jumps to `amount` (0..1) with a
-   * new pattern, holds ~1.5 s, then fades over ~5 s while the runs keep sliding down.
-   * Combined with params.blood (max of both). Reduced by settings.gore = 'reduced'.
-   */
-  bloodSplash(amount = 0.7) {
-    const b = this._blood;
-    b.splash = clamp(amount, 0, 1);
-    b.age = 0;
-    b.seed = Math.random();
-    b.runT = 0;
+  /** Blood in the player's eyes and on his face (FaceBlood.js); he blinks and wipes it away. 0 = clean. */
+  bloodSplash(amount = 0.7, opts) {
+    faceBlood.splash(amount, opts);
   }
 
   _build(renderer) {
@@ -209,7 +200,7 @@ class PostFX {
       tSrc: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 }, uSharp: { value: 0.5 }, uGrain: { value: 0 },
       uFade: { value: 0 }, uFadeColor: { value: new THREE.Color() }, uLetterbox: { value: 0 },
-      uBlood: { value: 0 }, uBloodSeed: { value: 0 }, uBloodRun: { value: 0 }, uGore: GORE_UNIFORM,
+      ...faceBlood.uniforms,
     };
     this.outputUniforms = ou;
     this.matOutput = passMaterial(OUTPUT_FRAG, ou);
@@ -258,6 +249,7 @@ class PostFX {
     dispose(this.shaftA);
     dispose(this.shaftB);
     dispose(this.copyRT);
+    this.glassReady = false;
     dispose(this.glassBlurA);
     dispose(this.glassBlurB);
     dispose(this.aoRT);
@@ -508,6 +500,7 @@ class PostFX {
         g.uDir.value.set(0, (1.2 + it) / this.glassBlurA.height);
         this._pass(renderer, this.matGauss, this.glassBlurA);
       }
+      this.glassReady = true;
       const bg = scene.background;
       const smAuto = renderer.shadowMap.autoUpdate;
       scene.background = null;
@@ -680,19 +673,7 @@ class PostFX {
     ou.uFade.value = P.fade;
     ou.uFadeColor.value.copy(P.fadeColor).convertLinearToSRGB();
     ou.uLetterbox.value = P.letterbox;
-    {
-      const b = this._blood;
-      b.age += dt;
-      const env = b.age < 1.5 ? 1 : Math.max(0, 1 - (b.age - 1.5) / 5);
-      let amt = Math.max(clamp(P.blood ?? 0, 0, 1), b.splash * env);
-      if (amt <= 0.001) b.splash = 0;
-      // runs keep sliding while blood is on screen; a fresh splatter restarts them
-      b.runT = amt > 0.001 ? b.runT + dt : 0;
-      amt *= GORE_UNIFORM.value > 0.5 ? 0.7 : 1;
-      ou.uBlood.value = amt;
-      ou.uBloodSeed.value = b.seed * 97.0;
-      ou.uBloodRun.value = 1 - Math.exp(-b.runT * 0.35);
-    }
+    faceBlood.update(renderer, dt, P.lid);
     this._pass(renderer, this._msaa > 0 ? this.matOutput : this.matOutputFxaa, null);
     if (this.debugView) {
       const tex = { shafts: this.shaftA?.texture, bloom: this.bloomUp[0]?.texture, scene: this.sceneRT.texture, grade: this.gradeRT.texture }[this.debugView];

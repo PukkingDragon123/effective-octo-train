@@ -1,5 +1,5 @@
 // Keyboard remapping on top of core/Input KEY_BINDINGS.
-//   * registers the actions core/Input does not know (pray R, doorLock K, highBeam B)
+//   * registers the actions core/Input does not know (pray R, doorLock K, highBeam B, wallet N)
 //   * settings.keyBindings = { action: [codes] } holds only what the player changed (saved with settings)
 //   * bindKey(action, code) -> { ok, swapped?: action, reason?: 'reserved' }: one key, one action; a key that is
 //     already taken swaps places with the old key, so nothing is ever left unbound
@@ -10,6 +10,7 @@ import { settings } from '../core/Settings.js';
 KEY_BINDINGS.pray ||= ['KeyR'];
 KEY_BINDINGS.doorLock ||= ['KeyK'];
 KEY_BINDINGS.highBeam ||= ['KeyB'];
+KEY_BINDINGS.wallet ||= ['KeyN'];
 
 export const DEFAULT_KEYS = Object.fromEntries(Object.entries(KEY_BINDINGS).map(([a, c]) => [a, c.slice()]));
 

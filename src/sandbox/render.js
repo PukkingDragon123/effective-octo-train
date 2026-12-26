@@ -387,7 +387,7 @@ export default async function ({ engine, cameraRig, params, settings }) {
     scene.add(drop);
     particles.emit('blood', { position: new THREE.Vector3(roadX(-30) - 4.05, 1.25, -29.9), count: 6, radius: 0.03, height: 1.3, groundY: 0.02 });
     if (P('splash', '0') === '1') postfx.bloodSplash(0.85);
-    postfx.params.blood = parseFloat(P('blood', 0));
+    if (P('blood', 0) > 0) postfx.bloodSplash(parseFloat(P('blood', 0)));
   }
 
   // --- painted silhouette flats in the fog (stage-set tree lines) ------------------------------------------------

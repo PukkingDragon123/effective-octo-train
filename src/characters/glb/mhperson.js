@@ -15,7 +15,7 @@ import { EXTRA_BONES } from './assets.js';
 import { HANDS, HAND_FLAG, handPositions, handNormals } from './handpack.js';
 import { MORPH_CHANNELS, NCH, MORPH_TEX_W } from './mhmaterials.js';
 
-const PART = { body: 0, shell: 1, hair: 2, brows: 3, lashes: 4, teeth: 5, tongue: 6, eyes: 7, veil: 8, lod: 0 };
+const PART = { body: 0, shell: 1, hair: 2, lashes: 4, teeth: 5, tongue: 6, garment: 7, veil: 8, lod: 0 };
 const CH_SRC = {
   blinkL: ['fu:eyeBlinkLeft'], blinkR: ['fu:eyeBlinkRight'], wideL: ['fu:eyeWideLeft'], wideR: ['fu:eyeWideRight'],
   squintL: ['fu:eyeSquintLeft', 'fu:cheekSquintLeft'], squintR: ['fu:eyeSquintRight', 'fu:cheekSquintRight'],
@@ -35,7 +35,7 @@ function dec() {
     nb: m.nb,
     b0: arr(m.b0),
     b0j: arr(m.b0joints),
-    body: { rv: arr(m.body.rv), uv: arr(m.body.uv), tris: arr(m.body.tris), base: arr(m.body.baseTris) },
+    body: { rv: arr(m.body.rv), uv: arr(m.body.uv), uvh: arr(m.body.uvh), tris: arr(m.body.tris), base: arr(m.body.baseTris) },
     skinI: arr(m.skin.i),
     skinW: arr(m.skin.w),
     mask: arr(m.mask),
@@ -72,7 +72,7 @@ function proxyData(key) {
   const bw = decodeBindWeights(bwq);
   const off = new Float32Array(offq.length);
   for (let i = 0; i < off.length; i++) off[i] = offq[i] * p.offs;
-  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), trisA: arr(p.tris), hideA: p.hide ? arr(p.hide) : null };
+  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), bottom: BOTTOMS.test(key), trisA: arr(p.tris), auxA: p.aux ? arr(p.aux) : null, slotA: p.slot ? arr(p.slot) : null, hideA: p.hide ? arr(p.hide) : null };
   return d.proxies[key];
 }
 /**
@@ -235,7 +235,44 @@ function enforceGap(fp, px, P, N, minGap) {
   }
 }
 const CLOTH_GAP = 0.004;
+/** height of the waistband all around (24 directions) of the fitted bottom garment, or null */
+function beltOf(keys, P) {
+  const key = (keys || []).find((k) => BOTTOMS.test(k)), px = key && proxyData(key);
+  if (!px) return null;
+  const fp = fitProxy(px, P), y = new Float32Array(24).fill(-1);
+  let cx = 0, cz = 0, n = 0, top = -1;
+  for (let i = 0; i < px.nv; i++) top = Math.max(top, fp[i * 3 + 1]);
+  for (let i = 0; i < px.nv; i++) if (fp[i * 3 + 1] > top - 0.05) { cx += fp[i * 3]; cz += fp[i * 3 + 2]; n++; }
+  cx /= n; cz /= n;
+  const at = (x, z) => ((Math.round((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * 24) % 24) + 24) % 24;
+  for (let i = 0; i < px.nv; i++) { const a = at(fp[i * 3], fp[i * 3 + 2]); y[a] = Math.max(y[a], fp[i * 3 + 1]); }
+  for (let a = 0; a < 24; a++) if (y[a] < top - 0.12) y[a] = Math.max(y[(a + 1) % 24], y[(a + 23) % 24]);
+  return (x, z) => y[at(x, z)];
+}
+/** a tucked top goes in under the waistband: hugs the skin there; what is further down is dropped */
+function tuckTop(fp, px, P, N, belt) {
+  const drop = new Uint8Array(px.nv);
+  for (let i = 0; i < px.nv; i++) {
+    if (Math.abs(fp[i * 3]) > 0.3) continue;
+    const under = belt(fp[i * 3], fp[i * 3 + 2]) - fp[i * 3 + 1];
+    if (under > 0.03) drop[i] = 1;
+    const k = Math.min(1, Math.max(0, (under + 0.022) / 0.026));
+    if (k <= 0) continue;
+    for (let j = 0; j < 3; j++) {
+      const a = px.bi[i * 3] * 3 + j, b = px.bi[i * 3 + 1] * 3 + j, c = px.bi[i * 3 + 2] * 3 + j;
+      const w0 = px.bwd[i * 3], w1 = px.bwd[i * 3 + 1], w2 = px.bwd[i * 3 + 2];
+      const nx = N[a] * w0 + N[b] * w1 + N[c] * w2;
+      _tk[j] = P[a] * w0 + P[b] * w1 + P[c] * w2; _tn[j] = nx;
+    }
+    const l = Math.hypot(_tn[0], _tn[1], _tn[2]) || 1, s = k * k * (3 - 2 * k);
+    for (let j = 0; j < 3; j++) fp[i * 3 + j] += (_tk[j] + (_tn[j] / l) * 0.0008 - fp[i * 3 + j]) * s;
+  }
+  return drop;
+}
+const _tk = [0, 0, 0], _tn = [0, 0, 0];
+const keepTri3 = (drop, a, b, c) => !drop || !(drop[a] && drop[b] && drop[c]);
 const isShell = (key) => /^shell_/.test(key || '');
+const isGarment = (key) => /^gar_/.test(key || '');
 let _cuff = null;
 /** clothes ride the forearm, never the hand: a bent wrist must not drag the cuff along and tear it */
 function cuffBones() {
@@ -370,6 +407,16 @@ function handSkin(d, base, w, ids, wts) {
   for (let k = 0; k < 4; k++) { ids[k] = top[k] ? top[k][0] : 0; wts[k] = top[k] ? top[k][1] / tot : 0; }
 }
 
+// garment slots: 0 top cloth, 1 second cloth, 2 bottom cloth, 3 buttons; + 4 x relief layer
+const BOTTOMS = /^gar_(trousers|shorts|sarong|skirt|gown)$/;
+function garmentAux(px, i, v, aux, amask) {
+  for (let k = 0; k < 2; k++) aux[v * 4 + k] = px.auxA[i * 4 + k] / 8000;
+  aux[v * 4 + 2] = px.auxA[i * 4 + 2] / 30000;
+  aux[v * 4 + 3] = px.auxA[i * 4 + 3] / 30000;
+  const s = px.slotA[i];
+  amask[v] = (s === 0 && px.bottom ? 2 : s) + 4 * px.layer;
+}
+
 // ------------------------------------------------------------------------------------ build
 const personCache = new Map();
 
@@ -393,14 +440,10 @@ export function buildPerson(recipe) {
     const px = proxyData(key);
     if (!px) continue;
     parts.push({ key, px, part: px.part });
-    if (px.hideA && !(recipe.keepSkin || []).includes(key)) for (const t of px.hideA) hide.add(t);
+    if (px.hideA) for (const t of px.hideA) hide.add(t);
   }
   const headParts = [];
-  // hair cards shade as part 2 (photo strand texture); our own procedural bun / combed-back hair is part 9
-  // in the pack (no texture: forcing it to 2 cut it away completely, a bald Sri)
-  const hairPart = (px) => (px.part === 9 ? 9 : PART.hair);
-  if (recipe.hair && proxyData('hair_' + recipe.hair)) headParts.push({ key: 'hair_' + recipe.hair, px: proxyData('hair_' + recipe.hair), part: hairPart(proxyData('hair_' + recipe.hair)) });
-  if (recipe.brows && proxyData('brows_' + recipe.brows)) headParts.push({ key: 'brows_' + recipe.brows, px: proxyData('brows_' + recipe.brows), part: PART.brows, rect: rects['brows_' + recipe.brows] });
+  if (recipe.hair && proxyData('hair_' + recipe.hair)) headParts.push({ key: 'hair_' + recipe.hair, px: proxyData('hair_' + recipe.hair), part: PART.hair });
   if (recipe.lashes && proxyData('lashes_' + recipe.lashes)) headParts.push({ key: 'lashes_' + recipe.lashes, px: proxyData('lashes_' + recipe.lashes), part: PART.lashes, rect: rects['lashes_' + recipe.lashes] });
   if (recipe.veil && proxyData('hair_veil')) headParts.push({ key: 'hair_veil', px: proxyData('hair_veil'), part: PART.veil });
   // teeth + tongue go LAST in the index buffer: a closed or distant mouth draws [0, mouthStart) only
@@ -419,6 +462,7 @@ export function buildPerson(recipe) {
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
   const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4);
   const apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1);
+  const aux = new Float32Array(total * 4); // head: map coordinates + 1; garments: weave coordinates (m), looseness, angle
   const index = [];
   // body normals on the base vertices (all body triangles, hidden ones included)
   const baseN = (() => {
@@ -454,6 +498,7 @@ export function buildPerson(recipe) {
     const l = Math.hypot(nx, ny, nz) || 1;
     nor[i * 3] = nx / l; nor[i * 3 + 1] = ny / l; nor[i * 3 + 2] = nz / l;
     uv[i * 2] = B.uv[i * 2]; uv[i * 2 + 1] = B.uv[i * 2 + 1];
+    if (B.uvh && B.uvh[i * 2] < 65535) { aux[i * 4] = 1 + B.uvh[i * 2] / 60000; aux[i * 4 + 1] = 1 + B.uvh[i * 2 + 1] / 60000; }
     for (let k = 0; k < 4; k++) { si[i * 4 + k] = d.skinI[b * 4 + k]; swt[i * 4 + k] = d.skinW[b * 4 + k] / 255; }
     apart[i] = 0;
     amask[i] = d.mask[b];
@@ -495,11 +540,14 @@ export function buildPerson(recipe) {
   const eyeFit = (() => { const px = proxyData('eyes'); return px ? { px, p: fitProxy(px, P) } : null; })();
   let mouthStart = -1;
   const shellFirst = base;
+  const belt = recipe.tucked ? beltOf(recipe.shells, P) : null;
   for (const pt of parts) {
     const px = pt.px;
     if (pt.mouth && mouthStart < 0) mouthStart = index.length;
     const fp = fitProxy(px, P);
-    if (isShell(pt.key)) { enforceGap(fp, px, P, baseN, CLOTH_GAP); flareCuffs(fp, J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, px, P, baseN); }
+    if (isGarment(pt.key)) enforceGap(fp, px, P, baseN, /tank|trousers|shorts/.test(pt.key) ? 0.002 : 0.0035);
+    else if (isShell(pt.key)) { enforceGap(fp, px, P, baseN, CLOTH_GAP); flareCuffs(fp, J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, px, P, baseN); }
+    const drop = belt && isGarment(pt.key) && !px.bottom ? tuckTop(fp, px, P, baseN, belt) : null;
     const nn = normalsOf(fp, px.trisA, px.weld, px.nv);
     const rect = pt.rect, cuff = isShell(pt.key) ? cuffBones() : null;
     for (let i = 0; i < px.nv; i++) {
@@ -511,6 +559,7 @@ export function buildPerson(recipe) {
       uv[v * 2] = u; uv[v * 2 + 1] = w;
       for (let k = 0; k < 4; k++) { si[v * 4 + k] = cuff ? cuff[px.si[i * 4 + k]] : px.si[i * 4 + k]; swt[v * 4 + k] = px.sw[i * 4 + k] / 255; }
       apart[v] = pt.part;
+      if (px.auxA) garmentAux(px, i, v, aux, amask);
       // morph deltas through the binding (head proxies and shells near the face / neck)
       const a = px.bi[i * 3], b = px.bi[i * 3 + 1], c = px.bi[i * 3 + 2];
       const wa = px.bwd[i * 3], wb = px.bwd[i * 3 + 1], wc = px.bwd[i * 3 + 2];
@@ -522,7 +571,7 @@ export function buildPerson(recipe) {
       }, v);
     }
     const tr = px.trisA;
-    for (let k = 0; k < tr.length; k++) index.push(tr[k] + base);
+    for (let k = 0; k < tr.length; k += 3) if (keepTri3(drop, tr[k], tr[k + 1], tr[k + 2])) index.push(tr[k] + base, tr[k + 1] + base, tr[k + 2] + base);
     base += px.nv;
   }
   weldClothNormals(pos, nor, apart, shellFirst, base);
@@ -530,6 +579,7 @@ export function buildPerson(recipe) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(swt, 4));
   geo.setAttribute('apart', new THREE.BufferAttribute(apart, 1));
@@ -621,10 +671,18 @@ export function buildPerson(recipe) {
     eyeGeo.setIndex(new THREE.BufferAttribute(Uint32Array.from(ballTris), 1));
     eyeGeo.userData.side = Float32Array.from({ length: n }, (_, i) => (fp[i * 3] >= 0 ? 1 : -1));
   }
+  // loose hems (cloth.js): the lowest loose vertex in each of 8 directions, for the top and the bottom garment
+  const hems = [null, null];
+  for (let i = 0; i < total; i++) {
+    if (apart[i] !== PART.garment || aux[i * 4 + 2] < 0.12) continue;
+    const g = amask[i] % 4 === 2 ? 1 : 0, a = Math.round(aux[i * 4 + 3] * 8) % 8;
+    const h = (hems[g] ||= new Array(8).fill(-1));
+    if (h[a] < 0 || aux[i * 4 + 2] > aux[h[a] * 4 + 2]) h[a] = i;
+  }
   const L = MH.meta.landmarks;
   const lm = {};
   for (const [k, v] of Object.entries(L)) lm[k] = new THREE.Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-  const person = { key: recipe.key, recipe, P, J, geo, eyeGeo, eyeCenters, eyeRadius, morphTex, lm, refs: 1, lo: null, bodyGeo: null, noMouth: null };
+  const person = { key: recipe.key, recipe, P, J, geo, eyeGeo, eyeCenters, eyeRadius, morphTex, lm, hems, refs: 1, lo: null, bodyGeo: null, noMouth: null };
   personCache.set(recipe.key, person);
   return person;
 }
@@ -666,6 +724,15 @@ export function personNoMouth(person) {
 }
 
 /** far LOD: the low-poly MakeHuman proxy body + the same clothes and hair (built on demand) */
+function cluster(fp, n, g) {
+  const m = new Map(), rep = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = Math.round(fp[i * 3] / g) + ',' + Math.round(fp[i * 3 + 1] / g) + ',' + Math.round(fp[i * 3 + 2] / g);
+    if (!m.has(k)) m.set(k, i);
+    rep[i] = m.get(k);
+  }
+  return rep;
+}
 export function personLod(person) {
   if (person.lo) return person.lo;
   const r = person.recipe;
@@ -674,18 +741,21 @@ export function personLod(person) {
   if (!px) return (person.lo = person.geo);
   const parts = [{ px, part: 0 }];
   for (const k of r.shells || []) { const s = proxyData(k); if (s) parts.push({ px: s, part: s.part, key: k }); }
-  if (r.hair && proxyData('hair_' + r.hair)) parts.push({ px: proxyData('hair_' + r.hair), part: proxyData('hair_' + r.hair).part === 9 ? 9 : 2 });
+  if (r.hair && proxyData('hair_' + r.hair)) parts.push({ px: proxyData('hair_' + r.hair), part: 2, tris: proxyData('hair_' + r.hair).lodTris * 3 });
   let total = 0;
   for (const p of parts) total += p.px.nv;
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
-  const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4), apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1);
+  const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4), apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1), aux = new Float32Array(total * 4);
   const index = [];
   let base = 0;
   const N = baseNormals(person.P);
+  const belt = r.tucked ? beltOf(r.shells, person.P) : null;
   for (const pt of parts) {
     const fp = fitProxy(pt.px, person.P);
-    if (isShell(pt.key)) { enforceGap(fp, pt.px, person.P, N, CLOTH_GAP); flareCuffs(fp, person.J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, pt.px, person.P, N); }
+    if (isGarment(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.006);
+    else if (isShell(pt.key)) { enforceGap(fp, pt.px, person.P, N, CLOTH_GAP); flareCuffs(fp, person.J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, pt.px, person.P, N); }
     const cuff = isShell(pt.key) ? cuffBones() : null;
+    const drop = belt && isGarment(pt.key) && !pt.px.bottom ? tuckTop(fp, pt.px, person.P, N, belt) : null;
     const nn = normalsOf(fp, pt.px.trisA, pt.px.weld, pt.px.nv);
     pos.set(fp, base * 3);
     nor.set(nn, base * 3);
@@ -693,14 +763,22 @@ export function personLod(person) {
       uv[(base + i) * 2] = pt.px.uvd[i * 2]; uv[(base + i) * 2 + 1] = pt.px.uvd[i * 2 + 1];
       for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = cuff ? cuff[pt.px.si[i * 4 + k]] : pt.px.si[i * 4 + k]; swt[(base + i) * 4 + k] = pt.px.sw[i * 4 + k] / 255; }
       apart[base + i] = pt.part;
+      if (pt.px.auxA) garmentAux(pt.px, i, base + i, aux, amask);
     }
-    for (let k = 0; k < pt.px.trisA.length; k++) index.push(pt.px.trisA[k] + base);
+    // far away the cloth needs no folds: its vertices gather on a 3 cm grid
+    const T = pt.px.trisA, rep = isGarment(pt.key) ? cluster(fp, pt.px.nv, 0.032) : null;
+    for (let k = 0; k < (pt.tris || T.length); k += 3) {
+      if (!keepTri3(drop, T[k], T[k + 1], T[k + 2])) continue;
+      const a = rep ? rep[T[k]] : T[k], b = rep ? rep[T[k + 1]] : T[k + 1], c = rep ? rep[T[k + 2]] : T[k + 2];
+      if (a !== b && b !== c && a !== c) index.push(a + base, b + base, c + base);
+    }
     base += pt.px.nv;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(swt, 4));
   g.setAttribute('apart', new THREE.BufferAttribute(apart, 1));

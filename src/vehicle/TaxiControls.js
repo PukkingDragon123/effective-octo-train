@@ -5,6 +5,7 @@
 import { TaxiMachine } from './meterMachine.js';
 import { resetFare, countFare, drawMeterDisplay } from './meterTaxi.js';
 import { updateGauges, updateLamps } from './meterCluster.js';
+import { drawSegments } from './VehicleTextures.js';
 import { torqueAt } from './CarPhysics.js';
 import * as THREE from 'three';
 import { interact } from '../core/Interact.js';

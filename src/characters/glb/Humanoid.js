@@ -15,6 +15,7 @@ import { clamp, lerp, damp, smoothstep, noise } from '../../core/math.js';
 import { templateFor } from './assets.js';
 import { InstanceRig, CONTRACT_BONES, makeChain, solveTwoBone, makeEndBasis, setEndRotation } from './rig.js';
 import { normalizeSpec, atlasKey } from './look.js';
+import { clothColor } from './color.js';
 import { getAtlas, releaseAtlas, atlasSize } from './atlas.js';
 import { getFaceTexture, releaseFace } from './face.js';
 import { acquireLookGeometry, releaseLookGeometry } from './geometry.js';
@@ -195,7 +196,7 @@ export class HumanoidGLB {
     const tex = MH.tex;
     const skinKey = mhSkinKey(look);
     U.uSkinMap.value = tex.skins[skinKey] || Object.values(tex.skins).find(Boolean) || null;
-    U.uHairMap.value = recipe.hair ? tex.hair['hair_' + recipe.hair] || null : null;
+    U.uHairMap.value = tex.hair;
     U.uPartsMap.value = tex.parts;
     const sc = new THREE.Color(look.skin);
     const avg = tex.skinAvg[skinKey] || [0.6, 0.35, 0.22];
@@ -205,7 +206,11 @@ export class HumanoidGLB {
     const lx = recipe.look || {};
     const male = look.sex === 'm' ? 1 : 0;
     U.uLook.value.set((lx.stubble || 0) * male * (look.child > 0.3 ? 0 : 1), lx.thin || 0, lx.bald || 0, lx.sweat || 0);
-    U.uRoots.value = recipe.hair && !lx.shaved ? 1 - (lx.thin || 0) * 0.4 : 0;
+    U.uRoots.value = lx.shaved ? 0.2 : recipe.hair ? 1 - (lx.thin || 0) * 0.45 : 0;
+    // the relief of an old face by age (faint folds already on the young), blood, pores, brow density
+    const ag = look.age, wr = look.child > 0.3 ? 0.03 : ag < 45 ? 0.1 + 0.2 * Math.max(0, (ag - 20) / 25) : 0.3 + 0.85 * Math.min(1, (ag - 45) / 27);
+    U.uRel.value.set(lx.relief ?? wr * (male ? 1 : 0.82), look.child > 0.3 ? 0.4 : 0.6, look.child > 0.3 ? 0.4 : male ? 1.1 : 0.8, lx.brows ?? (male ? 0.72 : 0.42) - 0.16 * look.old);
+    U.uGrey.value = lx.grey ?? clamp((ag - 42) / 40, 0, 0.85);
     U.uLook2.value.set(look.old, (lx.moustache || 0) * male, male, look.face.wrinkles);
     // hand relief: smooth on children, softer on young women, deeper with age and hard work
     U.uHandK.value.x = (look.child > 0.3 ? 0.35 : male ? 0.95 : 0.7) + look.old * 0.45;
@@ -224,20 +229,13 @@ export class HumanoidGLB {
       U.uGhost2.value.set(this._mhBase.veins, this._mhBase.pupils, gh.decay || 0, this._mhBase.eyeStyle);
       U.uVeil.value.set(this._mhBase.veil, 0, 0, 0);
     }
-    // ---- clothes atlas (procedural painters)
-    const akey = atlasKey(look);
-    this._atlas = getAtlas(look, akey, atlasSize(look));
-    U.uMaskMap.value = this._atlas.mask;
-    // photographed fabric detail per garment (knit tees / singlets / hoodies, poplin shirts, linen,
-    // denim jeans, herringbone slacks, satin; leather shoes)
-    const fab = tex.fabric || {};
-    const FAB = { jersey: 'jersey', knitL: 'jersey', rib: 'jersey', plain: 'poplin', linen: 'linen', twill: 'herringbone', sateen: 'satin' };
-    const o = look.outfit || {};
-    U.uFabTop.value = fab[FAB[o.topFab] || 'poplin'] || null;
-    U.uFabBot.value = fab[o.denim ? 'denim' : FAB[o.botFab] || 'herringbone'] || null;
-    U.uFabShoe.value = fab.leather || null;
-    U.uFabOn.value = U.uFabTop.value && U.uFabBot.value && U.uFabShoe.value ? 1 : 0;
-    this.materials = { body: mhBodyMaterial(U, { map: this._atlas.map, wet: 0.1 + (gh?.wet || 0) * 0.5 }) };
+    // ---- clothes: colours, prints and weave of the cut garments, wear and grime
+    const g = recipe.gar;
+    g.cols.forEach((c, i) => clothColor(U.uGarCol.value[i], c));
+    g.prints.forEach((v, i) => U.uGarPrint.value[i].set(...v));
+    U.uGarK.value.set(...g.k);
+    clothColor(U.uShoeCol.value, look.outfit.shoes === 'sandals' ? '#4a3a2c' : '#2b2624');
+    this.materials = { body: mhBodyMaterial(U, { map: tex.parts, wet: 0.1 + (gh?.wet || 0) * 0.5 }) };
     this.body = new THREE.SkinnedMesh(person.geo, this.materials.body);
     this.body.name = 'body';
     this.body.bind(rig.skeleton, new THREE.Matrix4());
@@ -678,7 +676,7 @@ export class HumanoidGLB {
     releaseLookGeometry(this._geoHi);
     if (this._geoLo) releaseLookGeometry(this._geoLo);
     for (const k in this.held || {}) { this.held[k].cig?.dispose(); this.held[k].phone?.dispose(); }
-    releaseAtlas(this._atlas);
+    if (this._atlas) releaseAtlas(this._atlas);
     releaseFace(this._faceTex);
     for (const m of Object.values(this.materials)) m.dispose();
     this.rig.skeleton.dispose();
@@ -705,9 +703,9 @@ export class HumanoidGLB {
     if (this.isMH) {
       this.person = null;
       this.U = makeMHUniforms(this.t, src.person);
-      for (const k of ['uFat', 'uFaceMap', 'uMaskMap', 'uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFabTop', 'uFabBot', 'uFabShoe', 'uFabOn', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
+      for (const k of ['uFat', 'uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFab', 'uGar', 'uPrint', 'uGarCol', 'uGarPrint', 'uGarK', 'uSway', 'uShoeCol', 'uHead', 'uRel', 'uGrey', 'uRoots', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
       this.materials = {
-        body: mhBodyMaterial(this.U, { map: src._atlas.map, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
+        body: mhBodyMaterial(this.U, { map: MH.tex.parts, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
         eyes: src.person?.eyeGeo ? mhEyeMaterial(this.U, src.materials.eyes.map) : eyeMaterial(this.U, src.materials.eyes.map),
       };
     } else {

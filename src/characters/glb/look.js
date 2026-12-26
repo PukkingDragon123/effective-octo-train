@@ -1,7 +1,7 @@
 // Appearance spec (contract format, src/characters/index.js) -> normalized "look" for the GLB
 // system: shells to merge, fabric/paint parameters, hair, face and ghost parameters.
 import { makeRng, hashString, clamp } from '../../core/math.js';
-import { mix, toHex } from './painter.js';
+import { mix, toHex } from './color.js';
 
 const SKIN_STOPS = [
   [0.0, '#e6bf9f'], [0.25, '#d6a582'], [0.45, '#c08a66'], [0.6, '#a9744f'], [0.8, '#8b5a3c'], [1.0, '#6a412a'],

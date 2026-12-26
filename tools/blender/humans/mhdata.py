@@ -77,3 +77,40 @@ def view(v, t, n, c=None, S=600, box=None, yaw=0, W=None):
     N = np.einsum('hwk,hwkc->hwc', b, m[t[i]]); N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9; l1 = np.array([.55, .55, .63]); sh = np.clip(N @ l1, 0, 1) * .9 + np.clip(N @ np.array([-.8, .1, .3]), 0, 1) * .15 + .06
     C = np.einsum('hwk,hwkc->hwc', b, c[t[i]]) if c is not None else .7
     im = sh[..., None] * C * np.ones(3); im[i < 0] = .12; return (np.clip(im, 0, 1) ** (1 / 1.6) * 255).astype(np.uint8)
+def strands(polys, W, H, cov=None, tone=None, zz=None):
+    """polys: list of (k,5) arrays x, y, width, tone, depth (px) -> coverage, tone, depth images"""
+    st = np.r_[0, np.cumsum([len(q) for q in polys])].astype(np.int32); p = np.ascontiguousarray(np.concatenate(polys), np.float32)
+    cov = np.zeros((H, W), np.float32) if cov is None else cov; tone = np.zeros((H, W), np.float32) if tone is None else tone; zz = np.full((H, W), -1e9, np.float32) if zz is None else zz
+    so().strands(ptr(p), ptr(st), len(polys), W, H, ptr(cov), ptr(tone), ptr(zz)); return cov, tone, zz
+
+
+def loop_sub(t, *attrs):
+    """one Loop step: returns new tris, smoothed first attribute, linearly interpolated others"""
+    n = len(attrs[0]); e = np.sort(np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]], 1); op = np.r_[t[:, 2], t[:, 0], t[:, 1]]; u, inv, c = np.unique(e, axis=0, return_inverse=True, return_counts=True); inv = inv.ravel(); ne = len(u)
+    P = attrs[0]; so_ = np.zeros((ne, P.shape[1])); np.add.at(so_, inv, P[op]); mid = P[u].sum(1); E = np.where((c == 2)[:, None], mid * .375 + so_ * .125, mid * .5)
+    A = coo_matrix((np.ones(2 * ne), (np.r_[u[:, 0], u[:, 1]], np.r_[u[:, 1], u[:, 0]])), (n, n)).tocsr(); k = np.asarray(A.sum(1)).ravel(); b = 1 / np.maximum(k, 1) * (5 / 8 - (3 / 8 + np.cos(2 * np.pi / np.maximum(k, 1)) / 4) ** 2); V = P * (1 - k * b)[:, None] + (A @ P) * b[:, None]
+    be = u[c == 1]; bd = np.zeros(n, bool); bd[be] = True; sb = np.zeros_like(P); np.add.at(sb, be[:, 0], P[be[:, 1]]); np.add.at(sb, be[:, 1], P[be[:, 0]]); V[bd] = P[bd] * .75 + sb[bd] * .125
+    m = inv.reshape(3, -1).T + n; T = np.r_[np.c_[t[:, 0], m[:, 0], m[:, 2]], np.c_[t[:, 1], m[:, 1], m[:, 0]], np.c_[t[:, 2], m[:, 2], m[:, 1]], m]
+    return [T, np.r_[V, E]] + [np.r_[a, a[u].mean(1)] for a in attrs[1:]]
+
+
+# ------------------------------------------------------------------ writing the pack back (unused sections are dropped)
+def put(a, t):
+    a = np.asarray(a); return {'_a': a.astype(T[t]).ravel(), 't': t}
+def save(pack, d=PACK):
+    out = bytearray()
+    def walk(x):
+        if isinstance(x, dict):
+            if '_a' in x or ('o' in x and 'n' in x and 't' in x):
+                a = x['_a'] if '_a' in x else pack.arr(x)
+                while len(out) % 4: out.append(0)
+                r = {'o': len(out), 'n': int(a.size), 't': x['t']}; out.extend(a.tobytes()); return r
+            return {k: walk(v) for k, v in x.items()}
+        return [walk(v) for v in x] if isinstance(x, list) else x
+    m = walk(pack.m); open(d + '/mh.bin', 'wb').write(out); json.dump(m, open(d + '/mh.json', 'w'), separators=(',', ':')); print('pack', round(len(out) / 1e6, 2), 'MB')
+def proxy(pack, kind, part, pos, uv, tris, bi, bw, si, sw, uvspace='atlas', weld=None, extra=None):
+    """bound mesh: pos = sum bw P[bi] + S * off (same scheme as the MakeHuman proxies, reference body B0)"""
+    ref = pack.m['proxies']['eyes']; n = len(pos); off = pos - np.einsum('nk,nkc->nc', bw, pack.b0[bi]); s = float(np.abs(off).max() / 32000) or 1e-9; q = np.round(np.clip(bw, 0, 1) * 65535).astype(int)
+    pr = extra.pop('pairs') if extra and 'pairs' in extra else ref['pairs']; rf = extra.pop('ref') if extra and 'ref' in extra else [abs(pack.b0[a][i] - pack.b0[b][i]) for i, (a, b) in enumerate(pr)]
+    return {'kind': kind, 'part': part, 'nv': n, 'ntris': len(tris), 'offs': s, 'pairs': pr, 'ref': rf, 'uvspace': uvspace, 'uv': put(np.round((np.asarray(uv) + .25) / 1.5 * 65535), 'u16'), 'bi': put(bi, 'u16'), 'bw': put(q, 'u16'),
+            'off': put(np.round(off / s), 'i16'), 'si': put(si, 'u8'), 'sw': put(np.round(np.asarray(sw) * 255), 'u8'), 'weld': put(np.arange(n) if weld is None else weld, 'u16'), 'tris': put(tris, 'u16'), **(extra or {})}

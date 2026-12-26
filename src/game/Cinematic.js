@@ -14,7 +14,7 @@ export const cine = {
     if (to < 0.1 && p.fade > 0.95) {
       // nothing is shown before its pictures are there (decoded near the camera, render/textureStream.js)
       const mine = (this._fadeNo = (this._fadeNo || 0) + 1);
-      return texturesReady({ radius: 90, timeout: 4 }).then(() => (mine === this._fadeNo ? tween(p, 'fade', to, duration, easeInOut, { real: true }) : undefined));
+      return texturesReady({ radius: 90, timeout: (g.engine?.time ?? 0) < 20 ? 15 : 4 }).then(() => (mine === this._fadeNo ? tween(p, 'fade', to, duration, easeInOut, { real: true }) : undefined));
     }
     this._fadeNo = (this._fadeNo || 0) + 1;
     return tween(p, 'fade', to, duration, easeInOut, { real: true });

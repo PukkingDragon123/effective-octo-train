@@ -8,18 +8,7 @@
   "old_f": "skin_old_f.jpg"
  },
  "hair": {
-  "hair_long": "hair_long.webp",
-  "hair_bob": "hair_bob.webp",
-  "hair_bobPlain": "hair_bobPlain.webp",
-  "hair_bobShort": "hair_bobShort.webp",
-  "hair_ponytail": "hair_ponytail.webp",
-  "hair_braid": "hair_braid.webp",
-  "hair_short": "hair_short.webp",
-  "hair_crop": "hair_crop.webp",
-  "hair_messy": "hair_messy.webp",
-  "hair_swept": "hair_swept.webp",
-  "hair_shag": "hair_shag.webp",
-  "hair_curls": "hair_curls.webp"
+  "atlas": "hair_atlas.webp"
  },
  "parts": {
   "brows_thin": [
@@ -104,5 +93,25 @@
    0.2858,
    0.1596
   ]
- }
+ },
+ "head": [
+  "head_rel.webp",
+  "head_tone.webp",
+  "head_hair.webp"
+ ],
+ "garments": [
+  "gar_gown.webp",
+  "gar_polo.webp",
+  "gar_robe.webp",
+  "gar_sabai.webp",
+  "gar_sarong.webp",
+  "gar_shirtLT.webp",
+  "gar_shirtL.webp",
+  "gar_shirtS.webp",
+  "gar_shirtT.webp",
+  "gar_shorts.webp",
+  "gar_skirt.webp",
+  "gar_tank.webp",
+  "gar_trousers.webp"
+ ]
 }

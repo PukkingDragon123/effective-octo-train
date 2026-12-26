@@ -114,3 +114,18 @@ Rusty Metal 04 scan's own wear pattern into gold leaf over red lacquer):
 | Thai Female Sandstone Sculpture (standing servant) | https://sketchfab.com/3d-models/85a7ec2cc3f844d9bb02c5dae0f29b70 | Casper | CC BY 4.0 (decimated, re-graded) |
 | 10th C CE Thai Seated Buddha (ruined temple) | https://sketchfab.com/3d-models/2d214e38f3bf4735a6757ea8cef3ae48 | Minneapolis Institute of Art | CC0 (decimated, re-graded) |
 | Pont Khmer (details), a photogrammetry scan of a naga balustrade head | https://sketchfab.com/3d-models/3234244c7aac4e6ea7b0b9763140a1be | Minuit | CC BY 4.0 (decimated, re-graded) |
+
+## Money and the wallet (`public/assets/props/economy/`)
+
+Built by `tools/economy/build_notes.py`. The bank ("ธนาคารพนาวัน"), its notes and its coins are invented: no portrait,
+no Garuda, nothing copied from a real note or coin. Text is set in the game fonts.
+
+| used for | source | author(s) | licence |
+|---|---|---|---|
+| Lathe-work bands, rosettes, panels and numerals (notes, coin reliefs): object ids 393955, 393961, 393965, 393967, 393969, 393970, 393971, 393973, 393974, 393985, 393990 | https://www.metmuseum.org/art/collection/search/393955 (same address, other ids) | Banknote motifs attributed to Cyrus Durand and Asher B. Durand, about 1824–42; The Metropolitan Museum of Art | Open Access, CC0 |
+| Vignettes (river, elephants, caravan, cart, house, fields, gulf) and the elephant watermark | https://www.gutenberg.org/ebooks/46559 and https://www.gutenberg.org/ebooks/46560 | Henri Mouhot, *Travels in the Central Parts of Indo-China* (1864), engravings after his sketches by Sabatier, Bocourt and others | Public domain |
+| Creased note paper (Paper003), joss paper (Paper006), gold leaf (Foil002), wallet leather and coin scratches (Leather014) | https://ambientcg.com/view?id=Paper003 (same address, other ids) | ambientCG (Lennart Demes) | CC0 1.0 |
+| Paper stains and torn edges, blood, leaf, amulet card | already in the game | see `ui.md`, `textures.md` and the lists above | as listed there |
+
+The garage's shop goods are the Poly Haven models listed above (`oil_tin`, `plastic_jerrycan`, `metal_jerrycan`,
+`lightbulb_01`, `worn_metal_rack`, `can_rusted`).

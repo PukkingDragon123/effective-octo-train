@@ -14,8 +14,8 @@
 //   LightPool.js  pooled real lights + glows + ground pools + flicker; Beams.js volumetric cones
 //   Particles.js  GPU instanced particle emitters
 //   Silhouette.js silhouetteMaterial: fog-aware painted 2D flats (distant tree lines)
-//   Blood.js      bloodDecalMaterial, gore level (settings.gore), lens splatter GLSL for PostFX
-//   BloodDecals.js photo-based CC0 blood decals for 2D canvases (glass) and 3D decals
+//   Blood.js      bloodDecalMaterial (scanned stains), runs as geometry, gore level (settings.gore)
+//   BloodSim.js   liquid blood on a pane: GPU height field + running drops (car glass, the player's eyes)
 //   BloodFX.js    3D blood: sprays that fall, splash and pool; runs that creep down surfaces
 import * as THREE from 'three';
 import { GLOBAL_UNIFORMS, SHADER_GLOBALS, injectGlobals } from './uniforms.js';
@@ -27,9 +27,10 @@ import { lightPool, LIGHT_ACCENTS } from './LightPool.js';
 import { particles } from './Particles.js';
 import { createVolumetricBeam } from './Beams.js';
 import { silhouetteMaterial } from './Silhouette.js';
-import { bloodDecalMaterial, GORE_UNIFORM } from './Blood.js';
-import { paintBloodDecal, bloodDecalImage, preloadBloodDecals, whenBloodDecalsReady, bloodDecalTexture } from './BloodDecals.js';
+import { bloodDecalMaterial, bloodLiquidMaterial, bloodRunMesh, GORE_UNIFORM } from './Blood.js';
+import { BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas } from './BloodSim.js';
 import { bloodFX } from './BloodFX.js';
+import { faceBlood } from './FaceBlood.js';
 import { brushTexture, canvasTexture, glowTexture } from './noiseTex.js';
 import { RENDER_CAPS, captureCaps, crispTexture, crispMaterialTextures } from './caps.js';
 import { installShadowBudget } from './Shadows.js';
@@ -44,7 +45,7 @@ export {
   GLOBAL_UNIFORMS, SHADER_GLOBALS, injectGlobals,
   paintedMaterial, foliageMaterial, skinMaterial, glowMaterial, setPaintedParams, getWindDepthMaterial, applyWindShadows, setMaterialDebug,
   postfx, sky, lightPool, particles, createVolumetricBeam, silhouetteMaterial, bloodDecalMaterial, GORE_UNIFORM, LIGHT_ACCENTS,
-  paintBloodDecal, bloodDecalImage, preloadBloodDecals, whenBloodDecalsReady, bloodDecalTexture, bloodFX,
+  bloodLiquidMaterial, bloodRunMesh, BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas, bloodFX, faceBlood,
   brushTexture, canvasTexture, glowTexture,
   RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
   slimScenery, streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,

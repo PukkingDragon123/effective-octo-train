@@ -1,4 +1,4 @@
-import { BLOOD_OVERLAY_GLSL } from './Blood.js';
+import { FACE_BLOOD_GLSL } from './FaceBlood.js';
 
 // Bloom, light shafts, copy and final-grade shaders for PostFX.
 
@@ -406,7 +406,7 @@ uniform float uFade;
 uniform vec3 uFadeColor;
 uniform float uLetterbox;
 varying vec2 vUv;
-${BLOOD_OVERLAY_GLSL}
+${FACE_BLOOD_GLSL}
 vec3 T(vec2 o) { return texture2D(tSrc, vUv + o * uTexel).rgb; }
 float L(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
@@ -448,8 +448,8 @@ void main() {
     vec3 s = (win * w + col) / (1.0 + 4.0 * w);
     col = clamp(s, 0.0, 1.0);
   }
-  // ---- blood on the lens (death / attacks): painterly splatter, thick dried rims, runs ---------
-  if (uBlood > 0.001) col = applyBlood(col, vUv);
+  // ---- blood in the player's eyes, the lids
+  if (uFace.x > 0.5 || uFace.y > 0.001) col = faceBlood(col, vUv);
   // ---- film grain: fine, sharp (one value per screen pixel, new every frame), luminance only,
   //      strongest in the mid-tones; added after sharpening so it is never amplified
   if (uGrain > 0.0) {

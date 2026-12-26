@@ -1,11 +1,12 @@
-// Blood & gore: shared gore level, pooled / smeared blood decal material and the GLSL for
-// the on-screen splatter used by PostFX (params.blood / bloodSplash()).
+// Blood on solid things (skin, cloth, seats, dash, road): the gore level and the decal material.
+// Shapes come only from scans (BloodSim.js BLOOD_TILES); this file only lights them.
 // settings.get('gore'): 'full' (default) | 'reduced' (darker, less saturated, sparser).
 import * as THREE from 'three';
 import { settings } from '../core/Settings.js';
 import { paintedMaterial } from './Materials.js';
+import { BLOOD_TILES, loadBloodScans } from './BloodSim.js';
 
-/** 0 = full gore, 1 = reduced. Shared by decals, the blood particle type and PostFX. */
+/** 0 = full gore, 1 = reduced. Shared by decals, the glass and the blood particles. */
 export const GORE_UNIFORM = { value: 0 };
 const readGore = () => {
   GORE_UNIFORM.value = (settings.get('gore') ?? 'full') === 'reduced' ? 1 : 0;
@@ -16,224 +17,115 @@ settings.onChange(({ key }) => {
 });
 export const goreReduced = () => GORE_UNIFORM.value > 0.5;
 
-// ---------------------------------------------------------------------------
-// Blood decal (pool + smear) — a wet, glossy painted MeshStandardMaterial.
-// ---------------------------------------------------------------------------
-const DECAL_VERT = /* glsl */ `
+const NONE = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+NONE.needsUpdate = true;
+const PARS = /* glsl */ `
 varying vec2 vBloodUv;
-`;
-const DECAL_FRAG_PARS = /* glsl */ `
-varying vec2 vBloodUv;
-uniform vec4 dlbBlood;   // x seed, y smear, z wetness, w coverage
+uniform sampler2D tBloodScan;
+uniform vec4 uBloodTile;
+uniform vec4 uBloodP;  // x amount, y dried 0..1, z spread 0..1 (from the middle out), w soaked in (cloth) 0..1
 uniform float dlbGore;
-float dlbBloodThick = 0.0;
-float dlbBloodRim = 0.0;
+float bT = 0.0;
+float bloodT(vec2 uv) {
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+  float t = texture2D(tBloodScan, vec2(uBloodTile.x + uv.x * uBloodTile.z, 1.0 - uBloodTile.y - (1.0 - uv.y) * uBloodTile.w)).r;
+  return max(0.0, t - 0.03 - (1.0 - uBloodP.z)) * uBloodP.x;
+}
 `;
-// shape in uv space: an irregular pool, satellite drops, a smear dragged toward +u
-const DECAL_SHAPE = /* glsl */ `
+const MAP = /* glsl */ `
+  bT = bloodT(vBloodUv);
+  float bCov = smoothstep(0.015, 0.10, bT);
+  if (bCov < 0.01) discard;
   {
-    float sd = dlbBlood.x;
-    float smear = dlbBlood.y;
-    float cover = dlbBlood.w * (1.0 - dlbGore * 0.3);
-    vec2 p = vBloodUv * 2.0 - 1.0;
-    // pool: sits toward -u when smeared
-    vec2 pc = p - vec2(-0.45 * smear, 0.0);
-    pc.x /= 1.0 - 0.45 * smear;
-    float ang = atan(pc.y, pc.x);
-    float r = length(pc);
-    float edge = (0.5 + 0.28 * cover) * (1.0 + 0.22 * (dlbFbm2(vec2(ang * 1.6, sd * 3.1)) - 0.5) + 0.1 * (dlbNoise2(pc * 7.0 + sd) - 0.5));
-    float pool = smoothstep(edge, edge - 0.025, r);
-    float thick = smoothstep(edge, edge * 0.35, r);
-    // smear: streaky drag marks toward +u, thinning out
-    float sm = 0.0;
-    if (smear > 0.0) {
-      float u = clamp((p.x + 0.45 * smear) / 1.4, 0.0, 1.0);
-      float band = smoothstep(0.55 - u * 0.25, 0.2 - u * 0.15, abs(p.y + 0.06 * sin(p.x * 3.0 + sd)));
-      float streak = smoothstep(0.38, 0.62, dlbNoise2(vec2(p.x * 1.3, p.y * 16.0 + sd * 7.0)));
-      float broken = smoothstep(0.25, 0.55, dlbNoise2(vec2(p.x * 4.0 + sd, p.y * 3.0)));
-      sm = band * mix(streak, 1.0, 0.25) * (1.0 - smoothstep(0.55, 1.0, u)) * smear * broken * step(-0.6, p.x);
-    }
-    // satellite drops
-    float drops = 0.0;
-    {
-      vec2 g = p * 7.0 + sd * 3.0;
-      vec2 ci = floor(g);
-      vec2 f = fract(g) - 0.5;
-      float h = dlbHash12(ci + sd);
-      vec2 o = (vec2(dlbHash12(ci + 3.7), dlbHash12(ci + 9.1)) - 0.5) * 0.5;
-      float rr = 0.08 + 0.16 * dlbHash12(ci + 1.3);
-      float near = smoothstep(1.0, 0.45, length(p));
-      drops = step(1.0 - 0.28 * near * (1.0 - dlbGore * 0.6), h) * smoothstep(rr, rr * 0.6, length(f - o));
-    }
-    float a = max(max(pool, sm), drops);
-    if (a < 0.02) discard;
-    dlbBloodThick = max(thick, max(sm * 0.45, drops * 0.6));
-    dlbBloodRim = a * (1.0 - smoothstep(0.0, 0.18, thick)) * pool;
-    // fresh dark crimson in the middle, almost black-brown dried rim, darker / greyer when reduced
-    vec3 fresh = mix(vec3(0.085, 0.003, 0.005), vec3(0.04, 0.0015, 0.003), dlbBloodThick);
-    vec3 dried = vec3(0.022, 0.004, 0.003);
-    vec3 bc = mix(fresh, dried, dlbBloodRim * 0.8);
-    bc = mix(bc, vec3(dot(bc, vec3(0.3, 0.59, 0.11))) * vec3(1.3, 0.8, 0.8), dlbGore * 0.5) * (1.0 - dlbGore * 0.35);
-    diffuseColor.rgb = bc * diffuseColor.rgb;
-    diffuseColor.a *= a;
+    float thick = smoothstep(0.05, 0.6, bT);
+    vec3 wetC = mix(vec3(0.20, 0.009, 0.008), vec3(0.036, 0.0016, 0.002), thick);
+    vec3 dryC = mix(vec3(0.115, 0.036, 0.021), vec3(0.030, 0.011, 0.008), thick);
+    vec3 bc = mix(wetC, dryC, uBloodP.y);
+    bc = mix(bc, bc * 0.62, uBloodP.w);
+    if (dlbGore > 0.5) bc = mix(bc, vec3(dot(bc, vec3(0.34, 0.5, 0.16))), 0.4) * 0.6;
+    diffuseColor.rgb *= bc;
+    diffuseColor.a *= bCov * mix(0.72, 1.0, thick);
   }
 `;
-const DECAL_ROUGH = /* glsl */ `
-  roughnessFactor = mix(0.55, mix(0.18, 0.07, dlbBlood.z), smoothstep(0.0, 0.5, dlbBloodThick));
-  roughnessFactor = mix(roughnessFactor, 0.7, dlbBloodRim * 0.6);
+const NORMAL = /* glsl */ `
+  {
+    // the liquid stands above the surface: a full edge, a level middle
+    vec2 dH = vec2(dFdx(bT), dFdy(bT)) * 0.0016 * (1.0 - uBloodP.w) * (1.0 - 0.6 * uBloodP.y);
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
+    float fd = dot(sx, R1) * faceDirection;
+    normal = normalize(abs(fd) * normal - sign(fd) * (dH.x * R1 + dH.y * R2));
+  }
 `;
 
 /**
- * Pooled / smeared blood for roads and floors: put it on a flat quad (PlaneGeometry rotated
- * flat, a few cm above the surface; uv 0..1 spans the decal). Wet sheen comes from real
- * lights (headlights) and the env term (nearest lamps). Transparent, no depth write,
- * polygon offset. opts: { color=0xffffff (multiplier), seed (0..1 shape variant), smear=0
- * (0..1 drag marks toward +u), wetness=1 (gloss), coverage=1, opacity=1, name }.
- * Live tweak: `mat.userData.uniforms.dlbBlood.value` (x seed, y smear, z wetness, w coverage).
+ * A blood stain from a scan. Use on a quad (uv 0..1) or a DecalGeometry; transparent, no depth write.
+ * opts { tile='pool', amount=1, dried=0, spread=1, cloth=0, polygonOffset... }. Live: `m.userData.blood` (Vector4).
  */
 export function bloodDecalMaterial(opts = {}) {
-  const blood = new THREE.Vector4(opts.seed ?? Math.random(), opts.smear ?? 0, opts.wetness ?? 1, opts.coverage ?? 1);
-  const extra = { dlbBlood: { value: blood }, dlbGore: GORE_UNIFORM };
+  const P = new THREE.Vector4(opts.amount ?? 1, opts.dried ?? 0, opts.spread ?? 1, opts.cloth ?? 0);
+  const T = BLOOD_TILES[opts.tile || 'pool'];
+  const own = { tBloodScan: { value: NONE }, uBloodTile: { value: new THREE.Vector4(T[1], T[2], T[3], T[4]) }, uBloodP: { value: P }, dlbGore: GORE_UNIFORM };
+  loadBloodScans().then((A) => (own.tBloodScan.value = A[T[0]] || NONE));
   const m = paintedMaterial({
-    color: opts.color ?? 0xffffff,
-    roughness: 0.2,
-    metalness: 0,
-    brush: 0.25,
-    wet: 0,
-    puddles: 0,
-    envReflect: 0.6,
-    transparent: true,
-    opacity: opts.opacity ?? 1,
-    depthWrite: false,
-    name: opts.name ?? 'bloodDecal',
-    _key: 'blood',
-    _patch: (shader) => {
-      Object.assign(shader.uniforms, extra);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n' + DECAL_VERT)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBloodUv = uv;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + DECAL_FRAG_PARS)
-        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + DECAL_SHAPE)
-        .replace('#include <lights_physical_fragment>', DECAL_ROUGH + '\n#include <lights_physical_fragment>')
-        // headlight fill: the crimson still reads at grazing angles in the beam
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * dlbHeadlightColor * (dlbHeadlightAt(vDlbWP) * 45.0);')
-        // reflections in the film pick up the blood's colour (reads as blood, not as a puddle)
-        .replace('#include <lights_fragment_end>', '  radiance *= mix(vec3(1.0), vec3(0.85, 0.3, 0.3), 1.0 - dlbGore * 0.4);\n#include <lights_fragment_end>');
+    color: 0xffffff, roughness: 0.2, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 0.8, transparent: true, depthWrite: false,
+    name: opts.name ?? 'bloodDecal', _key: 'bloodScan',
+    _patch: (sh) => {
+      Object.assign(sh.uniforms, own);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBloodUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBloodUv = uv;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + PARS)
+        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n' + MAP)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + NORMAL)
+        .replace('#include <lights_physical_fragment>', 'roughnessFactor = mix(mix(0.30, 0.07, smoothstep(0.03, 0.3, bT)), 0.78, max(uBloodP.y * 0.9, uBloodP.w));\n#include <lights_physical_fragment>');
     },
   });
-  Object.assign(m.userData.uniforms, extra);
+  m.userData.blood = P;
   m.polygonOffset = true;
-  m.polygonOffsetFactor = -2;
+  m.polygonOffsetFactor = -3;
   m.polygonOffsetUnits = -4;
   return m;
 }
 
-// ---------------------------------------------------------------------------
-// Screen-space splatter (OUTPUT pass). Display-referred colours.
-// ---------------------------------------------------------------------------
-export const BLOOD_OVERLAY_GLSL = /* glsl */ `
-uniform float uBlood;     // 0..1 effective amount
-uniform float uBloodSeed;
-uniform float uBloodRun;  // 0..1 drip run progress
-uniform float uGore;      // 0 full, 1 reduced
-// x coverage, y thickness, z thick rim (meniscus), w run mask
-vec4 bloodField(vec2 uv, float amt) {
-  float aspect = uRes.x / uRes.y;
-  vec2 p = vec2(uv.x * aspect, uv.y);
-  float sd = uBloodSeed;
-  float ex = min(uv.x, 1.0 - uv.x) * aspect, ey = min(uv.y, 1.0 - uv.y);
-  float e = min(ex, ey);
-  float corner = 1.0 - smoothstep(0.0, 0.55, length(vec2(ex, ey)));
-  float n = dlbFbm2(p * 1.9 + sd * 13.1);
-  float n2 = dlbNoise2(p * 9.0 + sd * 3.7);
-  // irregular base: a broken edge band (heavier in the corners and along the top)
-  float F = (1.0 - smoothstep(0.0, 0.26, e)) * 0.5 + corner * 0.45 + (1.0 - smoothstep(0.0, 0.3, 1.0 - uv.y)) * 0.2;
-  // big splats flung in from the edges, spiky outlines
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    vec2 h = vec2(dlbHash12(vec2(fi + 0.5, sd * 17.0 + 1.0)), dlbHash12(vec2(sd * 29.0 + 2.0, fi + 3.0)));
-    float side = floor(h.x * 4.0);
-    vec2 c = side < 1.0 ? vec2(h.y * aspect, 0.02) : side < 2.0 ? vec2(h.y * aspect, 0.98) : side < 3.0 ? vec2(0.02, h.y) : vec2(aspect - 0.02, h.y);
-    vec2 d = p - c;
-    float ang = atan(d.y, d.x);
-    float big = dlbHash12(vec2(fi * 7.1 + 1.0, sd + 4.0));
-    float rad = (0.05 + 0.24 * big * big) * (0.5 + amt * 0.8) * (1.0 - uGore * 0.35);
-    float spiky = 1.0 + 0.45 * (dlbNoise2(vec2(ang * 2.5, fi * 5.0 + sd)) - 0.5) + 0.5 * pow(dlbNoise2(vec2(ang * 13.0, fi + sd * 2.0)), 3.0);
-    F += smoothstep(rad * spiky, rad * spiky * 0.3, length(d)) * 1.0;
-  }
-  F += (n - 0.5) * 0.7 + (n2 - 0.5) * 0.12;
-  // edge-only: the middle of the view always stays clear (a splash, never a red tint)
-  F *= 1.0 - 0.75 * smoothstep(0.2, 0.42, e);
-  float T = 1.25 - amt * 0.75;
-  float cov = smoothstep(T - 0.012, T + 0.012, F);
-  float thick = smoothstep(T, T + 0.55, F);
-  // a raised, darker meniscus just inside the outline ("thick edges")
-  float rim = cov * (1.0 - smoothstep(T + 0.02, T + 0.14, F));
-  // flung droplets near the edges
-  {
-    vec2 g = p * 22.0;
-    vec2 ci = floor(g);
-    vec2 f = fract(g) - 0.5;
-    float h = dlbHash12(ci + sd * 31.0);
-    float near = 1.0 - smoothstep(0.03, 0.4, e);
-    if (h > 1.0 - 0.1 * amt * near * (1.0 - uGore * 0.7)) {
-      vec2 o = (vec2(dlbHash12(ci + 7.0), dlbHash12(ci + 13.0)) - 0.5) * 0.45;
-      float r = 0.08 + 0.22 * dlbHash12(ci + 5.0);
-      float dd = length((f - o) * vec2(1.0, 0.85));
-      float dt = smoothstep(r, r * 0.75, dd);
-      cov = max(cov, dt);
-      thick = max(thick, dt * 0.6);
-      rim = max(rim, dt * smoothstep(r * 0.4, r * 0.85, dd));
+let _wet = null;
+/** Bare liquid for real geometry: hanging drops, runs, strings. Shared. */
+export function bloodLiquidMaterial() {
+  return (_wet ||= paintedMaterial({ color: 0x3a0406, roughness: 0.06, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 1, name: 'bloodLiquid' }));
+}
+
+/**
+ * A run as geometry: a thin half-round string that follows `path` (Vector3[], surface points in the parent's
+ * space, first = top) with the surface normals `normals`, fat at its head. userData.grow(k 0..1) lets it creep.
+ */
+export function bloodRunMesh(path, normals, width = 0.004, seed = 1) {
+  const n = path.length, S = 6, pos = [], nor = [], idx = [];
+  const t = new THREE.Vector3(), side = new THREE.Vector3(), v = new THREE.Vector3();
+  const wob = (i) => 0.78 + 0.22 * Math.sin(i * 1.7 + seed) + 0.12 * Math.sin(i * 0.61 + seed * 3);
+  for (let i = 0; i < n; i++) {
+    t.subVectors(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)]).normalize();
+    const N = normals[i];
+    side.crossVectors(t, N).normalize();
+    const head = Math.exp(-Math.pow((n - 1.6 - i) / 1.5, 2));
+    const w = width * (i === 0 ? 0.35 : wob(i)) * (1 + 0.75 * head) * (i === n - 1 ? 0.45 : 1), h = w * (0.2 + 0.32 * head);
+    for (let j = 0; j <= S; j++) {
+      const a = (j / S) * Math.PI, c = Math.cos(a), s = Math.sin(a);
+      v.copy(path[i]).addScaledVector(side, c * w * 0.5).addScaledVector(N, s * h + 0.0002);
+      pos.push(v.x, v.y, v.z);
+      v.copy(side).multiplyScalar(c * h).addScaledVector(N, s * w * 0.5 + 1e-5).normalize();
+      nor.push(v.x, v.y, v.z);
+      if (i < n - 1 && j < S) {
+        const k = i * (S + 1) + j;
+        idx.push(k, k + S + 1, k + 1, k + 1, k + S + 1, k + S + 2);
+      }
     }
   }
-  // runs: thick drips sliding down from the top edge, each ending in a bead
-  float runM = 0.0;
-  {
-    float colW = 0.026;
-    float cx = floor(p.x / colW);
-    float h1 = dlbHash12(vec2(cx + 0.5, sd * 11.0 + 1.0));
-    if (h1 > 0.5 + uGore * 0.3) {
-      float xc = (cx + 0.3 + 0.4 * dlbHash12(vec2(cx, 5.0 + sd))) * colW;
-      float h2 = dlbHash12(vec2(cx, 21.0 + sd));
-      float len = (0.04 + 0.12 * dlbHash12(vec2(cx, 9.0 + sd))) * amt + uBloodRun * (0.05 + 0.5 * h2 * h2) * amt;
-      float w = 0.0025 + 0.005 * dlbHash12(vec2(cx, 33.0 + sd));
-      float tip = 1.0 - len;
-      float y = uv.y;
-      float wy = w * (0.7 + 0.3 * dlbNoise2(vec2(cx * 3.0, y * 35.0))) * (0.6 + 0.4 * smoothstep(tip, 1.0, y));
-      float dx = abs(p.x - xc + 0.004 * sin(y * 25.0 + cx));
-      float run = step(tip, y) * smoothstep(wy, wy * 0.6, dx);
-      float bulb = smoothstep(w * 1.7, w * 1.15, length(vec2(dx, (y - tip - w * 0.6) * 0.75)));
-      runM = max(run, bulb);
-      cov = max(cov, runM);
-      thick = max(thick, runM * (0.65 + 0.35 * bulb));
-    }
-  }
-  return vec4(cov, thick, rim, runM);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, bloodLiquidMaterial());
+  m.material.side = THREE.DoubleSide;
+  m.frustumCulled = false;
+  m.castShadow = false;
+  m.userData.grow = (k) => g.setDrawRange(0, Math.max(0, Math.round(k * (n - 1))) * S * 6);
+  return m;
 }
-vec3 applyBlood(vec3 col, vec2 uv) {
-  vec4 bf = bloodField(uv, uBlood);
-  // derivatives first (uniform control flow)
-  vec2 gr = vec2(dFdx(bf.y), dFdy(bf.y)) * 40.0;
-  if (bf.x < 0.001) return col;
-  // display-referred dark crimson: thin = translucent red stain, thick = near-black red
-  vec3 thin = vec3(0.32, 0.015, 0.025);
-  vec3 deep = vec3(0.11, 0.004, 0.012);
-  vec3 rimC = vec3(0.06, 0.003, 0.008);
-  if (uGore > 0.5) {
-    thin = mix(thin, vec3(dot(thin, vec3(0.3, 0.59, 0.11))) * vec3(1.5, 0.7, 0.7), 0.5) * 0.6;
-    deep *= 0.7;
-    rimC *= 0.8;
-  }
-  float tk = smoothstep(0.05, 0.75, bf.y);
-  vec3 bc = mix(thin, deep, tk);
-  bc = mix(bc, rimC, bf.z * 0.85);
-  // the scene shows through the thin film, stained red
-  vec3 through = col * vec3(0.5, 0.04, 0.05) * (1.0 - uGore * 0.3) + thin * 0.25;
-  vec3 c = mix(col, mix(through, bc, smoothstep(0.0, 0.45, bf.y)), bf.x);
-  // wet highlights: along the thickness gradient + a glint on the beads / runs
-  float spec = pow(clamp(dot(gr, vec2(-0.55, 0.83)), 0.0, 1.0), 2.0) * 0.18 * (1.0 - bf.z * 0.5);
-  spec += bf.w * pow(clamp(gr.x * -0.7 + 0.2, 0.0, 1.0), 4.0) * 0.12;
-  return c + vec3(1.0, 0.7, 0.66) * spec * bf.x * (1.0 - uGore * 0.4);
-}
-`;

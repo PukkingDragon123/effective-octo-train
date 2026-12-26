@@ -137,7 +137,15 @@ async function loadMaterials(loader, dir) {
   }
 }
 
+let released = false;
+/** The whole world stands: the unmerged parts (about 90 MB) are not needed any more. */
+export function releaseBuildingParts() {
+  released = parts.size > 0;
+  parts.clear();
+}
+
 export function hasBuilding(name) {
+  if (released) console.error('[props] building parts were already released, cannot build', name);
   return parts.has(name + '|main');
 }
 

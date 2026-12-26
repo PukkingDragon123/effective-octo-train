@@ -131,6 +131,11 @@ export const LOCAL_DEFS = {
     hours: [22, 27.5], where: ['freeDrive', 'ride:anyGhost'], gazeMode: 'sideWindow', once: true, cooldownSec: 2400, chance: 0.1, durationSec: [12, 18],
     staging: 'Something keeps pace at a side / rear window: a palm print, a knuckle star, fractures racing out, then the tempered pane bursts inward (slow motion, flinch, nuggets over the seats). A long grey arm reaches for your head: QTE react, then fight it off; lose = death windowArm. The window stays broken all night (wind, rain).',
   },
+  windshieldHead: {
+    id: 'windshieldHead', nameTH: 'หน้ากระจก', nameEN: 'Through the Windshield', kind: 'scare', ownScare: true,
+    hours: [21, 28.5], where: ['ride:any'], once: true, cooldownSec: 1e9, chance: 0, durationSec: [16, 24],
+    staging: 'A woman in white steps into the lane. Impact: she folds over the bonnet, her head comes through the windscreen and stops in front of Ton. The car dies, the radio cuts. Silence, blood runs. Her eyes open, find him; she smiles too late. A blink: no one, the glass only cracked, some of the blood still there. Never kills. Scheduled by Director._guaranteeHead: once a night, from ride 2, never in a ride that had the window smash.',
+  },
   stalker: {
     id: 'stalker', nameTH: 'มันตามมา', nameEN: 'The Follower', kind: 'scare', ownScare: true,
     hours: [21, 28.5], where: ['any'], gazeMode: 'notLooking', cooldownSec: 150, chance: 0.32, durationSec: [20, 40],

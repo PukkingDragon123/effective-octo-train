@@ -320,10 +320,19 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
     if (!n) continue;
     const p = insertPivot(n);
     setTurn(p, wsN, Y, n); // + sweeps the blade up the glass
-    const len = boxOf(n).getSize(new THREE.Vector3()).length() * 0.85;
+    let len = boxOf(n).getSize(new THREE.Vector3()).length() * 0.85;
     const origin = worldPos(p);
-    ext.wipers.push({ pivot: p, len, origin });
     const [pu, pv] = toMask(origin);
+    // the driver's blade reaches his eye line: longer along its own (parked, crosswise) length only
+    if (name === 'wiper_r' && wsBasis) {
+      const k = Math.min(1.5, Math.max(1, ((0.95 - pv) * (wsBasis.v1 - wsBasis.v0)) / len));
+      const ax = dirToLocal(n, new THREE.Vector3(1, 0, 0)), c = [Math.abs(ax.x), Math.abs(ax.y), Math.abs(ax.z)];
+      n.scale.setComponent(c.indexOf(Math.max(...c)), n.scale.getComponent(c.indexOf(Math.max(...c))) * k);
+      n.updateMatrixWorld(true);
+      len *= k;
+      ext.wiperStretch = k;
+    }
+    ext.wipers.push({ pivot: p, len, origin });
     masks.push([pu, pv, (len * 0.12) / wsW, (len * 1.0) / wsW]);
   }
   if (!masks.length && wsBasis) {

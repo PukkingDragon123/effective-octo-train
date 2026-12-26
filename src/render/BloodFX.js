@@ -1,6 +1,5 @@
-// 3D blood with gravity (render module). All blood imagery comes from the CC0 photo decals
-// (BloodDecals.js); the motion is physics (GPU droplets with gravity, growing pools, runs
-// that creep down a surface).
+// 3D blood with gravity (render module). Stains are scans (Blood.js / BloodSim.js); droplets are
+// particles, runs are real geometry that creeps down the surface it lands on.
 //
 //   bloodFX.spray(pos, dir, amount 0..1 | {amount=1, speed})   droplets thrown along dir fall, splash on
 //       whatever they hit (spatter + a run on walls / glass / faces) and pool on the ground
@@ -12,9 +11,7 @@
 // Encounters: expose it as g.blood (installRendering returns it as `bloodFX`).
 import * as THREE from 'three';
 import { particles } from './Particles.js';
-import { bloodDecalTexture, bloodDecalImage } from './BloodDecals.js';
-import { paintedMaterial } from './Materials.js';
-import { goreReduced } from './Blood.js';
+import { goreReduced, bloodDecalMaterial, bloodRunMesh } from './Blood.js';
 
 const _ray = new THREE.Raycaster();
 const _v = new THREE.Vector3();
@@ -22,53 +19,15 @@ const _n = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const DOWN = new THREE.Vector3(0, -1, 0);
 const MAX_POOLS = 24;
-// liquid look over the photo decal: alpha = thickness; thin = translucent red, thick = near-black
-// crimson, a darker meniscus rim, photo detail at a third; dries to a matte brown (uBloodDry)
-const LIQUID_MAP = /* glsl */ `
-#ifdef USE_MAP
-  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-  dlbBTh = sampledDiffuseColor.a;
-  float bThick = smoothstep(0.2, 0.85, dlbBTh);
-  vec3 bc = mix(vec3(0.42, 0.02, 0.03), vec3(0.035, 0.0, 0.004), bThick);
-  bc *= mix(vec3(1.0), clamp(sampledDiffuseColor.rgb * 2.6, 0.0, 1.5), 0.33);
-  float bRim = smoothstep(0.04, 0.2, dlbBTh) * (1.0 - smoothstep(0.2, 0.45, dlbBTh));
-  bc *= 1.0 - 0.5 * bRim;
-  bc = mix(bc, vec3(0.06, 0.025, 0.015), uBloodDry * 0.85);
-  diffuseColor.rgb *= bc;
-  diffuseColor.a *= smoothstep(0.02, 0.25, dlbBTh) * mix(0.6, 1.0, bThick);
-#endif
-`;
 
-function decalMesh(kind, variant, w, h, topAnchored) {
-  // own texture (own uv transform for the reveal) over the already-loaded photo
-  const img = bloodDecalImage(kind, variant);
-  const tex = img ? new THREE.Texture(img) : bloodDecalTexture(kind, variant).clone();
-  tex.colorSpace = THREE.SRGBColorSpace;
-  if (img) tex.needsUpdate = true;
-  const geo = new THREE.PlaneGeometry(w, h);
-  if (topAnchored) geo.translate(0, -h / 2, 0);
-  const uDry = { value: 0 };
-  const mat = paintedMaterial({
-    map: tex, color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, alphaTest: 0.02, depthWrite: false,
-    brush: 0, puddles: 0, envReflect: 0.9, name: 'blood_' + kind,
-    _key: 'bloodLiquid',
-    _patch: (shader) => {
-      shader.uniforms.uBloodDry = uDry;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uBloodDry;\nfloat dlbBTh = 0.0;')
-        .replace('#include <map_fragment>', LIQUID_MAP)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.05, 0.75, uBloodDry) + (1.0 - smoothstep(0.1, 0.5, dlbBTh)) * 0.08;');
-    },
-  });
-  mat.userData.dry = uDry;
-  mat.polygonOffset = true;
-  mat.polygonOffsetFactor = -3;
-  mat.polygonOffsetUnits = -3;
-  const m = new THREE.Mesh(geo, mat);
+/** A scanned stain on a quad. kind 'pool' | 'spatter'. */
+function decalMesh(kind, variant, w, h) {
+  const tile = kind === 'pool' ? 'pool' : 'spatter' + (variant % 3);
+  const mat = bloodDecalMaterial({ tile, amount: kind === 'pool' ? 1.1 : 1.3, spread: kind === 'pool' ? 0.05 : 1 });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   m.castShadow = false;
   m.receiveShadow = true;
   m.renderOrder = 3;
-  m.userData.tex = tex;
   return m;
 }
 
@@ -79,6 +38,7 @@ class BloodFX {
     this.scene = null;
     this.items = [];
     this.pools = [];
+    this.runs = [];
   }
 
   attach(scene) {
@@ -125,8 +85,7 @@ class BloodFX {
   }
 
   _pool(point, normal, size, delay = 0, grow = 1.6) {
-    const m = decalMesh('pool', (Math.random() * 3) | 0, size, size, false);
-    m.scale.setScalar(0.001);
+    const m = decalMesh('pool', 0, size * 1.6, size * 1.6);
     m.visible = false;
     this._place(m, point, normal, null);
     this.items.push({ kind: 'pool', mesh: m, t: -delay, grow });
@@ -134,14 +93,37 @@ class BloodFX {
     while (this.pools.length > MAX_POOLS) this._remove(this.pools.shift());
   }
 
+  /** A run: follows the surface under it downhill (short probes), then creeps along that path. */
   _run(point, normal, opts = {}) {
     const len = (opts.length ?? 0.35) * (goreReduced() ? 0.6 : 1);
-    const m = decalMesh('drip', (Math.random() * 3) | 0, len * 0.45, len, true);
-    m.userData.tex.repeat.set(1, 0.001);
-    m.userData.tex.offset.set(0, 0.999);
-    m.scale.set(1, 0.001, 1);
-    this._place(m, point, normal, opts.object || null);
-    this.items.push({ kind: 'run', mesh: m, shown: 0, speed: opts.speed ?? 0.12, len, life: 0 });
+    const N = 26, step = len / N, path = [], nors = [];
+    const p = point.clone(), n = normal.clone().normalize(), t = new THREE.Vector3(), seed = Math.random() * 20;
+    const target = opts.object && !opts.object.isSkinnedMesh ? opts.object : null;
+    for (let i = 0; i <= N; i++) {
+      if (target && i % 3 === 0) {
+        _ray.set(_v.copy(p).addScaledVector(n, 0.03), _n.copy(n).negate());
+        _ray.far = 0.08;
+        const h = _ray.intersectObject(target, true)[0];
+        if (h?.face) {
+          p.copy(h.point);
+          n.lerp(_n.copy(h.face.normal).transformDirection(h.object.matrixWorld), 0.5).normalize();
+        }
+      }
+      path.push(p.clone());
+      nors.push(n.clone());
+      t.copy(DOWN).projectOnPlane(n).normalize();
+      p.addScaledVector(t, step).addScaledVector(_v.crossVectors(t, n), step * 0.22 * Math.sin(i * 0.8 + seed));
+    }
+    const parent = opts.object || this.group;
+    parent.updateMatrixWorld(true);
+    const inv = _m.copy(parent.matrixWorld).invert();
+    const sc = 1 / (parent.matrixWorld.getMaxScaleOnAxis() || 1);
+    const m = bloodRunMesh(path.map((q) => q.applyMatrix4(inv)), nors.map((q) => q.transformDirection(inv)), (opts.width ?? 0.0045) * sc * (0.8 + Math.random() * 0.5), seed);
+    m.userData.grow(0);
+    parent.add(m);
+    this.runs.push(m);
+    while (this.runs.length > 28) this._remove(this.runs.shift());
+    this.items.push({ kind: 'run', mesh: m, shown: 0, speed: opts.speed ?? 0.09, len, life: Math.random() });
     return m;
   }
 
@@ -157,8 +139,9 @@ class BloodFX {
     // splash on a surface in front (glass, wall, face): spatter + a run down it
     const wall = this._hit(pos, d, 1.8);
     if (wall) {
-      const sp = decalMesh('spatter', (Math.random() * 3) | 0, 0.5 * amount + 0.2, 0.5 * amount + 0.2, false);
+      const sp = decalMesh('spatter', (Math.random() * 3) | 0, 0.4 * amount + 0.25, 0.4 * amount + 0.25);
       this._place(sp, wall.point, wall.normal, null);
+      this.pools.push(sp);
       if (Math.abs(wall.normal.y) < 0.8) this._run(wall.point, wall.normal, { length: 0.3 + 0.3 * amount });
     }
     // where the spray comes down: pools that spread
@@ -208,8 +191,7 @@ class BloodFX {
   _remove(mesh) {
     mesh.parent?.remove(mesh);
     mesh.geometry.dispose();
-    mesh.material.dispose();
-    mesh.userData.tex?.dispose();
+    if (mesh.material.userData.blood) mesh.material.dispose(); // (the liquid of the runs is shared)
   }
 
   clear() {
@@ -218,8 +200,8 @@ class BloodFX {
       it.handle?.dispose();
     }
     this.items.length = 0;
-    for (const m of this.pools) this._remove(m);
-    this.pools.length = 0;
+    for (const m of [...this.pools, ...this.runs]) this._remove(m);
+    this.pools.length = this.runs.length = 0;
     for (const c of [...this.group.children]) this._remove(c);
   }
 
@@ -229,10 +211,10 @@ class BloodFX {
     if (this._dryT > 0.5) {
       const step = this._dryT;
       this._dryT = 0;
-      this.group.traverse((o) => {
-        const u = o.material?.userData?.dry;
-        if (u && u.value < 1) u.value = Math.min(1, u.value + step / 120);
-      });
+      for (const m of this.pools) {
+        const u = m.material.userData.blood;
+        if (u.y < 1) u.y = Math.min(1, u.y + step / 150);
+      }
     }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
@@ -241,17 +223,14 @@ class BloodFX {
         if (it.t < 0) continue;
         it.mesh.visible = true;
         const k = Math.min(1, it.t / it.grow);
-        it.mesh.scale.setScalar(Math.max(0.001, 1 - Math.pow(1 - k, 3)));
+        it.mesh.material.userData.blood.z = 0.05 + 0.95 * (1 - Math.pow(1 - k, 2.2));
         if (k >= 1) this.items.splice(i, 1);
       } else if (it.kind === 'run') {
         // stick-slip creep down the surface, slowing as it thins
         it.life += dt;
         const surge = 0.4 + 0.6 * Math.max(0, Math.sin(it.life * 1.9));
         it.shown = Math.min(1, it.shown + (it.speed / it.len) * surge * dt * (1 - it.shown * 0.5));
-        const tex = it.mesh.userData.tex;
-        tex.repeat.set(1, Math.max(0.001, it.shown));
-        tex.offset.set(0, 1 - Math.max(0.001, it.shown));
-        it.mesh.scale.y = Math.max(0.001, it.shown);
+        it.mesh.userData.grow(it.shown);
         if (it.shown >= 1) this.items.splice(i, 1);
       } else if (it.kind === 'drip') {
         it.t += dt;

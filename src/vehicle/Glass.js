@@ -82,6 +82,7 @@ uniform vec3 uCabin;
 uniform vec3 uTint;
 uniform float uSeed;
 uniform vec3 uFogCol;
+uniform vec4 uHole; // u, v, radii (uv)
 uniform float uFogDen;
 uniform vec4 uClip;
 uniform float uClipOn;
@@ -158,6 +159,10 @@ vec4 runners(vec2 uv, float t, float amount, float seed) {
 void main() {
   // door glass: the part wound down inside the door (below the belt line) is never visible
   if (uClipOn > 0.5 && dot(uClip.xyz, vWP) + uClip.w < 0.0) discard;
+  if (uHole.z > 0.0) { // something came through (creatures/Shatter.js pierce: the same outline)
+    vec2 hq = (vM - uHole.xy) / uHole.zw; float ha = atan(hq.y, hq.x);
+    if (length(hq) < 1.0 + 0.16 * sin(3.0 * ha + 1.0) + 0.10 * sin(7.0 * ha + 2.3) + 0.07 * sin(13.0 * ha + 0.7)) discard;
+  }
   vec4 mask = texture2D(tMask, vM);
   float rainCov = clamp(uRain * mask.r, 0.0, 1.0);
   // flow-aligned frame: drops travel along uFlow
@@ -202,6 +207,7 @@ void main() {
     // drop rims refract the dark surroundings; centres gather light
     col *= 1.0 - 0.32 * dropM * (1.0 - dome);
     col += blur * dropM * dome * 0.25;
+    col = mix(col, min(col, max(sharp, blur)), dropM); // a drop is never brighter than what stands behind it
     // condensation: a milky veil that scatters (blurs and dims) what is behind it, lit from
     // inside by the cabin; bright lights outside still bloom through as soft halos
     float bl = dot(blur, vec3(0.299, 0.587, 0.114));
@@ -211,11 +217,9 @@ void main() {
     col = col * (1.0 - dirt * 0.22) + blur * dirt * 0.6;
     col *= uTint;
   } else {
-    // fallback (no scene copy available): transparent overlay
-    vec3 milk = uCabin * 0.3 + vec3(0.03, 0.035, 0.04);
-    col = milk;
-    alpha = clamp(fog * 0.7 + dropM * (0.25 + 0.35 * (1.0 - dome)) + dirt * 0.25 + fres * 0.18 + 0.05 + smearStreak * 0.1, 0.0, 1.0);
-    col += vec3(0.25) * dropM * dome * dome;
+    // the scene behind has not been captured yet: clear glass, drops and dirt only darken a little
+    col = vec3(0.0);
+    alpha = clamp(dropM * 0.12 * (1.0 - dome) + dirt * 0.08 + fres * 0.04, 0.0, 0.3);
   }
   // interior reflection (gaze-gated portal render)
   if (uReflect > 0.001) {
@@ -337,6 +341,7 @@ class Pane {
       uClip: { value: new THREE.Vector4() },
       uClipOn: { value: 0 },
       ...glassBloodUniforms(),
+      uHole: { value: new THREE.Vector4() },
     };
     this.blood = null;
     // body-space clip plane at the belt line for the winding door glass (normal up, slight slope)
@@ -569,7 +574,7 @@ export class GlassSystem {
     p._fogAny = true;
   }
   /**
-   * Horror marks: kind 'handprint'|'face'|'scratch'|'text'|'clear' (prints in the condensation) or
+   * Horror marks: kind 'handprint'|'scratch'|'text'|'clear' (prints in the condensation) or
    * 'blood_handprint'|'blood_smear'|'blood_drip'|'blood_splatter' (Blood.js). uv in mask space (0..1).
    * opts {size, angle, text, intensity, drag, path, drips, count, speed, seed}
    */
@@ -618,22 +623,6 @@ export class GlassSystem {
         g.fillRect(-s * 0.4, 0, s * 0.8, s * 1.6);
         g.restore();
       }
-    } else if (kind === 'face') {
-      g.beginPath();
-      g.ellipse(0, 0, s * 0.42, s * 0.6, 0, 0, Math.PI * 2);
-      g.fill();
-      g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = `rgba(0,0,0,${a * 0.7})`;
-      for (const ex of [-0.16, 0.16]) {
-        g.beginPath();
-        g.ellipse(ex * s, -0.12 * s, s * 0.09, s * 0.06, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.beginPath();
-      g.ellipse(0, 0.28 * s, s * 0.12, s * 0.05, 0, 0, Math.PI * 2);
-      g.fill();
-      g.globalCompositeOperation = 'source-over';
-      g.restore();
     } else if (kind === 'scratch') {
       g.lineWidth = Math.max(1.5, s * 0.03);
       g.lineCap = 'round';
@@ -748,7 +737,7 @@ export class GlassSystem {
   }
   update(dt) {
     if (this.washing > 0) this.washing -= dt;
-    const has = !!postfx.glassUniforms.tSceneColor.value;
+    const has = !!postfx.glassReady; // the first capture (sharp + blurred) is there
     if (this._layerMode !== has) {
       this._layerMode = has;
       this.uniforms.uHasScene.value = has ? 1 : 0;

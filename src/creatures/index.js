@@ -15,6 +15,7 @@
 //   createForestGiant()  walkPast(from, to, duration) -> Promise, catchLight(seconds), vanish()
 //   createGiantHand({scale})  rise(duration), grab(target, {height, from, lift, sink, humanoid}), sink(), release()
 //   createPhiTaiHong({sex})   crouch(), rise(target), walkBroken(to), vanish()
+//   WindshieldBody(spec) the woman who comes through the windscreen; SkinBlood(humanoid) wounds and blood on a head
 //   createWindowGhost({spec}) perform(kind, opts): upsideDownHead fingersDoorFrame faceAgainstGlass roofCrawler
 //                        runBeside treeWatch standInRoad knockWindow; armThroughWindow(taxi, pane); stop()
 //   createFaceRat()      หนูผีหน้าคน: hideAt(taxi, 'footwell'|'headrest'), leapAt({hold, exit}), vanish()
@@ -43,6 +44,8 @@ import { ForestGiant } from './ForestGiant.js';
 import { GiantHand } from './GiantHand.js';
 import { PhiTaiHong } from './PhiTaiHong.js';
 import { WindowGhost } from './WindowGhost.js';
+export { WindshieldBody } from './gore/WindshieldBody.js';
+export { SkinBlood } from './gore/SkinBlood.js';
 import { createAnimal, Quadruped, DOG_COATS, animalGeometry } from './Animals.js';
 import { createFaceRat, FaceRat, faceRatGeometry } from './FaceRat.js';
 import { Pret, pretGeometry, PRET_MOTIONS } from './Pret.js';

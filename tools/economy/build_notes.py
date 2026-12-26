@@ -116,7 +116,7 @@ e = e.crop((int(.485 * e.width), int(.42 * e.height), int(.715 * e.width), int(.
 e = np.asarray(e.resize((210, round(210 * e.height / e.width)), Image.LANCZOS), np.float32)
 e = np.clip((e - e.min()) / (np.percentile(e, 95) - e.min()), 0, 1)
 yy, xx = np.mgrid[0:e.shape[0], 0:e.shape[1]]
-fade = np.clip((1 - np.maximum(abs(xx / e.shape[1] * 2 - 1), abs(yy / e.shape[0] * 2 - 1))) / .16, 0, 1)
+fade = np.clip((1 - np.hypot(xx / e.shape[1] * 2 - 1, (yy / e.shape[0] * 2 - 1) * .96)) / .34, 0, 1) ** .8
 
 NOTE = {  # tint of the stock, dark ink, light ink, front, back, words, first serial
     20: ((.86, .93, .84), (.05, .22, .13), (.42, .68, .47), 'bath', 'village', 'ยี่สิบบาท', '๒๐', 'ข๓ ๔๑๗๐๒๘'),
@@ -199,10 +199,20 @@ def put(f, c, r): sheet.paste(f.image().resize((W, CH), Image.LANCZOS), (c * W, 
 for i, d in enumerate(NOTE):
     f, b = front(d, i), back(d, i); seal(f, 420 if d != 500 else 440); seal(b, W - (420 if d != 500 else 440)); b.a[:, :] = f.a[:, ::-1]
     put(f, 0, i); put(b, 1, i)
-j = Image.open(A + 'textures/printed/joss_paper__gold.webp').convert('RGB')
-f = Face(stock(20, 1), (1, 1, 1)); q = np.asarray(j.rotate(90, expand=True).resize((W, H), Image.LANCZOS) if j.height > j.width else j.resize((W, H), Image.LANCZOS), np.float32) / 255
-f.c = q * (np.asarray(stock(20, .8), np.float32) / 255 / .86); f.a[:] = .66; edge(f, seed=2); put(f, 0, 5)
-f = Face(stock(21, 1.2), (.93, .80, .55)); f.a[:] = .66; edge(f, seed=2); f.a = f.a[:, ::-1]; put(f, 1, 5)
+def scan(a, m, box): return np.asarray(Image.open(RAW + f'/acg/{a}/{a}_1K-JPG_{m}.jpg').convert('RGB').crop(box).resize((W, H), Image.LANCZOS), np.float32) / 255
+def smooth(a, r): return np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
+fib = scan('Paper006', 'Color', (0, 0, 640, 300)); fib = 1 + (fib / fib.mean((0, 1)) - 1) * 1.7   # coarse bamboo paper: its own fibres
+f = Face(stock(20, .7), (.93, .78, .52)); f.c = f.c * fib
+gold = scan('Foil002', 'Color', (100, 200, 700, 480)); gold = gold.mean(2, keepdims=True) / gold.mean() * np.array((.80, .56, .20))
+wear = scan('Leather014', 'Displacement', (200, 100, 840, 400))[..., 0]; wear = (wear - wear.mean()) / wear.std()
+grain = fib.mean(2); grain = (grain - grain.mean()) / grain.std()
+y, x = np.mgrid[0:H, 0:W]; blob = smooth((wear * .18 + .5), 14) - .5
+d = np.minimum(1 - abs((x - 506) / 236 + blob * .5), 1 - abs((y - 244 - (x - 506) * .02) / 150 + blob * .7))   # leaf laid by hand, not square
+fn = scan('Foil002', 'NormalGL', (100, 200, 700, 480)); gold = gold * np.clip(1 + (fn[..., :1] - fn[..., :1].mean()) * 2.1 + (fn[..., 1:2] - fn[..., 1:2].mean()) * 1.6, .45, 1.55)
+rub = np.clip(wear, -2, 3) * .30 + np.clip(-grain, -2, 3) * .20 + (smooth(np.clip(wear * .2 + .5, 0, 1), 7) - .5) * 1.5   # lost where the sheet was handled
+g = np.clip((np.minimum(d * 2.6, .62) - rub) * 7, 0, 1)[..., None] * .95
+f.c = f.c * (1 - g) + gold * g * (.86 + .14 * fib); f.a[:] = .66; edge(f, seed=2); put(f, 0, 5)
+f = Face(stock(21, 1.0), (.92, .77, .52)); f.c = f.c * fib[:, ::-1]; f.a[:] = .66; edge(f, seed=2); f.a = f.a[:, ::-1]; put(f, 1, 5)
 bl = Image.new('RGBA', (W, H))
 for n, s_, x, y in (('blood_pool_1', 760, 520, 60), ('blood_pool_2', 300, 60, -110), ('blood_pool_0', 90, 330, 330)):  # soaked in from the corner, by its own drying edge
     b_ = Image.open(A + f'textures/decals/{n}.webp').convert('RGBA').resize((s_, s_), Image.LANCZOS)
@@ -221,7 +231,7 @@ lf = Image.open(A + 'textures/foliage/leaf_tropical.webp'); lf.convert('RGB').re
 os.makedirs(OUT, exist_ok=True)
 sheet.save(OUT + '/notes.webp', quality=86, alpha_quality=88, method=6, exact=True)
 
-# coins: the rosette and the set numerals pressed into metal -> normal (rg) + height (b), 3 cells of 512
+# coins: the rosette and the set numerals pressed into metal -> normal map, 4 cells of 512
 def coin(txt, word, src):
     h = np.zeros((512, 512), np.float32)
     y, x = np.mgrid[0:512, 0:512]; r = np.hypot(x - 255.5, y - 255.5) / 256
@@ -236,16 +246,22 @@ def coin(txt, word, src):
     rs = np.random.RandomState(len(txt) * 7)
     im = Image.fromarray((np.clip(h, 0, 1) * 200).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.1))
     sc = np.asarray(Image.open(RAW + '/acg/Leather014/Leather014_1K-JPG_Displacement.jpg').convert('L').crop((0, 0, 512, 512)), np.float32); sc = (sc - sc.mean()) / sc.std()
-    h = np.asarray(im, np.float32) / 200 + sc * .012
+    k = rs.randint(0, 400)
+    sc2 = np.asarray(Image.open(RAW + '/acg/Leather014/Leather014_1K-JPG_Displacement.jpg').convert('L').rotate(90 * (len(word) + len(txt)) % 360).crop((k, k, k + 512, k + 512)), np.float32); sc2 = (sc2 - sc2.mean()) / sc2.std()
+    h = np.asarray(im, np.float32) / 200
+    top = np.asarray(Image.fromarray((np.clip(h, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32) / 255
+    h = h * (1 - .30 * np.clip(top - .35, 0, 1)) + sc * .020 - np.clip(-sc2 - .9, 0, 2) * .075   # high places rubbed flat, knocks and scratches
     gy, gx = np.gradient(h * 9)
     n = np.dstack([-gx, gy, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return Image.fromarray((np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.clip(h, 0, 1)]) * 255).astype(np.uint8))
+    return Image.fromarray(((n * .5 + .5) * 255).astype(np.uint8)), np.clip(h, 0, 1) * 255
 flower = oval(trim(ink('met/393974.jpg', (.18, .2, .8, .82))))
-co = Image.new('RGB', (1536, 1024))  # lower half: the same coins as grime in the low places, wear on the high ones
-for i, (t, s) in enumerate((('1', flower), ('5', small), ('10', rose.resize((1000, 1000), Image.LANCZOS)))): 
-    c_ = coin(t, 'บาท', s); co.paste(c_, (i * 512, 0))
-    hh = np.asarray(c_, np.float32)[..., 2]; sp = np.asarray(Image.open(RAW + '/acg/Leather014/Leather014_1K-JPG_Color.jpg').convert('L').crop((512 * (i % 2), 500, 512 * (i % 2) + 512, 1012)), np.float32); sp = np.clip(sp / sp.mean(), .5, 1.35)
-    co.paste(Image.fromarray((np.clip((.42 + .5 * hh / 255) * sp ** .8, 0, 1) * 255).astype(np.uint8)), (i * 512, 512))
+co = Image.new('RGB', (2048, 1024))  # lower half: the same coins as grime in the low places, wear on the high ones
+for i, (t, u_, s) in enumerate((('1', 'บาท', flower), ('5', 'บาท', small), ('10', 'บาท', rose.resize((1000, 1000), Image.LANCZOS)), ('๑', 'สลึง', small))): 
+    c_, hh = coin(t, u_, s); co.paste(c_, (i * 512, 0))
+    sp = np.asarray(Image.open(RAW + '/acg/Leather014/Leather014_1K-JPG_Color.jpg').convert('L').crop((512 * (i % 2), 500, 512 * (i % 2) + 512, 1012)), np.float32); sp = np.clip(sp / sp.mean(), .5, 1.35)
+    hf = np.asarray(Image.fromarray(np.clip(hh, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5)), np.float32)
+    dirt = np.clip((hf - hh) / 60 + .55 - hh / 255 * .9, 0, 1) * np.clip(1.5 - sp * .55, .3, 1.2)   # grime sits beside the relief and in the field
+    co.paste(Image.fromarray((np.clip((.80 - .62 * dirt) * sp ** 1.1, 0, 1) * 255).astype(np.uint8)), (i * 512, 512))
 co.save(OUT + '/coins.webp', quality=92, method=6)
 # leather: colour with its height in alpha is not needed; colour and normal as they are
 for s, n in (('Color', 'leather'), ('NormalGL', 'leather_normal')):

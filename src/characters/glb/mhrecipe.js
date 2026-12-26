@@ -7,7 +7,46 @@
 // blends two or three archetype bodies of the same sex and age band, seeded by its id.
 import { makeRng, clamp } from '../../core/math.js';
 import { MH } from './mhpack.js';
-import { shellKeys } from './geometry.js';
+import { mix } from './color.js';
+
+// ------------------------------------------------------------------------------------ clothes
+// outfit type -> cut garments of the pack (tools/blender/humans/garments.py). w: weave (FABRICS layer) of top / bottom,
+// p: [print (PRINTS layer), repeats per metre, strength (2 = tinted with the cloth colour)], k: wear, shine top, shine bottom, grime
+const WEAVE = { jersey: 0, poplin: 1, linen: 2, denim: 3, twill: 4, satin: 5 };
+const SARONG = [0, 1.9, 0.92], CHECK = [1, 2.6, 0.85], FLORAL = [2, 2.4, 2], GINGHAM = [3, 3.2, 2];
+const CUTS = {
+  'tshirt-pants': (l) => ({ g: ['polo', 'trousers'], w: ['jersey', 'twill'], k: [0.35 + 0.3 * l.old, 0, 0.1, 0.35] }),
+  'tshirt-shorts': () => ({ g: ['polo', 'shorts'], w: ['jersey', 'twill'], k: [0.45, 0, 0, 0.4] }),
+  'shirt-slacks': (l) => ({ g: [l.outfit.sleeve === 'long' ? 'shirtLT' : 'shirtT', 'trousers'], w: ['poplin', 'twill'], k: [0.2, 0.05, 0.12, 0.15] }),
+  'taxi-uniform': (l) => ({ g: [l.outfit.sleeve === 'long' ? 'shirtLT' : 'shirtT', 'trousers'], w: ['poplin', 'twill'], k: [0.55, 0.05, 0.15, 0.4] }),
+  'school-uniform': (l) => ({ g: ['shirtT', l.sex === 'f' ? 'skirt' : 'shorts'], w: ['poplin', 'twill'], k: [0.15, 0.05, 0.1, 0.12] }),
+  dress: (l) => ({ g: [l.outfit.sleeve === 'long' ? 'shirtLT' : 'shirtT', 'gown'], w: ['linen', 'linen'], k: [0.25, 0, 0, l.ghost ? 0.75 : 0.15] }),
+  shroud: () => ({ g: ['shirtLT', 'gown'], w: ['linen', 'linen'], k: [0.4, 0, 0, 0.9] }),
+  'monk-robe': () => ({ g: ['robe', 'sarong'], w: ['linen', 'linen'], k: [0.3, 0, 0, 0.15] }),
+  sabai: () => ({ g: ['sabai', 'sarong'], w: ['satin', 'satin'], p: [null, SARONG], k: [0.05, 0.75, 0.5, 0.05] }),
+  'market-vendor': (l) => ({ g: ['shirtS', 'sarong'], w: ['poplin', 'poplin'], p: [l.seed % 3 ? FLORAL : null, SARONG], k: [0.35, 0.05, 0, 0.35] }),
+  'old-woman-sarong': (l) => ({ g: ['shirtS', 'sarong'], w: ['poplin', 'poplin'], p: [l.seed % 2 ? FLORAL : null, SARONG], k: [0.5, 0, 0, 0.3] }),
+  'tank-sarong': () => ({ g: ['tank', 'sarong'], w: ['jersey', 'poplin'], p: [null, CHECK], k: [0.45, 0, 0, 0.5] }),
+  'tank-pants': (l) => ({ g: [l.age >= 60 ? 'shirtS' : 'tank', 'trousers'], w: [l.age >= 60 ? 'poplin' : 'jersey', 'twill'], k: [0.55, 0, 0.1, 0.6] }),
+  'hoodie-jeans': () => ({ g: ['shirtL', 'trousers'], w: ['twill', 'denim'], k: [0.4, 0, 0, 0.3] }),
+  farmer: () => ({ g: ['shirtL', 'trousers'], w: ['linen', 'linen'], k: [0.7, 0, 0, 0.75] }),
+  singer: () => ({ g: ['shirtLT', 'trousers'], w: ['satin', 'twill'], k: [0.05, 0.9, 0.3, 0.05] }),
+};
+const TUCKED = new Set(['shirtT', 'shirtLT', 'tank', 'robe', 'sabai']);
+export { GINGHAM };
+
+/** the garments of a look: proxy keys, whether the top is tucked in, and the shader values (Humanoid) */
+export function garmentsOf(look) {
+  const o = look.outfit, c = (CUTS[o.type] || CUTS['tshirt-pants'])(look);
+  const p = (c.p || []).map((x) => x || [-1, 1, 0]);
+  const pr = (i) => [...(p[i] || [-1, 1, 0]), WEAVE[c.w[i]]];
+  const top = o.sabai ? mix(o.topCol, '#1a1410', 0.35) : o.topCol;
+  return {
+    keys: c.g.map((n) => 'gar_' + n), tucked: TUCKED.has(c.g[0]),
+    cols: [top, o.sabai ? o.topCol : o.accent || o.topCol, o.botCol, o.sabai ? o.accent : mix(o.topCol, '#efe9dc', 0.55)],
+    prints: [pr(0), pr(0), pr(1), [-1, 1, 0, 1]], k: c.k,
+  };
+}
 
 // spec id -> pack body
 export const CAST_BODY = {
@@ -21,7 +60,7 @@ export const CAST_BODY = {
 const BODY_LOOK = {
   ton: { stubble: 0.42, marks: [['mole', 'jawL', 0.0016]] },
   somchai: { stubble: 0.3, moustache: 0.5, marks: [['mole', 'cheekL', 0.0019]] },
-  ahKong: { stubble: 0.22, thin: 0.5, bald: 0.55, marks: [['mole', 'chinR', 0.002], ['mole', 'templeL', 0.003]] },
+  ahKong: { relief: 0.92, stubble: 0.22, thin: 0.5, bald: 0.55, marks: [['mole', 'chinR', 0.002], ['mole', 'templeL', 0.003]] },
   piak: { stubble: 0.85, thin: 0.3, sweat: 0.65, marks: [['scar', 'browL', 0.012]], posture: 'slouch' },
   monk: { bald: 1, shaved: true, posture: 'upright' },
   saman: { moustache: 0.85, marks: [['mole', 'lipL', 0.0022]], posture: 'upright' },
@@ -132,25 +171,23 @@ export function mhRecipe(spec, look) {
   add('cheekFull', (f.cheek - 1) * 4);
   add('eyeSize', (f.eyeSize - 1) * 4);
   if (!castBody && !mh.face) for (const [k, v] of Object.entries(randomAxes(look.seed, 0.55))) add(k, v);
+  if (look.age > 48) add('old', clamp((look.age - 48) / 30, 0, 1) * (castBody ? 0.45 : 0.6) * (look.sex === 'm' ? 1 : 0.6)); // folds and slack of the wrapped old face
   if (gtype === 'emaciated') { add('cheekFull', -1); add('headFat', -0.6); }
   if (gtype === 'drowned') { add('cheekFull', 0.35); add('headFat', 0.3); add('eyeBags', 0.6); }
   const base = (castBody && BODY_LOOK[castBody]) || BODY_LOOK[bodies[0]?.[0]] || {};
   const lx = { ...base, ...(mh.look || {}) };
-  // hair, brows, lashes
+  // hair, lashes (brows are single hairs in the head map: BODY_LOOK.brows / Humanoid uRel.w)
   const hair = mh.hair !== undefined ? mh.hair : hairFor(look, id);
   const shaved = look.hair.style === 'shaved' || lx.shaved;
-  const brows = mh.brows !== undefined ? mh.brows : shaved && look.outfit.robe ? null : look.sex === 'f' ? (look.age > 55 ? 'soft' : 'thin') : look.age < 14 ? 'soft' : look.seed % 3 === 0 ? 'thick' : 'medium';
   const lashes = look.sex === 'f' ? 'f' : 'm';
-  // clothes shells (same keys as the Quaternius shells; sandals get a real sole + thong)
-  const shells = shellKeys(look).filter((k) => k !== 'shell_shoe');
+  // clothes: cut garments, then shoes (sandals have a real sole and thong)
+  const gar = garmentsOf(look);
+  const shells = gar.keys.slice();
   if (look.outfit.shoes === 'shoes' || look.outfit.shoes === 'school') shells.push('shell_shoe');
   else if (look.outfit.shoes === 'sandals') shells.push('shell_sandal');
   const veil = !!(ghost && (ghost.hairOverFace !== undefined || gtype === 'drowned' || gtype === 'hairOverFace' || castBody === 'womanWhite' || (look.hair.style === 'long' && ghost.pale > 0.5)));
-  // tops whose painted cut-outs reach far down (robe / sabai drape, tank armholes) keep the skin under them
-  const o = look.outfit;
-  const keepSkin = o.robe || o.sabai || o.tank || o.collar === 'robe' || o.collar === 'sabai' || o.collar === 'tank' ? shells.filter((k) => k.startsWith('shell_top_')) : [];
-  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, brows, lashes, shells, veil, keepSkin, look.id === 'player' ? 'fp' : 0]);
-  return { key, bodies, face, sex: look.sex, hair, brows, lashes, shells, veil, keepSkin, look: lx, castBody: castBody || null, fineHands: look.id === 'player' };
+  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, lashes, shells, veil, look.id === 'player' ? 'fp' : 0]);
+  return { key, bodies, face, sex: look.sex, hair, lashes, shells, veil, gar, tucked: gar.tucked, look: lx, castBody: castBody || null, fineHands: look.id === 'player' };
 }
 
 /** shader look values for a person (skin texture, colours, stubble, marks, posture) */

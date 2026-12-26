@@ -211,7 +211,6 @@ export class WindowGhost extends Entity {
     try {
       taxi.setFog?.(pane, 0.75);
       taxi.addBreathFog?.(pane, worldPos(tgt, _v2), 1);
-      taxi.addGlassMark?.(pane, 'face', new THREE.Vector2(0.55, 0.58), { size: 1.1, intensity: 1 });
       taxi.addGlassMark?.(pane, 'handprint', new THREE.Vector2(0.2, 0.5), { size: 1.2, drag: true });
       taxi.addGlassMark?.(pane, 'handprint', new THREE.Vector2(0.86, 0.48), { size: 1.2, angle: -0.3 });
     } catch (e) { /* optional */ }

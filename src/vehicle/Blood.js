@@ -2,7 +2,7 @@
 //   Glass: every pane with blood on it owns a BloodSim (render/BloodSim.js: a GPU height field + running
 //   drops). Marks are scans of real spatter, ink impressions of real hands and dragged strokes; from there on
 //   it is liquid: it slumps, runs, is pushed by the wind and the wipers, dries. The glass shader calls
-//   GLASS_BLOOD_APPLY. Kinds: blood_handprint, blood_smear, blood_drip, blood_splatter.
+//   GLASS_BLOOD_APPLY. Kinds: blood_handprint, blood_smear, blood_drip, blood_splatter, blood_impact.
 //   Interior: setInteriorBlood(seat, amount) soaks a stain into a seat / floor mat; spatterAt() throws it on
 //   the dash and the lining; bleedRoof(amount) swells drops under the headliner seam that fall on the dash.
 import * as THREE from 'three';
@@ -20,32 +20,56 @@ const reduced = () => settings.get('gore') === 'reduced';
 const NONE = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
 NONE.needsUpdate = true;
 /** Uniforms every pane material carries. */
-export const glassBloodUniforms = () => ({ tBlood: { value: NONE }, uBloodOn: { value: 0 }, uBloodPx: { value: new THREE.Vector4(1, 1, 1, 1) }, uBloodGore: GORE_UNIFORM });
+export const glassBloodUniforms = () => ({ tBlood: { value: NONE }, uBloodOn: { value: 0 }, uBloodPx: { value: new THREE.Vector4(1, 1, 1, 1) }, uBloodGore: GORE_UNIFORM, uLampPos: GLOBAL_UNIFORMS.uLampPos, uLampCol: GLOBAL_UNIFORMS.uLampCol });
 /** Fragment declarations, and the block that lays the liquid over `col` / `alpha` (needs vM, col, alpha, uCabin). */
 export const GLASS_BLOOD_GLSL = /* glsl */ `
 uniform sampler2D tBlood;
 uniform float uBloodOn;
 uniform vec4 uBloodPx; // 1 / texels, 1 / metres
 uniform float uBloodGore;
+uniform vec4 uLampPos[4], uLampCol[4];
 ${BLOOD_SURFACE_GLSL}
 vec2 bloodF(vec2 uv) { return texture2D(tBlood, uv).rg; }
 `;
 export const GLASS_BLOOD_APPLY = /* glsl */ `
   if (uBloodOn > 0.5) {
-    vec2 bf = bloodF(vM);
+    // 5 taps spread over the pixel's own footprint: slope of the liquid and a clean edge
+    vec2 fw = max(uBloodPx.xy, 0.5 * fwidth(vM)), bx = vec2(fw.x, 0.0), by = vec2(0.0, fw.y);
+    vec2 bl = bloodF(vM - bx), br = bloodF(vM + bx), bd = bloodF(vM - by), bu = bloodF(vM + by);
+    vec2 bf = bloodF(vM) * 0.36 + (bl + br + bd + bu) * 0.16;
     float bT = bf.x + bf.y;
-    if (bT > 0.008) {
-      vec2 bx = vec2(uBloodPx.x, 0.0), by = vec2(0.0, uBloodPx.y);
-      // slope of the liquid: 1 thickness = 0.55 mm
-      vec2 bg = vec2(bloodF(vM + bx).x - bloodF(vM - bx).x, bloodF(vM + by).x - bloodF(vM - by).x) * 0.00055 / (2.0 * uBloodPx.xy / uBloodPx.zw);
+    if (bT > 0.006) {
+      // 1 thickness stands up as a bead does on glass
+      vec2 bg = vec2(br.x - bl.x, bu.x - bd.x) * 0.0021 / (2.0 * fw / uBloodPx.zw);
       vec2 bs = gl_FragCoord.xy / uResolution;
+      // the glass's own axes in the world, then the wet skin's normal
+      vec3 dx = dFdx(vWP), dy = dFdy(vWP); vec2 mx = dFdx(vM), my = dFdy(vM);
+      float det = mx.x * my.y - my.x * mx.y; det = abs(det) < 1e-12 ? 1e-12 : det;
+      vec3 bU = normalize((dx * my.y - dy * mx.y) / det), bV = normalize((dy * mx.x - dx * my.x) / det);
+      vec3 toEye = normalize(cameraPosition - vWP), gN = normalize(cross(bU, bV)); gN *= sign(dot(gN, toEye));
+      vec3 bN = normalize(gN - bU * bg.x - bV * bg.y);
       vec3 around = vec3(0.004), refrB = col;
       if (uHasScene > 0.5) {
-        refrB = texture2D(tSceneColor, clamp(bs - bg * 0.022, vec2(0.001), vec2(0.999))).rgb;
-        around += texture2D(tSceneBlur, clamp(bs + bg * vec2(0.35, 0.3) + vec2(0.0, 0.1), vec2(0.01), vec2(0.99))).rgb;
+        refrB = texture2D(tSceneColor, clamp(bs - bg * 0.05, vec2(0.001), vec2(0.999))).rgb;
+        around += texture2D(tSceneBlur, clamp(bs + bg * vec2(0.4, 0.35) + vec2(0.0, 0.08), vec2(0.01), vec2(0.99))).rgb;
       }
-      vec3 amb = uCabin * 0.9 + around * 0.55 + vec3(0.012, 0.012, 0.014);
-      vec4 b = bloodSurface(col, refrB, around + uCabin * 0.6, amb, uCabin * 2.6 + around * 0.5, bT, bf.x / max(bT, 1e-3), bg, uBloodGore);
+      float fr = 0.05 + 0.6 * pow(1.0 - clamp(dot(bN, toEye), 0.0, 1.0), 3.0);
+      vec3 light = around * fr * 0.8;
+      float edgeB = smoothstep(0.10, 0.45, length(bg)); // only where the skin curves: a lamp behind a flat mass is hidden by it
+      for (int i = 0; i < 4; i++) {
+        vec4 lp = uLampPos[i];
+        if (lp.w <= 0.0) continue;
+        vec3 l = lp.xyz - vWP; float dl = length(l); l /= dl;
+        l -= 2.0 * min(dot(l, gN), 0.0) * gN; // a lamp out there lights the outer skin: seen through the glass
+        float h = max(dot(bN, normalize(l + toEye)), 0.0);
+        vec3 lc = uLampCol[i].rgb; lc /= max(1.0, max(lc.r, max(lc.g, lc.b)));
+        light += lc * edgeB * (pow(h, 520.0) * 1.5 + pow(h, 60.0) * 0.035) / (1.0 + dl * dl * 0.0012);
+      }
+      // the dash and the dome lamp from below, inside
+      float hd = max(dot(bN, normalize(normalize(gN * 0.7 - bV * 0.7) + toEye)), 0.0);
+      light += (uCabin * 4.0 + vec3(0.09, 0.068, 0.045)) * (pow(hd, 160.0) + pow(hd, 20.0) * 0.03) * mix(0.06, 1.0, edgeB);
+      vec3 amb = uCabin * 0.9 + around * 0.9 + uFogCol * 0.5 + vec3(0.014);
+      vec4 b = bloodSurface(col, refrB, light, amb, bT, bf.x / max(bT, 1e-3), uBloodGore);
       col = b.rgb;
       alpha = max(alpha, b.a);
     }
@@ -57,8 +81,8 @@ function simOf(pane) {
   if (!pane.blood) {
     const ws = pane.id === 'windshield' || pane.id === 'rear';
     const s = pane.fit?.size || [1.4, 0.8];
-    const hi = settings.get('quality') !== 'low';
-    pane.blood = new BloodSim({ size: [Math.max(0.2, s[0]), Math.max(0.15, s[1])], px: ws ? (hi ? 1280 : 800) : hi ? 768 : 512 });
+    const q = settings.get('quality');
+    pane.blood = new BloodSim({ size: [Math.max(0.2, s[0]), Math.max(0.15, s[1])], px: ws ? (q === 'low' ? 1024 : 2048) : q === 'low' ? 512 : 1024 });
   }
   const B = pane.blood, U = pane.uniforms;
   U.uBloodPx.value.set(1 / B.w, 1 / B.h, 1 / B.size[0], 1 / B.size[1]);
@@ -67,13 +91,15 @@ function simOf(pane) {
 }
 
 /**
- * Blood lands on a pane. kind 'blood_handprint'|'blood_smear'|'blood_drip'|'blood_splatter'; uv in the pane's
+ * Blood lands on a pane. kind 'blood_handprint'|'blood_smear'|'blood_drip'|'blood_splatter'|'blood_impact'; uv in the pane's
  * mask space (0..1, v up). opts { size=1, angle, drag, path [{x,y}...] (smear), drips (runs), count, seed, amount, mist }
  */
 export function paintGlassBlood(pane, kind, uv, opts = {}) {
   const B = simOf(pane), rng = makeRng(opts.seed ?? ((Math.random() * 1e9) | 0));
   const u = uv.x ?? uv[0], v = uv.y ?? uv[1], k = opts.size ?? 1, am = opts.amount ?? 1;
   const [W, H] = B.size;
+  // the windshield is raked: what hits it spreads along the slope
+  const along = pane.id === 'windshield' ? 1.55 : 1;
   if (kind === 'blood_handprint') {
     const rot = opts.angle ?? rng.range(-0.35, 0.35), s = 0.2 * Math.min(1.15, k), flip = rng() < 0.5;
     B.stamp(opts.light ? 'print1' : 'print0', u, v, { w: s, h: s, rot, flip, amount: 0.62 * am, runs: opts.drips ?? 4, mass: 0.75 });
@@ -84,15 +110,24 @@ export function paintGlassBlood(pane, kind, uv, opts = {}) {
     const pts = opts.path || [{ x: u - (Math.cos(a) * l) / W, y: v - (Math.sin(a) * l) / H }, { x: u + (Math.cos(a) * l) / W, y: v + (Math.sin(a) * l) / H }];
     for (let i = 0; i + 1 < pts.length; i++) {
       const dx = (pts[i + 1].x - pts[i].x) * W, dy = (pts[i + 1].y - pts[i].y) * H, L = Math.hypot(dx, dy);
-      B.stamp('smear' + ((i + (k > 1.2 ? 0 : 1)) % 2), (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2, { w: L * 1.15, h: Math.min(0.17 * k, L * 0.5), rot: Math.atan2(dy, dx), amount: 0.34 * am, runs: opts.drips ?? 3, mass: 0.8 });
+      B.stamp('smear1', (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2, { w: L * 1.15, h: Math.min(0.17 * k, L * 0.5), rot: Math.atan2(dy, dx), flip: false, amount: 0.2 * am, runs: opts.drips ?? 3, mass: 0.8 });
+      // it was wettest where the drag began
+      if (i === 0) B.stamp('spatter2', pts[0].x, pts[0].y, { w: 0.2 * k, h: 0.2 * k, rot: rng.range(0, 6.28), amount: 1.1 * am, runs: 2 });
     }
   } else if (kind === 'blood_drip') {
     const n = Math.max(1, Math.round((opts.count ?? 3) * (reduced() ? 0.5 : 1)));
-    for (let i = 0; i < n; i++) B.run(u + ((i - (n - 1) / 2) * rng.range(0.02, 0.05)) / W, opts.fromTop === false ? v : 0.995, rng.range(1, 2.4) * Math.min(1.4, k), rng.range(0, 1.6));
+    for (let i = 0; i < n; i++) B.run(u + (rng.range(-0.5, 0.5) * n * 0.05) / W, opts.fromTop === false ? v : 0.995, rng.range(1, 2.4) * Math.min(1.4, k), rng.range(0, 1.6));
+  } else if (kind === 'blood_impact') {
+    // a body hit here: a thick wet mass, heavy drops flung off it, spatter all round
+    const s = 0.2 * k, r = rng.range(-0.5, 0.5);
+    B.stamp('pool', u, v, { w: s * 1.5, h: s * 1.5 * along, rot: r, amount: 1.25 * am, runs: 6, mass: 3 });
+    B.stamp('pool', u + (0.42 * s) / W, v + (0.35 * s) / H, { w: s * 0.9, h: s * 0.9 * along, rot: r + 2.4, amount: 0.8 * am, runs: 4, mass: 2 });
+    B.stamp('spatter2', u - (0.3 * s) / W, v, { w: s * 2.6, h: s * 2.6 * along, rot: r, amount: 1.7 * am, runs: 9, mass: 1.5 });
+    B.stamp('spatter0', u, v + (0.2 * s) / H, { w: s * 2.9, h: s * 2.9 * along, rot: r * 0.4, amount: 1.7 * am, runs: 4, mass: 0.9 });
   } else if (kind === 'blood_splatter') {
-    const s = 0.42 * k;
-    B.stamp(['spatter0', 'spatter1', 'spatter2'][rng.int(0, 2)], u, v, { w: s, h: s, rot: opts.angle ?? rng.range(-0.5, 0.5), flip: rng() < 0.5, amount: 1.5 * am, runs: opts.drips ?? 7, mass: 1 });
-    if (opts.mist !== false) B.stamp('spatter3', u, v, { w: s * 1.9, h: s * 1.9, rot: rng.range(0, 6.28), amount: 0.8 * am });
+    const s = 0.34 * k;
+    B.stamp(['spatter0', 'spatter1', 'spatter2'][rng.int(0, 2)], u, v, { w: s, h: s * along, rot: opts.angle ?? rng.range(-0.15, 0.15), flip: rng() < 0.5, amount: 1.5 * am, runs: opts.drips ?? 7, mass: 1 });
+    if (opts.mist !== false) B.stamp('spatter3', u, v, { w: s * 1.2, h: s * 1.2 * along, rot: rng.range(-0.2, 0.2), amount: 0.9 * am });
   }
 }
 

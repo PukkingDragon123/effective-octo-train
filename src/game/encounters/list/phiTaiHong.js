@@ -22,7 +22,7 @@ export async function run(E) {
   p.crouch();
   // a fresh pool under it
   try {
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), bloodDecalMaterial({ seed: 7, smear: 0.6, wetness: 1, coverage: 0.75, opacity: 0.95 }));
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), bloodDecalMaterial({ tile: 'pool' }));
     decal.position.copy(pos).add(new THREE.Vector3(0, 0.02, 0));
     engine.scene.add(decal);
     E.track(decal);

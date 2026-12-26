@@ -176,6 +176,7 @@ export function installMobileControls(root) {
   small('วิทยุ', 'radio');
   small('คลื่น', 'radioTune');
   small('มิเตอร์', 'meter');
+  small('กระเป๋า', 'wallet');
   small('แตร', 'horn');
   small('กระจก', 'window');
   small('ล็อก', 'doorLock');

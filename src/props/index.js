@@ -102,6 +102,7 @@ import { prefetchSculpts, sculptsReady } from './lib/sculptPrefetch.js';
 prefetchSculpts();
 export { prefetchSculpts, sculptsReady };
 export { updateCloth, clothStats } from './lib/cloth.js';
+export { releaseBuildingParts } from './lib/buildings.js';
 // fadeVariant(material, far, band, ahead): forward-biased dither fade-out variant (no LOD popping)
 export { fadeVariant } from './lib/ditherFade.js';
 

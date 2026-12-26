@@ -18,5 +18,5 @@ void strands(const float*p,const int*st,int ns,int W,int H,float*cov,float*tone,
     for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){float X=x+.5f-a[0],Y=y+.5f-a[1],u=(X*dx+Y*dy)/L; u=u<0?0:u>1?1:u; float ex=X-u*dx,ey=Y-u*dy,d=sqrtf(ex*ex+ey*ey),w=(a[2]+(b[2]-a[2])*u);
       float c=w*.5f+.5f-d; float m=w<1?w:1; c=c<0?0:c>m?m:c; if(c<=0)continue; int k=y*W+x; float z=a[4]+(b[4]-a[4])*u, tn=a[3]+(b[3]-a[3])*u;
       // over / under by depth: front strands cover what is behind them
-      if(z>=zz[k]){tone[k]=tone[k]*(1-c)+tn*c;zz[k]=zz[k]*(1-c)+z*c;}else{float o=c*(1-cov[k]);tone[k]=(tone[k]*cov[k]+tn*o)/(cov[k]+o+1e-6f);} cov[k]=cov[k]+(1-cov[k])*c;}}
+      if(cov[k]<1e-4f){tone[k]=tn;zz[k]=z;}else if(z>=zz[k]){tone[k]=tone[k]*(1-c)+tn*c;zz[k]=zz[k]*(1-c)+z*c;}else{float o=c*(1-cov[k]);tone[k]=(tone[k]*cov[k]+tn*o)/(cov[k]+o+1e-6f);} cov[k]=cov[k]+(1-cov[k])*c;}}
 }

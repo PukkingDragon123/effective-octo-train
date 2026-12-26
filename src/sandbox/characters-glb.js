@@ -135,6 +135,25 @@ export default async function ({ engine, cameraRig, params }) {
       h.lookAt(eyeT, { weight: 1, unlimited: true });
       focus = focus || h;
     });
+  } else if (view === 'heads') {
+    // &d=0.5 (m) &span=0.36 (m of picture height) &lit=cabin|beam|day &turn=0.4 (head yaw, rad)
+    const ids = (params.get('ids') || 'ahKong').split(','), lit = params.get('lit') || 'cabin';
+    const back = +(params.get('turn') || 0);
+    ids.forEach((id, i) => {
+      const x = (i - (ids.length - 1) / 2) * (+params.get('gap') || 0.34);
+      const h = add(id, x, 0, Math.PI + back);
+      for (let k = 0; k < 40; k++) h.update(1 / 30);
+      h.root.updateMatrixWorld(true);
+      { const e = h.rig.bones[h.t.index.eye_l].getWorldPosition(new THREE.Vector3()); h.root.position.y += 1.485 - e.y; h.root.position.z -= e.z - 0.09; }
+      if (!back) h.lookAt(eyeT, { weight: 0.9 });
+      if (params.get('expr')) h.setExpression({ [params.get('expr')]: +(params.get('amt') || 1) });
+      if (params.get('talk') === '1') h.setTalking(true);
+    });
+    for (const l of [lamp, fill]) l.intensity = 0;
+    moon.intensity = lit === 'day' ? 0 : 0.12;
+    if (lit === 'cabin') { const l = new THREE.PointLight(0xffdcae, 0.42, 4, 2); l.position.set(0.12, 1.98, 0.5); scene.add(l); }
+    if (lit === 'beam') { const l = new THREE.SpotLight(0xfff1df, 26, 14, 0.5, 0.6, 2); l.position.set(-0.7, 0.75, 3.4); l.target.position.set(0, 1.45, 0); scene.add(l, l.target); }
+    if (lit === 'day') { const l = new THREE.DirectionalLight(0xfff0dd, 2.1); l.position.set(-1.6, 2.4, 1.8); scene.add(l, new THREE.HemisphereLight(0xb8c6d6, 0x6a5c4c, 1.1)); }
   } else if (view === 'single') {
     const h = add(params.get('who') || 'sri', 0);
     focus = h;
@@ -217,7 +236,7 @@ export default async function ({ engine, cameraRig, params }) {
   console.log(`[characters-glb] built ${chars.length} in ${ms.toFixed(0)} ms`, chars.map((h) => `${h.look?.id}:${h.body?.geometry?.userData?.tris ?? '?'}`).join(' '));
 
   // ---- cameras (characters face +Z)
-  const camName = params.get('cam') || (['lineup', 'actions', 'fp', 'faces', 'ghost', 'gore', 'variety'].includes(view) ? view : view === 'uncanny' ? 'faces' : view === 'motion' ? 'ghost' : 'front');
+  const camName = params.get('cam') || (['lineup', 'actions', 'fp', 'faces', 'ghost', 'gore', 'variety', 'heads'].includes(view) ? view : view === 'uncanny' ? 'faces' : view === 'motion' ? 'ghost' : 'front');
   const H = focus ? focus.look.height : 1.65;
   const hy = focus ? focus.headPosition.y : 1.5;
   const n = chars.length;
@@ -238,6 +257,7 @@ export default async function ({ engine, cameraRig, params }) {
     lineupClose: [[0, 1.45, 2.6], [0, 1.38, 0], -12],
     variety: [[0, 1.55, 6.2], [0, 0.95, -1.4], -16],
     actions: [[0.2, 1.3, 4.6], [0.05, 0.9, 0], -10],
+    heads: [[0, 1.5, +(params.get('d') || 0.6)], [0, 1.5 + +(params.get('up') || 0), 0], 0],
     fp: null,
   };
   const eye = new THREE.Object3D();
@@ -256,6 +276,7 @@ export default async function ({ engine, cameraRig, params }) {
     cameraRig.lookEnabled = false;
     cameraRig.fovOffset = c[2];
     eyeT.position.copy(eye.position);
+    if (camName === 'heads') { const d = +(params.get('d') || 0.6), want = (2 * Math.atan((+params.get('span') || 0.36) / 2 / d) * 180) / Math.PI; cameraRig.fovOffset = want - cameraRig.fovBase; }
   }
   window.__chars = chars;
   window.__player = player;

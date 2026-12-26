@@ -126,7 +126,7 @@ export class EncounterDirector {
       }),
     );
     // the first night always gets its window smash, in ride 2 or 3 (see _guaranteeSmash)
-    this._offs.push(bus.on('ride:boarded', (e) => this._guaranteeSmash(e?.index)));
+    this._offs.push(bus.on('ride:boarded', (e) => (this._guaranteeSmash(e?.index), this._guaranteeHead(e?.index))));
     registerCreatureDeaths();
     stalker.install();
     installMonsterNight();
@@ -222,6 +222,7 @@ export class EncounterDirector {
     stalker.reset();
     resetMonsterNight();
     this._smash = null;
+    this._head = null;
     this.lastEnd.clear();
     this.onceNight.clear();
     this._lastScareEnd = -1e9;
@@ -263,6 +264,34 @@ export class EncounterDirector {
       off();
       this.onceNight.add('windowSmash');
       this.start('windowSmash', { scheduled: true, ride, passenger: ride.passenger, guaranteed: true });
+    }, 1);
+    this._offs.push(off);
+  }
+
+  /**
+   * The windscreen (list/windshieldHead.js): once a night, from ride 2 on, in a ride drawn when the night starts,
+   * never in one that already had the window smash (one big scare a ride). It wants open road at speed.
+   */
+  _guaranteeHead(index) {
+    if (!(index >= 1)) return;
+    const s = (this._head ||= { done: false, ride: (g.save?.loops || 0) > 0 ? 1 + ((Math.random() * 4) | 0) : 3 });
+    if (s.done || index < s.ride || this.onceNight.has('windshieldHead')) return;
+    const ride = g.ride, smashed = this.lastEnd.get('windowSmash');
+    let next = engine.time + 40 + Math.random() * 50;
+    const off = engine.onUpdate(() => {
+      if (s.done || g.ride !== ride || !ride || ride.phase === 'done') return off();
+      const now = engine.time;
+      if (now < next) return;
+      next = now + 1;
+      if (this.running.has('windowSmash') || this.lastEnd.get('windowSmash') !== smashed) return off(); // this ride has had its scare
+      if (!this.enabled || g.isDying?.() || g.qte?.active || g.engine?.paused || g.dialogue?.busy) return;
+      if (!g.fsm?.is?.('shift') || ride.phase !== 'riding' || S.speedKmh() < 28) return;
+      if ([...this.running.values()].some((e) => SCARY.has(e.def.kind)) || now - this._lastScareEnd < 25) return;
+      if (!RUNNERS.windshieldHead?.canStart?.({ def: this.defs.windshieldHead })) return;
+      s.done = true;
+      off();
+      this.onceNight.add('windshieldHead');
+      this.start('windshieldHead', { scheduled: true, ride, passenger: ride.passenger, guaranteed: true });
     }, 1);
     this._offs.push(off);
   }

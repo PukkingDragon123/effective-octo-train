@@ -103,7 +103,10 @@ export async function startGame(ctx) {
   engine.scene.add(world.group);
   g.world = world;
   // the rest of the world is built while the game runs; then its page copies can go
-  Promise.resolve(world.ready).then(() => slimScenery(world.group, engine)).catch((err) => console.error('[boot] slim scenery', err));
+  Promise.resolve(world.ready).then(() => {
+    PropsModule.releaseBuildingParts();
+    slimScenery(world.group, engine, { complete: !!world.complete });
+  }).catch((err) => console.error('[boot] slim scenery', err));
   engine.onUpdate((dt) => world.update(dt, engine.camera.position), 40);
 
   // --- persistent actors -----------------------------------------------------------

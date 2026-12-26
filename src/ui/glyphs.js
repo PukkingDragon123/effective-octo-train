@@ -52,7 +52,7 @@ export const PAD_FOR_ACTION = {
   leanLeft: ['LB'], leanRight: ['RB'], run: [],
   interact: ['A'], handbrake: ['B'], amulet: ['X'], paper: ['Y'], pause: ['Start'], vehicle: ['Back'],
   gearUp: ['DU'], gearDown: ['DD'], indicatorLeft: ['DL'], indicatorRight: ['DR'],
-  pray: ['LB', 'RB'], doorLock: ['LB', 'DD'], highBeam: ['LB', 'DU'],
+  pray: ['LB', 'RB'], doorLock: ['LB', 'DD'], highBeam: ['LB', 'DU'], wallet: ['LB', 'X'],
   headlights: ['L3'], horn: ['R3'], skip: ['A'], confirm: ['A'], back_ui: ['B'],
   // UI-only pseudo actions
   navigate: ['DPAD'], select: ['A'], cancel: ['B'], tabs: ['LB', 'RB'], delete: ['X'],
@@ -205,6 +205,7 @@ export const CONTROL_GROUPS = [
       { a: 'window', th: 'หมุนกระจก', en: 'Wind the window' },
       { a: 'doorLock', th: 'ล็อกประตู', en: 'Lock the doors' },
       { a: 'pray', th: 'ไหว้ขอพร', en: 'Pray (wai)' },
+      { a: 'wallet', th: 'กระเป๋าตังค์', en: 'Wallet' },
       { a: 'vehicle', th: 'ขึ้น / ลงจากรถ', en: 'Get in / out' },
     ],
   },

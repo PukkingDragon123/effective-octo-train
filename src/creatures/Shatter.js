@@ -7,6 +7,8 @@
 //                small irregular glass nuggets fly in with gravity,
 //                bounce off the seats, the dash and the floor (body space, they ride with the car),
 //                tinkle and settle where they land for the rest of the night
+//   pierce(o)    laminated glass (the windscreen): a head-sized hole, the glass round it crushed white and
+//                bulged inward in tilted splinters that still hang together; heal() closes it again
 //   smear(p)     blood on the rim (g.blood spray/drip, photo decals; gore-aware)
 //   afterwards   wind (and rain, when it rains) comes in through the hole
 //   repair()     the next night: the glass is whole again (repairAllPanes(taxi) on a new night)
@@ -294,8 +296,8 @@ export class PaneBreak extends Entity {
     const P = [];
     const sp = opts.speed ?? 3.2;
     for (let i = 0; i < count; i++) {
-      const u = rand(-0.5, 0.5) * f.w * 0.92, v = rand(-0.5, 0.5) * f.h * 0.92;
-      const p = C.clone().addScaledVector(R, u).addScaledVector(U, v).addScaledVector(N, -0.01);
+      const u = opts.at ? rand(-1, 1) * opts.radius : rand(-0.5, 0.5) * f.w * 0.92, v = opts.at ? rand(-1, 1) * opts.radius : rand(-0.5, 0.5) * f.h * 0.92;
+      const p = (opts.at || C).clone().addScaledVector(R, u).addScaledVector(U, v).addScaledVector(N, -0.01);
       const vel = N.clone().multiplyScalar(-sp * rand(0.35, 1.2)).addScaledVector(R, rand(-1, 1) * 0.9).addScaledVector(U, rand(-0.6, 1.1));
       P.push({ p, v: vel, r: new THREE.Euler(rand(0, TAU), rand(0, TAU), rand(0, TAU)), w: new THREE.Vector3(rand(-20, 20), rand(-20, 20), rand(-20, 20)), s: rand(0.006, 0.013) * (Math.random() < 0.07 ? 2.2 : 1), sleep: false, delay: rand(0, 0.06) });
     }
@@ -355,6 +357,70 @@ export class PaneBreak extends Entity {
     S.awake = awake;
   }
 
+  /**
+   * Something goes through laminated glass: { uv:[u,v], ru, rv (radii in uv), strength }. The pane stays (its
+   * shader cuts the hole); round it the sheet is crushed: rings of splinters, tilted, pushed in by the blow.
+   */
+  pierce({ uv, ru, rv, strength = 1 }) {
+    if (!this.pane?.fit || this.state === 'broken') return;
+    this.heal();
+    const [cu, cv] = uv, fit = this.pane.fit, n = fit.nrm.clone().normalize();
+    // which side is the cabin
+    const cabin = this.group.worldToLocal((this.taxi.bodyInner || this.taxi.root).localToWorld(new THREE.Vector3(0, 0.95, 0.2)));
+    if (n.dot(_v.copy(cabin).sub(fit.c)) < 0) n.negate();
+    this.pane.uniforms.uHole.value.set(cu, cv, ru, rv);
+    const edge = (a) => 1 + 0.16 * Math.sin(3 * a + 1) + 0.1 * Math.sin(7 * a + 2.3) + 0.07 * Math.sin(13 * a + 0.7);
+    const RINGS = [1, 1.16, 1.36, 1.62, 1.95, 2.35], R = 34, pt = [];
+    for (let i = 0; i < R; i++) {
+      const a0 = (i / R) * TAU + rand(-0.06, 0.06), row = [];
+      for (let k = 0; k < RINGS.length; k++) {
+        const a = a0 + rand(-0.05, 0.05) * k * 0.5, f = RINGS[k] * edge(a) + (k ? rand(-0.05, 0.05) : 0);
+        const push = 0.055 * strength * ((2.5 - RINGS[k]) / 1.5) ** 2 + rand(-0.003, 0.003);
+        row.push(uvToLocal(fit, cu + Math.cos(a) * ru * f, cv + Math.sin(a) * rv * f).addScaledVector(n, k === RINGS.length - 1 ? 0.002 : push));
+      }
+      pt.push(row);
+    }
+    const glass = [], line = [];
+    const mid = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
+    const quad = (out, a, b, c, d) => out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+    for (let i = 0; i < R; i++) for (let k = 0; k + 1 < RINGS.length; k++) {
+      if (k === 0 && Math.random() < 0.16) continue; // a splinter that fell out
+      const c = [pt[i][k], pt[i][k + 1], pt[(i + 1) % R][k + 1], pt[(i + 1) % R][k]].map((p) => p.clone().addScaledVector(n, rand(-0.004, 0.004) * (RINGS.length - 1 - k) * 0.4));
+      mid.set(0, 0, 0);
+      for (const p of c) mid.addScaledVector(p, 0.25);
+      for (const p of c) p.lerp(mid, 0.03);
+      quad(glass, ...c);
+      // the broken edges catch the light: thin crushed borders, uneven
+      for (let e = 0; e < 4; e++) {
+        const p = c[e], q = c[(e + 1) % 4], w0 = rand(0.02, 0.09), w1 = rand(0.02, 0.09);
+        quad(line, p, q, A.copy(q).lerp(mid, w1).addScaledVector(n, 0.0006).clone(), B.copy(p).lerp(mid, w0).addScaledVector(n, 0.0006).clone());
+      }
+    }
+    const add = (pos, mat, order) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      this.group.add(m);
+      (this.crush ||= []).push(m);
+    };
+    add(glass, this.rimMat, 6);
+    add(line, this.crackMat, 7);
+    audio.play('collision_thud', { object: this.group, volume: 1, rate: 0.9 });
+    audio.play('coins', { object: this.group, volume: 0.9, rate: 1.7 });
+    audio.play('scratch_glass', { object: this.group, volume: 1, rate: 2.2 });
+    const { x, y, z } = (this.taxi.bodyInner || this.taxi.root).worldToLocal(this.group.localToWorld(uvToLocal(fit, cu, cv)));
+    if (!this.shards) this._spawnShards({ count: 170, speed: 3.6, at: new THREE.Vector3(x, y, z), radius: 0.16 });
+  }
+  /** The hole and the crushed glass round it are gone (the first cracks stay). */
+  heal() {
+    this.pane?.uniforms?.uHole.value.set(0, 0, 0, 0);
+    for (const m of this.crush || []) m.geometry.dispose(), m.removeFromParent();
+    this.crush = null;
+  }
+
   /** Blood dragged over the jagged rim (photo blood decals through the render module when present). */
   smear(world, dir = null, bl = null) {
     try {
@@ -388,6 +454,7 @@ export class PaneBreak extends Entity {
 
   /** Whole again (a new night). */
   repair() {
+    this.heal();
     if (this.pane?.mesh) this.pane.mesh.visible = true;
     this.wind?.stop(0.5);
     this.drips?.dispose();

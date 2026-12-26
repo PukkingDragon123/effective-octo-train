@@ -24,8 +24,40 @@ export function arr(d) {
   return new T(MH.buf, d.o, d.n);
 }
 
+/** images of one size decoded into the layers of a texture array (one sampler for many maps) */
+async function loadArray(files, dir, w, h, ch, repeat, srgb = false) {
+  const data = new Uint8Array(w * h * ch * files.length);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  for (let i = 0; i < files.length; i++) {
+    const r = await fetch(assetURL(dir + files[i]));
+    if (!r.ok) throw new Error('missing ' + files[i]);
+    const b = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    g.clearRect(0, 0, w, h);
+    g.drawImage(b, 0, 0, w, h);
+    b.close?.();
+    const px = g.getImageData(0, 0, w, h).data, o = i * w * h * ch;
+    if (ch === 4) data.set(px, o);
+    else for (let k = 0; k < w * h; k++) data[o + k] = px[k * 4];
+  }
+  const t = new THREE.DataArrayTexture(data, w, h, files.length);
+  t.format = ch === 4 ? THREE.RGBAFormat : THREE.RedFormat;
+  t.type = THREE.UnsignedByteType;
+  t.unpackAlignment = 1;
+  t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
 const texCache = new Map();
 /** fabric detail maps in public/assets/characters/fabric (fabric_<name>.jpg) */
+export const PRINTS = ['sarong', 'check', 'jacquard', 'gingham'];
 export const FABRICS = ['jersey', 'poplin', 'linen', 'denim', 'herringbone', 'satin', 'leather'];
 // decode off the main thread (createImageBitmap: flipped, straight alpha, raw colours) so neither the
 // load nor the first GPU upload of a 2048 skin stalls a frame; <img> TextureLoader as the fallback
@@ -90,15 +122,18 @@ export function loadMHPack() {
       MH.meta = await mr.json();
       MH.buf = await br.arrayBuffer();
       const man = await tr.json();
-      const tex = { skins: {}, hair: {}, parts: null, eye: null, rects: man.parts || {}, skinAvg: man.skinAvgLinear || {} };
+      const tex = { skins: {}, hair: null, head: null, parts: null, eye: null, rects: man.parts || {}, skinAvg: man.skinAvgLinear || {} };
       const jobs = [];
       for (const [k, f] of Object.entries(man.skins || {})) jobs.push(loadTex(f).then((t) => (tex.skins[k] = t)));
-      for (const [k, f] of Object.entries(man.hair || {})) jobs.push(loadTex(f).then((t) => (tex.hair[k] = t)));
+      jobs.push(loadTex(man.hair.atlas, false).then((t) => (tex.hair = t)));
+      jobs.push(loadArray(man.head, 'assets/characters/mh/tex/', 2048, 1472, 4, false).then((t) => (tex.head = t)));
+      // garments: baked relief maps, and photographed prints (CC0) for sarongs, checked cloths and blouses
+      jobs.push(loadArray(man.garments, 'assets/characters/mh/tex/', 768, 768, 4, false).then((t) => (tex.garments = t)));
+      jobs.push(loadArray(PRINTS.map((k) => 'print_' + k + '.webp'), 'assets/characters/print/', 512, 512, 4, true, true).then((t) => (tex.prints = t)));
       jobs.push(loadTex(man.partsFile || 'parts.webp').then((t) => (tex.parts = t)));
       jobs.push(loadTex(man.eye || 'eye.jpg').then((t) => (tex.eye = t)));
       // photographed fabric detail maps (greyscale, tileable; CC0 Poly Haven scans, see docs/credits)
-      tex.fabric = {};
-      for (const k of FABRICS) jobs.push(loadTex('fabric_' + k + '.jpg', false, 'assets/characters/fabric/', true).then((t) => (tex.fabric[k] = t)));
+      jobs.push(loadArray(FABRICS.map((k) => 'fabric_' + k + '.jpg'), 'assets/characters/fabric/', 1024, 1024, 1, true).then((t) => (tex.fabrics = t)));
       await Promise.all(jobs);
       MH.tex = tex;
       MH.ready = true;

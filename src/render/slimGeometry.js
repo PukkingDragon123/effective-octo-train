@@ -7,7 +7,7 @@
 //   dropShaderSources(gl)        call once, before the first material is compiled
 //
 // Left alone: anything that moves its vertices (an attribute with a dynamic usage, such as cloth), instanced,
-// batched and skinned meshes, and whatever is merged again later (userData.cls, world/Batch.js).
+// batched and skinned meshes, and what may be merged again (userData.cls, world/Batch.js) while the world is built.
 import * as THREE from 'three';
 import { measureUV } from './textureStream.js';
 
@@ -50,6 +50,11 @@ function slim(geo) {
   if (!geo.boundingBox) geo.computeBoundingBox();
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   slimStats.geometries++;
+  const ix = geo.index;
+  if (ix && !ix.onGPU && ix.array instanceof Uint32Array && a.position.count <= 65535 && ix.version === 0) {
+    slimStats.packedMB += ix.array.byteLength / 2097152;
+    geo.setIndex(new THREE.BufferAttribute(new Uint16Array(ix.array), 1));
+  }
   for (const name of ['normal', 'color', 'uv', 'uv1']) {
     let t = a[name];
     if (!t) continue;
@@ -64,14 +69,15 @@ function slim(geo) {
   }
 }
 
-const keeps = (o) => !o.isMesh || o.isInstancedMesh || o.isBatchedMesh || o.isSkinnedMesh || o.userData.cls || o.name === 'cloth';
+const keeps = (o, complete) => !o.isMesh || o.isInstancedMesh || o.isBatchedMesh || o.isSkinnedMesh || (o.userData.cls && !complete) || o.name === 'cloth';
 
-export function slimScenery(root, engine) {
+/** complete: nothing is merged into the prop chunks (userData.cls) any more. */
+export function slimScenery(root, engine, { complete = false } = {}) {
   const list = [];
   const kept = new Set(); // geometry that is also used by something that needs it
   root.traverse((o) => {
     if (!o.geometry) return;
-    if (keeps(o)) kept.add(o.geometry);
+    if (keeps(o, complete)) kept.add(o.geometry);
     else if (!seen.has(o.geometry)) seen.add(o.geometry), list.push(o.geometry);
   });
   const off = engine.onUpdate(() => {
