@@ -16,7 +16,7 @@ import { MergeBuilder, xform, roundedBox, lathe, rod, tube, GridSurface, deform,
 import { makeCanvas, toTexture, noiseCanvas } from './VehicleTextures.js';
 import { FONTS } from '../ui/fonts.js';
 import { submitHeadlight, releaseHeadlight } from './Lights.js';
-import { railAt, RAIL_OFFSET } from './rails.js';
+import { railLimits, railPush } from './rails.js';
 import { getVehicleAssets, instantiate } from './VehicleAssets.js';
 import { indexNodes, worldPos, boxOf } from './TaxiGLB.js';
 
@@ -586,18 +586,21 @@ export class Motorcycle {
         this.physics.roadRef = { id: pr.id, s: pr.s };
         this.physics.lateral = pr.lateral;
         this.physics.roadWidth = pr.width;
-        const rail = railAt(this.world, pr.id, pr.s, Math.sign(pr.lateral) || 1);
-        const wall = rail ? (pr.width ?? 6.2) / 2 + RAIL_OFFSET - 0.4 : (pr.width ?? 6.2) / 2 + LAYOUT.shoulder + 1.0;
+        // the rail is solid from both sides (rails.js remembers which one the bike is on)
+        const lat = Math.abs(pr.lateral), sgn = Math.sign(pr.lateral) || 1;
+        const lim = railLimits((this._railMem ||= {}), this.world, pr, this.pos, 0.4, (pr.width ?? 6.2) / 2 + LAYOUT.shoulder + 1.0);
+        const rail = lim.rail;
         this._impactCd = Math.max(0, (this._impactCd || 0) - dt);
-        if (Math.abs(pr.lateral) > wall) {
-          const pen = Math.abs(pr.lateral) - wall;
+        if (lat > lim.max || lat < lim.min) {
+          const dir = lat < lim.min ? -sgn : sgn; // along the road's right vector, from the bike toward the wall
+          const pen = lat < lim.min ? lim.min - lat : lat - lim.max;
           // how hard it went into the brush / the wall (the off-road check decides if that is a crash)
-          const outward = this.v * (this.forward.x * pr.right.x + this.forward.z * pr.right.z) * Math.sign(pr.lateral);
+          const outward = this.v * (this.forward.x * pr.right.x + this.forward.z * pr.right.z) * dir;
           if (outward > 1.5 && this._impactCd <= 0) {
             this._impactCd = 0.8;
-            bus.emit('bike:impact', { kmh: Math.abs(this.v) * 3.6, outward, rail, point: this.pos.clone().addScaledVector(pr.right, Math.sign(pr.lateral) * 0.4).setY(this.pos.y + 0.6) });
+            bus.emit('bike:impact', { kmh: Math.abs(this.v) * 3.6, outward, rail, point: this.pos.clone().addScaledVector(pr.right, dir * 0.4).setY(this.pos.y + 0.6) });
           }
-          this.pos.addScaledVector(pr.right, -Math.sign(pr.lateral) * pen);
+          this.pos.addScaledVector(pr.right, -dir * (rail ? railPush(pen, outward, Math.abs(this.v), dt) : pen));
           this.v *= 0.97;
         }
         this._offRoad = Math.abs(pr.lateral) > (pr.width ?? 6.2) / 2;

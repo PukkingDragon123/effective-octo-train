@@ -437,7 +437,7 @@ class Cabin(ti.Interior):
             ti.orient(o, (-side, 0, 0))
             vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
             idx = [1 if p.center.z < 0.60 else 0 for p in o.data.polygons]
-            vlib.set_mats(o, ['plastic_dash', 'carpet_floor'], idx)
+            vlib.set_mats(o, ['plastic_dash', 'carpet'], idx)
             self.objs[o.name] = o
 
     # ---------------------------------------------------------------------------------

@@ -37,3 +37,35 @@ export function railAt(world, id, s, side) {
   for (const r of list) if (r.side === side && s >= r.s0 && s <= r.s1 && !r.broken) return true;
   return false;
 }
+
+/**
+ * How far from the road centre a vehicle may be. A rail is solid from both sides: `mem` (one plain object
+ * per vehicle) remembers which side the vehicle is on, and that only changes where there is no rail (a torn
+ * gap, past the end of a run, another road), so a wall can never move the vehicle across the beam.
+ * mem: { id, side, beyond, x, z } | pr: road.project() result | body: half width of the vehicle
+ * outer: the limit without a rail (vegetation wall). Returns { rail, beyond, min, max } (metres of |lateral|).
+ */
+export function railLimits(mem, world, pr, pos, body, outer, out = {}) {
+  const side = Math.sign(pr.lateral) || 1;
+  const line = (pr.width ?? 6.2) / 2 + RAIL_OFFSET;
+  const rail = railAt(world, pr.id, pr.s, side);
+  const moved = mem.x === undefined ? Infinity : Math.hypot(pos.x - mem.x, pos.z - mem.z); // a teleport forgets
+  if (!rail || mem.id !== pr.id || mem.side !== side || moved > 2.5) mem.beyond = Math.abs(pr.lateral) > line;
+  mem.id = pr.id;
+  mem.side = side;
+  mem.x = pos.x;
+  mem.z = pos.z;
+  out.rail = rail;
+  out.beyond = rail && mem.beyond;
+  out.min = out.beyond ? line + body : 0;
+  out.max = !rail ? outer : mem.beyond ? Math.max(outer, line + body + 0.1) : line - body;
+  return out;
+}
+
+/**
+ * Length of this frame's push away from a wall the vehicle is `pen` metres into. Driving into it is stopped
+ * dead; a vehicle that straddles the line where a rail starts is eased aside instead of jumping.
+ */
+export function railPush(pen, into, speed, dt) {
+  return Math.min(pen, (Math.max(0, into) + Math.max(2.5, speed * 0.25)) * dt);
+}

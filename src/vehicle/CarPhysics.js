@@ -3,7 +3,7 @@
 // sensitive steering, kinematic bicycle yaw with grip limit and slides, road corridor
 // constraint (shoulder slows, vegetation wall pushes back + scrape), ground following
 // on four wheels, suspension pitch/roll/heave springs, bumps, seat weight sag, autopilot.
-import { railAt, RAIL_OFFSET } from './rails.js';
+import { railLimits, railPush } from './rails.js';
 import { colliders } from '../core/Colliders.js';
 import * as THREE from 'three';
 import { clamp, lerp, damp, noise, smoothstep, wrapAngle } from '../core/math.js';
@@ -13,6 +13,7 @@ const G = 9.81;
 const _v = new THREE.Vector3();
 const _path = new THREE.Vector3();
 const _p = new THREE.Vector3();
+const _lim = {};
 const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _smp = { pos: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), width: 0 };
@@ -73,6 +74,7 @@ export class CarPhysics {
     this.surface = 'asphalt';
     this.offRoad = 0;
     this.wallContact = 0;
+    this._railMem = {}; // which side of the guardrail the car is on (rails.js)
     this._collideCooldown = 0;
     this.input = { throttle: 0, brake: 0, steer: 0 };
     this.auto = null;
@@ -91,6 +93,7 @@ export class CarPhysics {
     this.vLat = 0;
     this.yawRate = 0;
     this.roadRef = null;
+    this._railMem = {};
     const w = this.taxi.world;
     if (w?.getHeight) this.groundY = this.pos.y = w.getHeight(pos.x, pos.z);
   }
@@ -254,29 +257,29 @@ export class CarPhysics {
         const lat = Math.abs(pr.lateral);
         const carHalf = 0.86;
         if (lat + carHalf > half) this.offRoad = clamp((lat + carHalf - half) / 0.8, 0, 1);
-        // a guardrail on this side is a hard steel wall right at the shoulder
-        const sideS = Math.sign(pr.lateral) || 1;
-        const rail = railAt(world, pr.id, pr.s, sideS);
+        // a guardrail on this side is a hard steel wall right at the shoulder, solid from both sides
+        const lim = railLimits(this._railMem, world, pr, this.pos, carHalf + 0.05, half + shoulder + 1.5 - carHalf, _lim);
+        const rail = lim.rail;
         this.railContact = 0;
-        const wall = rail ? half + RAIL_OFFSET - carHalf - 0.05 : half + shoulder + 1.5 - carHalf;
-        if (lat > wall) {
-          const pen = lat - wall;
-          const sgn = Math.sign(pr.lateral);
-          // push back along the road's right vector
-          this.pos.addScaledVector(pr.right, -sgn * pen);
-          // kill outward velocity, scrape
+        if (lat > lim.max || lat < lim.min) {
+          const sgn = Math.sign(pr.lateral) || 1;
+          const dir = lat < lim.min ? -sgn : sgn; // along the road's right vector, from the car toward the wall
+          const pen = lat < lim.min ? lim.min - lat : lat - lim.max;
           const vel = _v.copy(fw).multiplyScalar(this.v).addScaledVector(_r, this.vLat);
-          const outward = vel.dot(pr.right) * sgn;
+          const outward = vel.dot(pr.right) * dir;
+          this.pos.addScaledVector(pr.right, -dir * (rail ? railPush(pen, outward, speed, dt) : pen));
+          // kill the velocity into the wall, scrape
           if (outward > 0) {
             const lossFrac = clamp(outward / Math.max(speed, 0.1), 0, 1);
             this.v *= 1 - 0.55 * lossFrac;
-            this.vLat -= outward * sgn * _r.dot(pr.right) * (rail ? 1.35 : 0.8); // the rail bounces you back
-            // steer the heading along the wall a bit
-            const tYaw = Math.atan2(-pr.tangent.x, -pr.tangent.z) + (this.v < 0 ? Math.PI : 0);
-            this.yaw += wrapAngle(tYaw - this.yaw) * Math.min(1, lossFrac * 0.25);
+            this.vLat -= outward * dir * _r.dot(pr.right) * (rail ? 1.35 : 0.8); // the rail bounces you back
+            // steer the heading along the wall a bit (whichever way the car is facing)
+            let turn = wrapAngle(Math.atan2(-pr.tangent.x, -pr.tangent.z) - this.yaw);
+            if (Math.abs(turn) > Math.PI / 2) turn = wrapAngle(turn + Math.PI);
+            this.yaw += turn * Math.min(1, lossFrac * 0.25);
             if (this._collideCooldown <= 0 && outward > 0.6) {
               this._collideCooldown = 0.6;
-              const pt = this.pos.clone().addScaledVector(pr.right, sgn * carHalf).setY(this.groundY + 0.5);
+              const pt = this.pos.clone().addScaledVector(pr.right, dir * carHalf).setY(this.groundY + 0.5);
               this.onCollision?.({ impulse: outward * mass, point: pt, speed: outward, rail, along: speed });
             }
           }

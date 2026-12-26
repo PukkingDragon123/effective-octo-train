@@ -75,6 +75,9 @@ def wheel(name, front):
     rim = lathe(name + '_rim', [(0.232, -0.019), (0.226, -0.021), (0.214, -0.016), (0.205, -0.008), (0.203, 0.0),
                                 (0.205, 0.008), (0.214, 0.016), (0.226, 0.021), (0.232, 0.019)], segments=56, axis='X',
                 mat=mat('chrome'))
+    # the visible side of the channel looks at the hub
+    if sum(-(p.normal.y * p.center.y + p.normal.z * p.center.z) for p in rim.data.polygons) < 0:
+        rim.data.flip_normals()
     parts.append(rim)
     # hub with drum brake
     hub = lathe(name + '_hub', [(0.0, -0.075), (0.035, -0.075), (0.072, -0.07), (0.075, -0.05), (0.06, -0.04),
@@ -398,6 +401,7 @@ def main():
     sglass = lathe('speedo_glass', [(0.0, 0.017), (0.036, 0.016)], segments=24, mat=mat('glass'))
     sglass.data.transform(Matrix.Translation(Vector(nac_c + np.array([0, -0.02, 0.06]))) @
                           Matrix.Rotation(math.radians(-25), 4, 'X'))
+    orient(sglass, np.array([0, 0, 1]))
     steer += [speedo, sglass]
     # bars + grips + levers + switch pods + mirrors
     gy = nac_c[1] - 0.06
