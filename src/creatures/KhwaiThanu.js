@@ -32,6 +32,7 @@ export class KhwaiThanu extends Beast {
       swayBones: ['tail2'], twitchBones: ['jaw'], lodDist: opts.lodDist ?? 26,
       materials: { core: { wet: 0.1, atmoRim: 0.3 }, bamboo: { wet: 0.2, atmoRim: 0.45 }, cloth: { wet: 0.2, atmoRim: 0.3 } },
     }, GAITS);
+    this.grabFace = new THREE.Vector3(0, -0.12, -0.44); // from between the eyes to the muzzle
     this.ember = this.emberT = opts.ember ?? 0.6;
     this._heat = 1; // drops to 0 when it bursts
     this._t = Math.random() * 40;

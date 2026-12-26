@@ -34,7 +34,8 @@ import { brushTexture, canvasTexture, glowTexture } from './noiseTex.js';
 import { RENDER_CAPS, captureCaps, crispTexture, crispMaterialTextures } from './caps.js';
 import { installShadowBudget } from './Shadows.js';
 import { setHeadlightBeam } from './ShaderPatches.js';
-import { streamingOn, streamTexture, streamGLTF, dropParser, forgetPictures, texturesReady, boostTextureStream, updateTextureStream, bindTextureStream, textureStreamStats, textureStreamList } from './textureStream.js';
+import { streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, updateTextureStream, bindTextureStream, textureStreamStats, textureStreamList } from './textureStream.js';
+import { slimScenery, slimStats } from './slimGeometry.js';
 import { clamp } from '../core/math.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
@@ -46,7 +47,7 @@ export {
   paintBloodDecal, bloodDecalImage, preloadBloodDecals, whenBloodDecalsReady, bloodDecalTexture, bloodFX,
   brushTexture, canvasTexture, glowTexture,
   RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
-  streamingOn, streamTexture, streamGLTF, dropParser, forgetPictures, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,
+  slimScenery, streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,
 };
 
 const _dir = new THREE.Vector3();
@@ -78,17 +79,21 @@ export function precompileScene(engine) {
 }
 
 let _installed = false;
+const textures = { slim: slimStats, stats: textureStreamStats, list: textureStreamList, ready: texturesReady };
+textureStreamStats.covered = () => postfx.params?.fade > 0.97;
+
 /**
  * Install the rendering stack: shader chunk overrides, post pipeline, sky, light pool,
  * particles. Called once at boot by main.js. Returns { postfx, sky, lightPool, particles }.
  */
 export function installRendering(engine) {
-  if (_installed) return { postfx, sky, lightPool, particles, bloodFX };
+  if (_installed) return { postfx, sky, lightPool, particles, bloodFX, textures };
   _installed = true;
   installFogChunks();
   installMaterialInjection();
   const { renderer, scene } = engine;
   bindTextureStream(renderer, engine); // pictures are decoded when something that wears them comes near
+  hideUntilReady(scene);
   captureCaps(renderer); // max anisotropy for every material texture (see caps.js)
   // fog defines must be active for every built-in material: values are driven by Sky
   scene.fog = new THREE.FogExp2(GLOBAL_UNIFORMS.uFogColor.value.getHex(), GLOBAL_UNIFORMS.uFogDensity.value);
@@ -137,5 +142,5 @@ export function installRendering(engine) {
   // compile hitches: when a state with a new set of objects starts (garage, shift...), compile
   // every visible material in the background (KHR_parallel_shader_compile when available)
   bus.on('game:state', () => setTimeout(() => precompileScene(engine), 50));
-  return { postfx, sky, lightPool, particles, bloodFX };
+  return { postfx, sky, lightPool, particles, bloodFX, textures };
 }

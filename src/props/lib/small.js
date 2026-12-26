@@ -2,14 +2,16 @@
 // transform (so set pieces merge hundreds of small things into a few draw calls).
 // Convention: o.p position, o.r yaw|euler, o.s scale; object origin at its base, front +Z.
 import * as THREE from 'three';
-import { bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, blob, makeRng, noise } from './kit.js';
+import { Kit, makeMatrix, bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, blob, makeRng, noise } from './kit.js';
 import { mat, glowMat } from './materials.js';
 import { dancerGeo } from './figures.js';
-import { zebraGeometry, zebraMaterial } from './zebraFigurine.js';
+import { shellLOD } from './farmesh.js';
+import { zebraGeometry, zebraMaterial, zebraInstances } from './zebraFigurine.js';
 import { addAsset, hasAsset, assetSize } from './assets.js';
 import { addBuilding, hasBuilding } from './buildings.js';
 import { labelBand } from './print.js';
-import { flowerHead, flowerCard, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
+import { flowerHead, flowerCard, flowerMat, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
+import { garlandGeo } from './blooms.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const gcache = new Map();
@@ -321,44 +323,38 @@ export function shelfUnit(k, o = {}) {
  */
 export function garland(k, o = {}) {
   const L = o.len ?? 0.22;
-  const color = o.color ?? PAL.jasmine;
-  const wilted = isWiltedColor(color);
-  const accent = flowerForColor(o.accent ?? PAL.marigold, 'garland');
-  const rng = makeRng(Math.round(L * 1000) + (o.seed ?? 7));
+  const wilted = isWiltedColor(o.color ?? PAL.jasmine);
+  const accent = o.rose != null && !wilted ? o.rose : o.color === PAL.marigold ? 0xd8780c : 0x8a1420;
   k.at(o.p, o.r, o.s, () => {
+    // hung over a hook or a hand: the two sides close to a teardrop, tied at the bottom
     const pts = [];
-    for (let i = 0; i <= 18; i++) {
-      const t = i / 18;
-      const a = t * Math.PI;
-      pts.push(V(Math.cos(a) * 0.04, -Math.sin(a) * L, 0));
+    for (let i = 0; i <= 20; i++) {
+      const t = (i / 20) * 2 - 1, y = -L * Math.pow(1 - Math.abs(t), 0.82);
+      const f = -y / L;
+      pts.push(V(Math.sign(t) * (0.026 + 0.030 * Math.sin(f * Math.PI * 0.9) * (0.6 + L)) * (1 - Math.pow(f, 6) * 0.82), y, 0.018 * (1 - f) * (t * t)));
     }
-    // thread core (hidden under the buds, keeps the silhouette continuous)
-    k.add(mat('flower'), G('garlandcore:' + L, () => tube(pts, 0.0075, 5)), { color: wilted ? 0x5a4a34 : 0xd8d6c0, w: false });
-    const path = smoothPath(pts, 64);
-    let acc = 0;
-    for (let i = 1; i < path.length; i++) {
-      const p0 = path[i - 1], p1 = path[i];
-      acc += p0.distanceTo(p1);
-      if (acc < 0.011) continue;
-      acc = 0;
-      const t = i / (path.length - 1);
-      const tan = p1.clone().sub(p0).normalize();
-      // outward direction around the cord, rotating so buds cover every side
-      const side = new THREE.Vector3(0, 0, 1).applyAxisAngle(tan, i * 2.4 + rng() * 0.6);
-      const band = Math.abs(t - 0.5) < 0.06 || Math.abs(t - 0.2) < 0.03 || Math.abs(t - 0.8) < 0.03;
-      const name = band ? accent.name : 'jasmine_bud';
-      flowerHead(k, name, {
-        p: p1.clone().addScaledVector(side, 0.004), dir: side, size: band ? 0.034 : 0.03, wilted, sides: 1,
-        spin: rng() * 6, tint: band ? accent.tint : 0xffffff, shade: 0.85 + rng() * 0.25,
-      });
+    const col = o.color ?? PAL.jasmine;
+    const mari = !wilted && col !== PAL.jasmine && flowerForColor(col, 'garland').name === 'marigold';
+    const key = `garland:${L}:${wilted ? 1 : 0}:${accent}:${mari ? 1 : 0}`;
+    const path = smoothPath(pts, 90);
+    k.add(flowerMat(), G(key, () => garlandGeo(path, { wilted, accent, body: !mari, seed: Math.round(L * 1000), r: Math.min(0.0165, 0.010 + L * 0.03), bands: [0.14, 0.32, 0.5, 0.68, 0.86], tassel: 0.05 + L * 0.2, knot: V(0, -L - 0.022, 0.004) })), { color: 0xffffff, w: false, uv: 'keep' });
+    if (mari) { // whole marigold heads threaded cheek to cheek
+      let d = 0, n = 0;
+      for (let i = 1; i < path.length; i++) {
+        d += path[i].distanceTo(path[i - 1]);
+        if (d < 0.019) continue;
+        d = 0;
+        const side = V(0, 0, 1).applyAxisAngle(path[i].clone().sub(path[i - 1]).normalize(), n * 2.3);
+        flowerHead(k, 'marigold', { p: path[i].clone().addScaledVector(side, 0.002), dir: side, size: 0.042, spin: n++ * 1.3, shade: 0.88 + 0.16 * Math.abs(Math.sin(n * 7.1)) });
+      }
     }
-    // pendant: rose head + satin tails
-    const rose = isWiltedColor(o.rose ?? PAL.rose) ? 'rose_red' : flowerForColor(o.rose ?? PAL.rose).name;
-    flowerHead(k, rose, { p: [0, -L - 0.018, 0.004], dir: [0, -0.3, 1], size: 0.045, wilted: wilted || isWiltedColor(o.rose ?? PAL.rose) });
-    flowerHead(k, 'leaves', { p: [0, -L - 0.03, -0.004], dir: [0, 0, 1], size: 0.05, sides: 1, wilted });
-    for (const sx of [-1, 1]) {
-      ribbonTail(k, { p: [sx * 0.008, -L - 0.03, 0.002], len: 0.1, color: o.ribbon ?? 0x2a7a3a, yaw: sx * 0.3, swing: sx * 0.12 });
+    // the knot: a rose with a collar of crown flowers and two leaves
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      flowerHead(k, i % 2 ? 'crown_white' : 'crown_purple', { p: [Math.cos(a) * 0.014, -L - 0.012 + Math.sin(a) * 0.008, 0.004 + Math.sin(a) * 0.012], dir: [Math.cos(a), 0.25, Math.sin(a) * 0.9 + 0.2], size: 0.026, wilted, spin: a });
     }
+    flowerHead(k, 'rose_red', { p: [0, -L - 0.018, 0.012], dir: [0, -0.25, 1], size: 0.036, wilted: wilted || isWiltedColor(o.rose ?? PAL.rose) });
+    if (o.ribbon) for (const sx of [-1, 1]) ribbonTail(k, { p: [sx * 0.008, -L - 0.03, 0.002], len: 0.1, color: o.ribbon, yaw: sx * 0.3, swing: sx * 0.12 });
   });
 }
 const _cmari = new THREE.Color();
@@ -484,16 +480,60 @@ export function fruitPlate(k, o = {}) {
 }
 
 /** Zebra figurine(s). o.n zebras in a little herd. */
-// glazed zebra figurines: 3 poses x 4 glaze variants, shared by every zebras() call
-let _zebraGeos = null, _zebraMats = null;
+// Zebra figurines: the modelled plaster zebra of the shrine (full + light version, CC BY, docs/credits/props.md),
+// or a coded glazed one in 3 poses while the assets are missing. Geometry shared by every zebras() call.
+let _zebraCode = null, _zebraModel = null;
+const shareGeo = (g) => ((g.userData.shared = true), g);
 function zebraKit() {
-  if (!_zebraGeos) {
-    const r = makeRng(4417);
-    _zebraGeos = [zebraGeometry(r, { headDown: 0, stride: 0.2 }), zebraGeometry(r, { headDown: 0.12, stride: 0.45 }), zebraGeometry(r, { headDown: 0.04, stride: 0.05 })];
-    _zebraMats = [zebraMaterial({ seed: 0.3 }), zebraMaterial({ fade: 0.55, chip: 0.4, seed: 1.7 }), zebraMaterial({ fade: 0.2, chip: 0.9, seed: 3.1 }), zebraMaterial({ fade: 0.85, chip: 0.6, seed: 5.3 })];
-    for (const m of _zebraMats) m.name = 'props_zebra';
+  if (!_zebraModel && hasAsset('zebra_statue') && hasAsset('zebra_statue_lo')) {
+    const [hi, lo] = ['zebra_statue', 'zebra_statue_lo'].map((id) => {
+      const k = new Kit(4417);
+      addAsset(k, id, { w: { grime: 0.55, grimeH: 0.3, dust: 0.3, vary: 0.3 } });
+      return k.build({ shadows: true }).children[0];
+    });
+    // figurine units: the coded zebra is 1.55 high at scale 1 and faces +X
+    const fit = new THREE.Matrix4().makeRotationY(Math.PI / 2).scale(V(1.5, 1.5, 1.5));
+    for (const m of [hi, lo]) shareGeo(m.geometry).applyMatrix4(fit);
+    _zebraModel = { hi: [hi.geometry], lo: [lo.geometry], mat: hi.material, tinted: true };
   }
-  return [_zebraGeos, _zebraMats];
+  if (_zebraModel) return _zebraModel;
+  if (!_zebraCode) {
+    const poses = [{ headDown: 0, stride: 0.2 }, { headDown: 0.12, stride: 0.45 }, { headDown: 0.04, stride: 0.05 }];
+    const [hi, lo] = [1, 0.3].map((detail) => {
+      const r = makeRng(4417);
+      return poses.map((q) => shareGeo(zebraGeometry(r, q, detail)));
+    });
+    _zebraCode = { hi, lo, mat: zebraMaterial({ instanced: true }), tinted: false };
+    _zebraCode.mat.name = 'props_zebra';
+  }
+  return _zebraCode;
+}
+const ZEBRA_LOOKS = [
+  { seed: 0.3, tint: 0xf2eee6 },
+  { fade: 0.55, chip: 0.4, seed: 1.7, tint: 0xd6c8ac },
+  { fade: 0.2, chip: 0.9, seed: 3.1, tint: 0xe6dccb },
+  { fade: 0.85, chip: 0.6, seed: 5.3, tint: 0xb8ab94 },
+];
+/** Collects the figurines of a kit: a herd comes from one mould (one draw call). */
+function zebraHerd(k) {
+  const slot = k.detail ? 'zebraDetail' : 'zebraMain';
+  if (!k[slot]) {
+    const list = (k[slot] = []), detail = !!k.detail;
+    (k.beforeBuild ??= []).push(() => {
+      k[slot] = null;
+      if (!list.length) return;
+      const { hi, lo, mat: coat, tinted } = zebraKit();
+      const [near, far] = [hi, lo].map((geos) => {
+        const m = zebraInstances(geos[list[0].pose % geos.length], coat, list, tinted);
+        m.name = 'zebraFigurines';
+        m.castShadow = m.receiveShadow = true;
+        m.matrixAutoUpdate = false;
+        return new THREE.Group().add(m);
+      });
+      k.objects.push({ object: shellLOD(near, far, 'zebraLOD', 3.5), detail });
+    });
+  }
+  return k[slot];
 }
 /**
  * Zebra figurines (ม้าลาย offerings): glazed ceramic, 15-25 cm tall at size 1, facing local +Z.
@@ -502,19 +542,17 @@ function zebraKit() {
 export function zebras(k, o = {}) {
   const rng = makeRng(o.seed ?? 21);
   const n = o.n ?? 1;
-  const [geos, mats] = zebraKit();
+  const herd = k.objects ? zebraHerd(k) : null;
   k.at(o.p, o.r, o.s, () => {
     for (let i = 0; i < n; i++) {
       // figurine units: shoulder 1, ears ~1.45 -> 0.105..0.17 m scale = 15..25 cm to the ears
       const sc = (o.size ?? 1) * (0.105 + rng() * 0.065);
       const p = n === 1 ? [0, 0, 0] : [(rng() - 0.5) * (o.spread ?? 0.4), 0, (rng() - 0.5) * (o.spread ?? 0.4) * 0.6];
       const mi = Math.min(3, Math.floor(rng() * 4 + (o.fade ?? 0) * 2));
-      const m = new THREE.Mesh(geos[Math.floor(rng() * 3)], mats[mi]);
-      m.name = 'zebraFigurine';
-      m.castShadow = true;
-      m.receiveShadow = true;
+      const pose = Math.floor(rng() * 3);
       // the sculpt faces +X: turn it to face the prop's front (+Z)
-      k.addObject(m, { p, r: (o.yaw ?? 0) - Math.PI / 2 + (rng() - 0.5) * 0.8, s: sc });
+      const m = makeMatrix(p, (o.yaw ?? 0) - Math.PI / 2 + (rng() - 0.5) * 0.8, sc, new THREE.Matrix4()).premultiply(k.matrix);
+      herd?.push({ pose, m, look: ZEBRA_LOOKS[mi] });
     }
   });
 }
@@ -766,43 +804,35 @@ export function wreath(k, o = {}) {
       k.add(mat('wood'), G('wstand', () => cyl(0.012, 0.014, 1.15, 5, 0.002)), { p: [x, 0, z], r: [rx, 0, rz], color: 0x8a6a4a, w: { grime: 0.5 } });
     }
     const fade = o.faded ?? 0.5;
-    // straw/foam ring base hidden behind the flowers
-    k.add(mat('flower'), G('wbase:' + R, () => torus(R * 0.92, 0.07, 6, 28)), { p: [0, cy, -0.035], color: 0x2a3a22, jitter: 0.02, jitterFreq: 30, w: false });
-    // concentric rings of photobashed chrysanthemum cards (outer c1, inner c2) with leaf sprigs between
-    const rings = [[R * 1.02, 30, c1, 1.25], [R * 0.82, 26, c1, 1.05], [R * 0.62, 20, c2, 0.95], [R * 0.44, 14, c2, 0.85]];
-    rings.forEach(([rr, n, col, sc], ri) => {
+    // the pad of banana stem and wet foam everything is pinned into: a shallow dome, hidden under the heads
+    const dome = (r) => 0.075 * Math.sqrt(Math.max(0, 1 - Math.pow(r / (R * 1.08), 2.4)));
+    k.add(mat('flower'), G('wpad:' + R, () => lathe([[0, -0.045], [R * 0.98, -0.045], [R * 1.02, -0.02], [R * 0.9, 0.02], [R * 0.5, 0.045], [0, 0.055]], 26).rotateX(Math.PI / 2)), { p: [0, cy, 0], color: 0x161c10, jitter: 0.012, jitterFreq: 22, w: false });
+    // leaves round the rim, then heads packed from the rim to the middle: small ones outside, a big one in the centre
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2 + (rng() - 0.5) * 0.15, dead = rng() < fade;
+      flowerCard(k, 'leaves', { view: i % 2 ? 'side' : 'front', anchor: 'bottom', p: [Math.cos(a) * R * 0.9, cy + Math.sin(a) * R * 0.9, -0.01], r: [-0.25 + (rng() - 0.5) * 0.3, 0, a - Math.PI / 2 + (rng() - 0.5) * 0.5], size: R * 0.42, tint: dead ? 0x8a6a3c : 0x7c8a68, shade: 0.7 + rng() * 0.2 });
+    }
+    const rows = [[1.0, 34, c1, 0.098], [0.86, 28, c1, 0.105], [0.70, 22, c1, 0.108], [0.53, 16, c2, 0.108], [0.36, 11, c2, 0.112], [0.18, 6, c2, 0.118], [0, 1, c1, 0.15]];
+    rows.forEach(([f, n, col, sz], ri) => {
       const pick = flowerForColor(col, 'chrys');
       for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + ri * 0.13 + (rng() - 0.5) * 0.08;
+        const a = ((i + (ri % 2) * 0.5) / n) * Math.PI * 2 + (rng() - 0.5) * 0.12;
+        const rr = R * f * (1 + (rng() - 0.5) * 0.05);
         const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        if (rng() < fade * 0.05 && ri < 5) continue; // fallen out
         const wilted = rng() < fade * 0.55;
-        const z = 0.012 + (ri === 1 || ri === 2 ? 0.02 : 0) + (rng() - 0.5) * 0.01;
         flowerHead(k, pick.name, {
-          p: [x, cy + y, z + 0.01], dir: [(x / R) * 0.35, (y / R) * 0.35, 1], size: 0.075 * sc * (0.85 + rng() * 0.3),
-          wilted, sides: 1, spin: rng() * 6, tint: pick.tint, shade: (1 - fade * 0.3) * (0.85 + rng() * 0.25),
+          p: [x, cy + y, dome(rr) - 0.012 + (rng() - 0.5) * 0.012], dir: [(x / R) * 0.55 + (rng() - 0.5) * 0.25, (y / R) * 0.55 + (rng() - 0.5) * 0.25, 1], size: sz * (R / 0.36) * (0.9 + rng() * 0.22),
+          wilted, spin: rng() * 6, tint: pick.tint, shade: (1 - fade * 0.3) * (0.85 + rng() * 0.2),
         });
-        if (rng() < 0.45) flowerCard(k, 'leaves', { view: 'front', anchor: 'center', p: [x * 1.06, cy + y * 1.06, -0.004], dir: [0, 0, 1], spin: a - Math.PI / 2 + (rng() - 0.5), size: 0.08, wilted: wilted && rng() < 0.5, shade: 0.85 });
       }
     });
-    // centre: pleated satin rosette + printed name card
-    k.add(mat('cloth_static'), G('wrosette:' + R, () => {
-      const g = new THREE.CircleGeometry(R * 0.33, 36, 0, Math.PI * 2);
-      const pa = g.attributes.position;
-      for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), a = Math.atan2(y, x), r = Math.hypot(x, y); pa.setZ(i, Math.sin(a * 16) * 0.008 * (r / (R * 0.33)) - r * 0.08); }
-      g.computeVertexNormals();
-      return g;
-    }), { p: [0, cy, 0.03], color: 0xe2dcd0, uv: 'keep', w: { vary: 0.2, grime: 0.3, grimeH: 0.4, ground: cy - R } });
-    k.add(mat('paper'), G('wcard', () => bbox(R * 0.42, R * 0.18, 0.004, 0.002, 0.1)), { p: [0, cy - R * 0.09, 0.035], color: 0xd8c890, w: { vary: 0.3 }, colorFn: (p, nn, c, lp) => { if (nn.z > 0.5 && Math.abs(lp.y - R * 0.09) < R * 0.045 && Math.sin(lp.x * 260) > -0.2) c.set(0x7a5a20); } });
-    // ribbon bow on top + two long tails hanging below with gold-printed letters
-    const rib = o.ribbon ?? 0xe8e2d4;
-    for (const sx of [-1, 1]) {
-      k.add(mat('cloth_static'), G('wbow', () => sphere(0.05, 8, 6).scale(1.2, 0.6, 0.3)), { p: [sx * 0.05, cy + R + 0.03, 0.05], r: [0, 0, sx * 0.4], color: rib, w: { vary: 0.25 } });
-      k.add(mat('cloth'), G('wtail:' + R, () => quad(0.07, R * 1.5, 1, 8).translate(0, -R * 0.75, 0)), {
-        p: [sx * 0.1, cy - R * 0.55, 0.06], r: [0.05, sx * 0.15, sx * 0.08], color: rib, uv: 'keep', w: { vary: 0.25, grime: 0.3, grimeH: 0.3, ground: cy - R * 2 },
-        deform: (p) => { p.z += Math.sin(p.y * 9) * 0.012; },
-        colorFn: (p, nn, c, lp) => { if (Math.abs(lp.x) < 0.02 && lp.y < -0.06 && lp.y > -R * 1.35 && Math.sin(lp.y * 120) > 0.2) c.set(0xb08a30); },
-      });
+    for (let i = 0; i < 36; i++) {
+      const a = i * 2.39996, rr = R * 0.95 * Math.sqrt((i + 0.5) / 36);
+      flowerCard(k, 'leaves', { view: i % 2 ? 'side' : 'front', anchor: 'center', p: [Math.cos(a) * rr, cy + Math.sin(a) * rr, dome(rr) + 0.004], dir: [Math.cos(a) * 0.3 + (rng() - 0.5) * 0.4, Math.sin(a) * 0.3 + (rng() - 0.5) * 0.4, 1], spin: rng() * 6, size: 0.12, tint: 0x5c6a4a, shade: 0.7 + rng() * 0.25 });
     }
+    // two satin tails, dulled by weather, falling from the lower rim
+    for (const sx of [-1, 1]) ribbonTail(k, { p: [sx * R * 0.16, cy - R * 0.86, 0.075], len: R * 1.05, color: o.ribbon ?? 0x2e1f3a, yaw: sx * 0.25, swing: sx * 0.10, tilt: -0.12 });
   });
 }
 

@@ -154,19 +154,6 @@ def welt(seat, pts, origin, direction, ok, cord=0.0030, name='welt'):
     return [c, st]
 
 
-def loop_blur(P, sigma, path=None):
-    """Gaussian blur along a closed, evenly sampled loop; sigma in metres."""
-    Q = P if path is None else path
-    step = np.linalg.norm(np.roll(Q, -1, axis=0) - Q, axis=1).mean()
-    m = int(3 * sigma / step) + 1
-    out, tot = np.zeros_like(P), 0.0
-    for k in range(-m, m + 1):
-        g = math.exp(-0.5 * (k * step / sigma) ** 2)
-        out += np.roll(P, k, axis=0) * g
-        tot += g
-    return out / tot
-
-
 def cut_parts(foam):
     """Split the foam mesh into back (with headrest) and cushion by loose islands."""
     parts = vlib.separate_loose(duplicate(foam, 'seat_parts'))
@@ -413,7 +400,7 @@ class Cabin(ti.Interior):
         self.quarter_trims()
         # moulded garnish around both glass openings: hides the pinch weld and the painted flange
         for nm, (P, Nn) in (('garnish_ws', self.E.ws_loop), ('garnish_rw', self.E.rw_loop)):
-            path = loop_blur(resample(np.vstack([P, P[:1]]), 1201)[:-1], 0.011)
+            path = vlib.loop_blur(resample(np.vstack([P, P[:1]]), 1201)[:-1], 0.004)
             # frame from the glass itself: the nearest body normal flips between the screen and the pillar
             # along the edge and twisted the moulding
             inn = path.mean(axis=0) - path
@@ -424,7 +411,7 @@ class Cabin(ti.Interior):
             nn = np.cross(T, q - path)
             nn *= np.sign((nn * self.E.normals_at(q)).sum(axis=1))[:, None]
             nn /= np.linalg.norm(nn, axis=1)[:, None]
-            nn = loop_blur(nn, 0.02, path)
+            nn = vlib.loop_blur(nn, 0.02, path)
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             # more sections in the corners: they sit 25 cm from the driver's eye
             turn = np.arccos(np.clip((T * np.roll(T, -1, axis=0)).sum(axis=1), -1, 1))
@@ -438,12 +425,12 @@ class Cabin(ti.Interior):
             path, nn = path[k0] * (1 - f) + path[k1] * f, nn[k0] * (1 - f) + nn[k1] * f
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             c = path.mean(axis=0)
-            # slim soft-edged moulding: 11 mm thick, 21 mm wide
+            # slim soft-edged moulding: 13 mm thick, 23 mm wide
             prof = []
             for k in range(12):
                 a = 2 * math.pi * (k + 0.5) / 12
                 ca, sa = math.cos(a), math.sin(a)
-                prof.append((-0.009 + 0.0055 * math.copysign(abs(ca) ** 0.7, ca), -0.0065 + 0.0105 * math.copysign(abs(sa) ** 0.7, sa)))
+                prof.append((-0.0095 + 0.0065 * math.copysign(abs(ca) ** 0.7, ca), -0.0075 + 0.0115 * math.copysign(abs(sa) ** 0.7, sa)))
             g = sweep(nm, path, prof, closed_path=True, closed_profile=True, normals=nn)
             # profile axis b must point into the opening (the lip stands on the glass side)
             k = 0

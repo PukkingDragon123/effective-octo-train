@@ -5,17 +5,21 @@
 //   streamGLTF(loader)                 a GLTFLoader keeps embedded pictures compressed (call before loading)
 //   dropParser(gltf)                   lets go of the parser (it holds the whole file)
 //   forgetPictures(materials)          the file is unloaded: its pictures too
+//   streamVariant(texture, draw)       a second texture of the same picture, changed by draw(bitmap) -> canvas after decoding
+//   keepPictures(object)               its pictures stay on the GPU at full need, wherever it is; returns a function that ends it
+//   hideUntilReady(parent)             whatever is added to `parent` later is drawn only once its pictures are there
 //   streamTexture(texture, opts)       one texture from a Blob: { blob, flip, alpha, full, half, width, height }
 //   texturesReady({ object, radius, timeout })   Promise: everything near the camera (or on `object`) is on the GPU
 //   bindTextureStream(renderer, engine)          the game's renderer (installRendering calls it)
 //
-// opts.full: never reduced (hands, faces, paper, monsters, dashboard). opts.half: at most half size on low / medium.
-// Pictures with alpha are never reduced: the colour bled under the transparent texels has to survive.
+// opts.full: never reduced within FULL_NEAR metres (hands, faces, paper, monsters, dashboard). opts.half: at most half size on low / medium.
+// Pictures with alpha (leaves, hair, flowers) stay at 2048 at least where that is needed; reducing keeps the colour
+// bled under their transparent texels (measured in Chrome: createImageBitmap resizes unpremultiplied data as it is).
 //
 // Nothing in JavaScript may read the pixels of a streamed texture (texture.image is only { width, height }).
 // Another renderer (the loading screen has its own) may use the textures: it gets the full picture a moment later.
-// Drawn before it is there: a neutral stand-in (never black), counted in textureStreamStats.late; that must stay 0
-// once a scene is on screen. ?keepImages=1 turns streaming off (everything decoded at load), for comparisons; it is
+// Drawn before it is there: a stand-in that does nothing (no glow, no shine), counted in textureStreamStats.late;
+// that must stay 0 once a scene is on screen. ?keepImages=1 turns streaming off (everything decoded at load), for comparisons; it is
 // also off in sandboxes stepped by a script. The whole game in stepped mode draws again when its pictures are in.
 import * as THREE from 'three';
 import { crispTexture } from './caps.js';
@@ -35,17 +39,21 @@ const PLAIN = query.get('keepImages') === '1' || (STEPPED && query.has('sandbox'
 /** False when the browser cannot decode with options, or in the modes above: loaders then decode as before. */
 export const streamingOn = SUPPORTED && !PLAIN;
 
-const FLOOR = 256; // smallest size worth keeping (px, longest side)
+const FLOOR = 128; // smallest size worth keeping (px, longest side)
 const DECODES = 4; // at the same time
 const READY_MAX = 48 << 20; // decoded bytes that may wait for their upload
 const RANGE = 300; // metres: pictures of things nearer than this are kept, hidden or not; further off only what is drawn
 const KEEP_S = 45; // seconds without need before a picture may leave the GPU
-const BUDGET = { low: 260, medium: 420, high: 760, ultra: 1100 }; // MB of streamed textures on the GPU
+const BUDGET = { low: 160, medium: 260, high: 620, ultra: 1100 }; // MB of streamed textures on the GPU
 const CAP = { low: 512, medium: 1024, high: 2048, ultra: 4096 }; // longest side unless opts.full
+const FULL_NEAR = 12; // metres: opts.full pictures are at full size from here on
+const SCAN_MS = 0.7; // per frame, looking for who needs what
 const NEAR = 0.45; // the eye never gets closer to a surface than this
 
 export const textureStreamStats = {
-  pictures: 0, onGPU: 0, gpuMB: 0, fullMB: 0, decodes: 0, uploads: 0, evicted: 0, failed: 0, waiting: 0, late: 0, lateNames: [], biggestUploadMB: 0,
+  pictures: 0, onGPU: 0, gpuMB: 0, fullMB: 0, decodes: 0, uploads: 0, evicted: 0, failed: 0, waiting: 0, late: 0, lateSeen: 0, lateNames: [], held: [], biggestUploadMB: 0, passMs: 0,
+  covered: () => false, // set by installRendering: true while the screen is black (a stand-in then counts in late, not in lateSeen)
+  // lateNames: [name, when, camera x, z, covered]; held: [spawned thing, pictures missing, when, seconds until shown]
 };
 
 const BY = new WeakMap(); // THREE.Source -> rec
@@ -89,13 +97,13 @@ function gpuKey(t) {
  * Give `texture` a streamed picture. blob: Blob, or a function -> Promise<Blob>. width / height / alpha: from
  * imageHeader() when known, otherwise read from the blob before the first decode.
  */
-export function streamTexture(texture, { blob, width = 0, height = 0, alpha = false, flip = false, full = false, half = false, name = '' }) {
+export function streamTexture(texture, { blob, width = 0, height = 0, alpha = false, flip = false, full = false, half = false, name = '', slots = [], draw = null }) {
   const source = new THREE.Source(null);
   const rec = {
-    source, blob, width, height, alpha, flip, full, half, name: name || texture.name || '?',
+    source, blob, width, height, alpha, flip, full, half, draw, name: name || texture.name || '?',
     size: 0, // longest side on the GPU now (0: not there)
     want: 0, prio: 1e9, seen: 0, seenPass: 0, needPx: 0, near: 1e9, // from the last scan
-    loading: 0, bitmap: null, held: null, heldUntil: 0, fails: 0, retryAt: 0, bytes: 0, slot: '',
+    loading: 0, bitmap: null, held: null, heldUntil: 0, fails: 0, retryAt: 0, bytes: 0, pins: 0, soft: 0, slots: new Set(slots), // slots: the material slots it is worn in
     textures: new Set(), keys: new Set(), stub: null, waiters: [],
   };
   rec.sticky = rec.missing = false;
@@ -108,6 +116,7 @@ export function streamTexture(texture, { blob, width = 0, height = 0, alpha = fa
     },
   };
   source.data = rec.stub;
+  source.toJSON = () => ({ uuid: source.uuid, url: '' }); // (Material.clone writes its userData to JSON, textures included)
   BY.set(source, rec);
   all.add(rec);
   textureStreamStats.pictures++;
@@ -115,6 +124,17 @@ export function streamTexture(texture, { blob, width = 0, height = 0, alpha = fa
   texture.source = source;
   texture.needsUpdate = true;
   return texture;
+}
+
+/**
+ * A streamed texture's picture with something done to it: draw(bitmap) -> canvas, run on every decoded copy.
+ * Returns a new texture with the same settings, or null when `texture` is not streamed (then use its image).
+ */
+export function streamVariant(texture, draw) {
+  const r = BY.get(texture?.source);
+  if (!r) return null;
+  const t = texture.clone();
+  return streamTexture(t, { ...r, draw, slots: r.slots });
 }
 
 // What three.js gets when it uploads a texture. Everything else about Texture stays as it is.
@@ -171,18 +191,34 @@ function late(rec, t) {
   rec.missing = true;
   rec.prio = -1;
   textureStreamStats.late++;
-  if (textureStreamStats.lateNames.length < 200) textureStreamStats.lateNames.push(`${rec.name}@${(engine?.time ?? 0).toFixed(1)}`);
+  const covered = !engine?.time || textureStreamStats.covered();
+  if (!covered) textureStreamStats.lateSeen++;
+  if (textureStreamStats.lateNames.length < 300) textureStreamStats.lateNames.push(`${rec.name}@${(engine?.time ?? 0).toFixed(1)} ${eye.x.toFixed(0)},${eye.z.toFixed(0)}${covered ? ' covered' : ''}`);
 }
 
+// What a map does nothing with, by the slot it is worn in. Anything that adds light or lets it through: black.
+const BLACK = ['emissiveMap', 'alphaMap', 'transmissionMap', 'clearcoatMap', 'sheenColorMap', 'lightMap', 'displacementMap', 'thicknessMap', 'iridescenceMap', 'envMap'];
+const STAND_COLOUR = { clear: 'rgba(0,0,0,0)', black: '#000000', normal: '#8080ff', orm: '#ffd000', grey: '#808080', white: '#ffffff', colour: '#4a463f' };
+function standKind(rec, t) {
+  const has = (k) => rec.slots.has(k);
+  if (BLACK.some(has) || /emis|glow/i.test(rec.name)) return 'black';
+  if (rec.alpha) return 'clear';
+  if (has('normalMap') || has('clearcoatNormalMap')) return 'normal';
+  if (has('roughnessMap') || has('metalnessMap') || has('aoMap')) return 'orm'; // no occlusion, rough, no metal
+  if (has('bumpMap')) return 'grey';
+  if (has('specularMap')) return 'white';
+  if (t.colorSpace === THREE.SRGBColorSpace) return 'colour';
+  return /nor/i.test(rec.name) ? 'normal' : 'grey';
+}
 const STAND = new Map();
 function standIn(rec, t) {
-  const kind = rec.alpha ? 'clear' : t.colorSpace === THREE.SRGBColorSpace ? 'colour' : /nor/i.test(rec.slot + rec.name) ? 'normal' : 'data';
+  const kind = standKind(rec, t);
   let c = STAND.get(kind);
   if (!c) {
     c = document.createElement('canvas');
     c.width = c.height = 4;
     const g = c.getContext('2d');
-    g.fillStyle = { clear: 'rgba(0,0,0,0)', colour: '#6b655a', normal: '#8080ff', data: '#ffd000' }[kind];
+    g.fillStyle = STAND_COLOUR[kind];
     g.fillRect(0, 0, 4, 4);
     STAND.set(kind, c);
   }
@@ -192,14 +228,14 @@ function standIn(rec, t) {
 /** Longest side this picture may have now. */
 function limitOf(rec) {
   const p = preset(), own = Math.max(rec.width, rec.height);
-  if (rec.alpha || rec.full) return own;
+  if (rec.full) return own;
+  if (rec.alpha) return Math.min(own, Math.max(2048, CAP[p] ?? 1024));
   if (rec.half && (p === 'low' || p === 'medium') && own > 512) return Math.min(own >> 1, CAP.high);
   return Math.min(own, CAP[p] ?? 1024);
 }
 /** `px` texels along the longest side -> the size to decode (own size halved a number of times). */
 function levelFor(rec, px) {
   const own = Math.max(rec.width, rec.height), top = limitOf(rec);
-  if (rec.alpha || rec.full) return own;
   let s = own;
   while (s > top || (s / 2 >= px && s / 2 >= FLOOR)) s /= 2;
   return Math.max(1, Math.round(s));
@@ -211,7 +247,7 @@ async function decode(rec, size) {
   if (!rec.width) {
     const h = imageHeader(await blob.slice(0, 262144).arrayBuffer());
     if (h) Object.assign(rec, h, { alpha: rec.alpha || h.alpha }), (rec.stub.width = h.width), (rec.stub.height = h.height);
-    if (!size || rec.alpha || rec.full) size = Math.max(rec.width, rec.height);
+    if (!size) size = Math.max(rec.width, rec.height);
     else size = Math.min(size, levelFor(rec, size));
   }
   const own = Math.max(rec.width, rec.height);
@@ -223,7 +259,13 @@ async function decode(rec, size) {
     opts.resizeQuality = 'high';
   }
   textureStreamStats.decodes++;
-  return createImageBitmap(blob, opts);
+  const bmp = await createImageBitmap(blob, opts);
+  if (!rec.draw) return bmp;
+  try {
+    return await createImageBitmap(rec.draw(bmp), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } finally {
+    bmp.close();
+  }
 }
 
 /** Another renderer draws it: the full picture stays in memory for a few seconds. */
@@ -235,7 +277,7 @@ function hold(rec) {
     rec.held = b;
     const check = () => (performance.now() > rec.heldUntil ? (rec.held?.close?.(), (rec.held = null)) : setTimeout(check, 1500));
     setTimeout(check, 5000);
-  }).catch((e) => console.warn('[render] picture', rec.name, e?.message || e)).finally(() => (rec.holding = false));
+  }).catch((e) => console.error('[render] picture', rec.name, e?.message || e)).finally(() => (rec.holding = false));
 }
 
 // ---------------------------------------------------------------- decode queue and uploads
@@ -256,7 +298,7 @@ function start(rec, size) {
     rec.loading = 0;
     rec.retryAt = performance.now() + 2000 * ++rec.fails;
     textureStreamStats.failed++;
-    if (rec.fails === 1) console.warn('[render] picture could not be decoded:', rec.name, e?.message || e);
+    if (rec.fails === 1) console.error('[render] picture could not be decoded:', rec.name, e?.message || e);
     if (rec.fails > 3) settleWaiters(rec);
   });
 }
@@ -429,12 +471,23 @@ function uvPerMetre(geo, channel) {
   return out;
 }
 
+/** Measures the UV density of a geometry now (its arrays may go later: slimGeometry.js). */
+export const measureUV = (geo, channel = 0) => void uvPerMetre(geo, channel);
+
 const eye = new THREE.Vector3(), local = new THREE.Vector3(), inv = new THREE.Matrix4();
 /** [distance eye -> mesh (0 inside its box), world scale] */
 function reach(o) {
   const e = o.matrixWorld.elements;
   const s = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
   const g = o.geometry;
+  const bones = o.isSkinnedMesh && o.skeleton?.bones;
+  if (bones?.length) {
+    // where its bones are; its size: the first bone from its bind pose
+    let d = 1e9;
+    for (let i = 0; i < bones.length; i += 3) d = Math.min(d, local.setFromMatrixPosition(bones[i].matrixWorld).distanceToSquared(eye));
+    inv.multiplyMatrices(bones[0].matrixWorld, o.skeleton.boneInverses[0]).multiply(o.bindMatrix);
+    return [Math.max(0, Math.sqrt(d) - 0.5), inv.getMaxScaleOnAxis() || 1];
+  }
   if (o.isInstancedMesh || o.isBatchedMesh) {
     const b = o.boundingSphere; // (three.js fills it in the first time it culls the mesh)
     return [b ? Math.max(0, local.copy(b.center).applyMatrix4(o.matrixWorld).distanceTo(eye) - b.radius * s) : 0, s || 1];
@@ -447,7 +500,7 @@ function reach(o) {
   inv.copy(o.matrixWorld).invert();
   local.copy(eye).applyMatrix4(inv);
   const d = g.boundingBox.distanceToPoint(local) * s;
-  return [o.isSkinnedMesh ? Math.max(0, d - 1.5) : d, s];
+  return [d, s];
 }
 
 let pxPerMetreAt1 = 900;
@@ -469,8 +522,9 @@ function visit(o, pass, near = false, shown = true) {
         const u = uvPerMetre(o.geometry, t.channel) * Math.max(Math.abs(t.repeat.x), Math.abs(t.repeat.y), 1e-3);
         if (u > 0) px = ((pxPerMetreAt1 / d) * r[1]) / u;
       }
+      if (rec.full && r[0] < FULL_NEAR) px = 1e9;
       track(rec, t);
-      if (slot) rec.slot = slot;
+      if (slot) rec.slots.add(slot);
       if (rec.seenPass !== pass.no) (rec.seenPass = pass.no), (rec.needPx = 0), (rec.near = 1e9);
       if (px > rec.needPx) rec.needPx = px;
       if (r[0] < rec.near) rec.near = near ? 0 : r[0];
@@ -484,7 +538,10 @@ function newPass() {
   cam.getWorldPosition(eye);
   const h = Math.max(1, engine.height * (engine.pixelRatio || 1));
   pxPerMetreAt1 = h / (2 * Math.tan(THREE.MathUtils.degToRad((cam.fov || 60) / 2)));
-  return { no: ++passNo, mats: new Map(), recs: new Set(), stack: [engine.scene, true] };
+  // everything that is not part of the world (vehicles, people, creatures) counts wherever it is, hidden or not
+  const stack = [];
+  for (const o of engine.scene.children) stack.push(o, o.name === 'world' ? o.visible : 2);
+  return { no: ++passNo, mats: new Map(), recs: new Set(), stack };
 }
 function endPass(pass) {
   for (const r of pass.recs) {
@@ -496,7 +553,11 @@ function endPass(pass) {
   // pictures nobody near needs: gone after a while, sooner when the GPU is filling up
   const idle = [];
   for (const r of all) {
-    if (r.seenPass === pass.no) r.sticky = false;
+    if (r.pins > 0 || r.soft > 0) {
+      r.seen = now;
+      if (r.seenPass !== pass.no) r.want = 0, (r.prio = 1);
+      r.want = Math.max(r.want, pinned(r));
+    } else if (r.seenPass === pass.no) r.sticky = false;
     else if (r.sticky) continue;
     else r.want = 0;
     if (r.size && r.seen < now - (textureStreamStats.gpuMB > budget ? 6 : KEEP_S)) idle.push(r);
@@ -506,25 +567,101 @@ function endPass(pass) {
   // still too full: pictures that are larger than needed from here are sent again smaller
   if (textureStreamStats.gpuMB > budget) {
     const big = [...pass.recs].filter((r) => r.size >= r.want * 2 && !r.loading && !r.next && now - (r.since || 0) > 10).sort((a, b) => b.near - a.near);
-    for (const r of big.slice(0, 2)) start(r, r.want);
+    for (const r of big.slice(0, 6)) start(r, r.want);
+  }
+}
+
+const recsOf = (object, out = new Map()) => {
+  object.traverse((o) => {
+    for (const m of o.material ? [].concat(o.material) : []) for (const [t, r, slot] of picturesOf(m)) {
+      if (slot) r.slots.add(slot);
+      out.set(t, r);
+    }
+  });
+  return out;
+};
+
+const pinned = (r) => (r.pins > 0 ? limitOf(r) : Math.min(limitOf(r), preset() === 'low' || preset() === 'medium' ? 1024 : 2048));
+/**
+ * Keep the pictures of `object` on the GPU, wherever it is. soft: it is needed later, a smaller size is enough
+ * until then. Returns a function that ends it.
+ */
+export function keepPictures(object, { soft = false } = {}) {
+  if (!streamingOn || !object) return () => {};
+  const list = new Set(), k = soft ? 'soft' : 'pins';
+  for (const [t, r] of recsOf(object)) {
+    track(r, t);
+    if (!list.has(r)) r[k]++;
+    list.add(r);
+    r.seen = now;
+    r.want = Math.max(r.want, pinned(r));
+    r.prio = 1;
+  }
+  let on = true;
+  return () => {
+    if (on) for (const r of list) r[k]--;
+    on = false;
+  };
+}
+
+// ---- spawned things: never drawn with a stand-in
+const newcomers = [], hidden = []; // hidden: { root, recs, masks: [[mesh, its layers]], left }
+/** Whatever is added to `parent` from now on is drawn only when all its pictures are on the GPU (3 s at most). */
+export function hideUntilReady(parent) {
+  if (streamingOn) parent.addEventListener('childadded', (e) => newcomers.push(e.child));
+}
+function checkNewcomers(dt) {
+  while (newcomers.length) {
+    const root = newcomers.pop();
+    if (!root.parent || root.name === 'world' || hidden.some((h) => h.root === root)) continue; // (the world is waited for as a whole, texturesReady)
+    const recs = new Set();
+    for (const [t, r] of recsOf(root)) {
+      track(r, t);
+      if (r.size && !r.missing) continue;
+      recs.add(r);
+      r.want = Math.max(r.want, limitOf(r));
+      r.prio = 0;
+      r.seen = now;
+    }
+    if (!recs.size) continue;
+    const masks = [];
+    root.traverse((o) => {
+      if (o.isMesh || o.isPoints || o.isSprite) masks.push([o, o.layers.mask]), (o.layers.mask = 0);
+    });
+    hidden.push({ root, recs, masks, left: 3 });
+    if (textureStreamStats.held.length < 200) textureStreamStats.held.push([root.name || root.type, recs.size, +(engine.time ?? 0).toFixed(1), 0]);
+  }
+  for (let i = hidden.length - 1; i >= 0; i--) {
+    const h = hidden[i];
+    let open = null;
+    for (const r of h.recs) if ((!r.size || r.missing) && r.fails < 4) (open = r), (r.seen = now), (r.want ||= limitOf(r));
+    if (open && (h.left -= dt) > 0) continue;
+    if (open) console.error('[render] shown without its pictures after 3 s:', h.root.name || h.root.type, open.name);
+    for (const [o, mask] of h.masks) if (o.layers.mask === 0) o.layers.mask = mask;
+    hidden.splice(i, 1);
+    for (const x of textureStreamStats.held) if (x[0] === (h.root.name || h.root.type) && !x[3]) x[3] = +(3 - h.left).toFixed(2);
   }
 }
 
 let pass = null, rest = 0;
-/** Once per frame. */
+/** Once per frame, after everything has moved and before the frame is drawn. */
 export function updateTextureStream(dt = 1 / 60) {
   if (!streamingOn || !renderer || !engine) return;
   now += dt;
+  if (newcomers.length || hidden.length) checkNewcomers(Math.min(dt, 1 / 30));
   if (!pass) {
     if ((rest -= dt) <= 0) pass = newPass();
   } else {
-    const st = pass.stack;
-    for (let n = performance.now() < boostUntil ? 5000 : 450; n > 0 && st.length; n--) {
-      const shown = st.pop(), o = st.pop(), vis = shown && o.visible;
+    const st = pass.stack, t0 = performance.now(), ms = t0 < boostUntil ? 8 : SCAN_MS;
+    for (let n = 1; st.length; n++) {
+      if (n % 32 === 0 && performance.now() - t0 > ms) break;
+      const shown = st.pop(), o = st.pop(), vis = shown === 2 ? 2 : shown && o.visible;
       visit(o, pass, false, vis);
       for (let i = o.children.length - 1; i >= 0; i--) st.push(o.children[i], vis);
     }
+    pass.ms = (pass.ms || 0) + performance.now() - t0;
     if (!st.length) {
+      textureStreamStats.passMs = +pass.ms.toFixed(1);
       endPass(pass);
       pass = null;
       rest = 0.2;
@@ -645,6 +782,26 @@ class StreamedPictures {
     this.name = 'EXT_texture_webp'; // takes the place of the loader's own, which decodes at once
     this.sources = new Map();
     this.textures = new Map();
+    this.slots = new Map(); // image -> the material slots that use it
+    const json = parser.json;
+    const use = (info, ...names) => {
+      const d = info && json.textures?.[info.index];
+      if (!d) return;
+      const src = d.extensions?.EXT_texture_webp?.source ?? d.source;
+      if (!this.slots.has(src)) this.slots.set(src, new Set());
+      for (const n of names) this.slots.get(src).add(n);
+    };
+    for (const m of json.materials || []) {
+      const p = m.pbrMetallicRoughness || {}, x = m.extensions || {};
+      use(p.baseColorTexture, 'map');
+      use(p.metallicRoughnessTexture, 'roughnessMap', 'metalnessMap');
+      use(m.normalTexture, 'normalMap');
+      use(m.occlusionTexture, 'aoMap');
+      use(m.emissiveTexture, 'emissiveMap');
+      use(x.KHR_materials_transmission?.transmissionTexture, 'transmissionMap');
+      use(x.KHR_materials_clearcoat?.clearcoatTexture, 'clearcoatMap');
+      use(x.KHR_materials_sheen?.sheenColorTexture, 'sheenColorMap');
+    }
   }
 
   loadTexture(index) {
@@ -666,7 +823,7 @@ class StreamedPictures {
     if (!this.sources.has(src)) {
       this.sources.set(src, p.getDependency('bufferView', im.bufferView).then((bytes) => {
         const o = typeof this.opts === 'function' ? this.opts(name) : this.opts;
-        streamTexture(t, { blob: new Blob([bytes], { type: im.mimeType }), name, ...(imageHeader(bytes) || {}), ...o });
+        streamTexture(t, { blob: new Blob([bytes], { type: im.mimeType }), name, slots: this.slots.get(src), ...(imageHeader(bytes) || {}), ...o });
         return t.source;
       }));
     }

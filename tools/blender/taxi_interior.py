@@ -895,7 +895,7 @@ class Interior:
             b_path = [(side * 0.665, -0.205, 0.30), (side * 0.655, -0.20, 0.88), (side * (0.585 + tb.RAIL_OUT), -0.19, 1.26 + tb.RISE)]
             parts.append(sweep('bpil', resample(np.array(b_path), 10), rrect_profile(0.016, 0.066, 0.007, 3),
                                normals=np.tile(np.array([-side, 0, 0.0]), (10, 1)), cap=True))
-            c_path = [(side * 0.672, -1.078, 0.835), (side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
+            c_path = [(side * 0.676, -1.082, 0.80), (side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
             parts.append(sweep('cpil', resample(np.array(c_path), 10), rrect_profile(0.025, 0.13, 0.01, 3),
                                normals=np.tile(np.array([-side, 0, 0.2]), (10, 1)), cap=True))
             # rear quarter trim beside the bench

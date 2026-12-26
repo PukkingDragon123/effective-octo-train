@@ -20,6 +20,7 @@ import { g } from '../context.js';
 import { engine } from '../../core/Engine.js';
 import { bus } from '../../core/Events.js';
 import { cameraRig } from '../../core/CameraRig.js';
+import { texturesReady, keepPictures } from '../../render/index.js';
 import { MONSTERS } from '../data/monsters.js';
 import { hasMet, meetMonster, fairGate } from '../systems/Fairness.js';
 import { flashObjective } from '../systems/Objectives.js';
@@ -121,6 +122,13 @@ export async function runMonster(E, id, build) {
   if (!M.c?.root) M.c = stub();
   if (!M.c.root.parent) engine.scene.add(M.c.root);
   if (M.c.stub) M.log('no model yet: stand-in');
+  // nothing starts before all its pictures are on the GPU (MonsterNight has them ready long before)
+  const shown = M.c.root.visible;
+  M.c.root.visible = false;
+  if (!(await texturesReady({ object: M.c.root, timeout: 12, boost: false }))) console.error(`[monster ${id}] pictures not ready after 12 s`);
+  M.c.root.visible = shown;
+  if (!E.alive) return;
+  E.cleanup(keepPictures(M.c.root)); // all of them at full size until it is over
 
   // ---- the tell
   M.phase = 'tell';

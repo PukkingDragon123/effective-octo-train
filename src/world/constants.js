@@ -17,9 +17,9 @@ export const W = {
   forestUpdateTurn: 0.35, // ... or after this many seconds
   // LOD distances (scaled by settings.drawDistance / 150)
   lod: {
-    big0: 34, // full-detail big trees
+    big0: 30, // full-detail big trees
     big1: 80, // mid-detail big trees, impostors beyond
-    small0: 26, // understory full detail
+    small0: 23, // understory full detail
     smallCull: 62, // understory culled
     groundCull: 33, // ferns / grass / ground cover culled
   },
@@ -39,3 +39,6 @@ export function lookAtRoadYaw(travelYaw, side) {
   if (side === 'R') return travelYaw + Math.PI / 2;
   return travelYaw + Math.PI;
 }
+
+/** Range of the leaf cards' LOD morph vectors (m), see ForestBatch. */
+export const MORPH_R = 8;

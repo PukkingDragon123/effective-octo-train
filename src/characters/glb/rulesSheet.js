@@ -96,11 +96,25 @@ function sheetMaps() {
 export function rulesSheetMaterial(tex) {
   const M = sheetMaps();
   tex.anisotropy = 8;
-  return paintedMaterial({
+  const m = paintedMaterial({
     map: tex, normalMap: M.normal, normalScale: 0.7, roughnessMap: M.rough, roughness: 1,
     emissive: 0xffeed6, emissiveMap: tex, emissiveIntensity: 0.13, alphaTest: 0.5,
-    brush: 0, wet: 0, puddles: 0, envReflect: 0.25, atmoRim: 0, translucency: 0.7, side: THREE.FrontSide, name: 'rulesPaper',
+    brush: 0, wet: 0, puddles: 0, envReflect: 0.25, atmoRim: 0, translucency: 0.4, side: THREE.FrontSide, name: 'rulesPaper',
   });
+  // The rules must stay readable a hand's width from a lamp (instruments behind the sheet, the dome above
+  // it): the light on the paper levels off instead of burning the ink away. Paper and ink keep their ratio.
+  const base = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
+  m.onBeforeCompile = (sh, r) => {
+    base?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  float lit = dot(outgoingLight, W) / max(dot(diffuseColor.rgb, W), 0.02);
+  if (lit > 0.4) outgoingLight *= (0.4 + 0.25 * (1.0 - exp((0.4 - lit) / 0.25))) / lit;
+}
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => key() + '|rulesSheet1';
+  return m;
 }
 
 /** Tell Ton's hands where the edges of the sheet in `root` (its group, facing the eye along +z) are. */

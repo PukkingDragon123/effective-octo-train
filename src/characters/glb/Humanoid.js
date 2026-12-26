@@ -15,7 +15,7 @@ import { clamp, lerp, damp, smoothstep, noise } from '../../core/math.js';
 import { templateFor } from './assets.js';
 import { InstanceRig, CONTRACT_BONES, makeChain, solveTwoBone, makeEndBasis, setEndRotation } from './rig.js';
 import { normalizeSpec, atlasKey } from './look.js';
-import { getAtlas, releaseAtlas } from './atlas.js';
+import { getAtlas, releaseAtlas, atlasSize } from './atlas.js';
 import { getFaceTexture, releaseFace } from './face.js';
 import { acquireLookGeometry, releaseLookGeometry } from './geometry.js';
 import { makeCharUniforms, bodyMaterial, eyeMaterial, accessoryMaterial } from './materials.js';
@@ -118,7 +118,7 @@ export class HumanoidGLB {
     const U = (this.U = makeCharUniforms(t));
     U.uFat.value = (look.build - 0.42) * 0.05;
     const akey = atlasKey(look);
-    this._atlas = getAtlas(look, akey, look.quality >= 0.75 ? 2048 : 1024);
+    this._atlas = getAtlas(look, akey, atlasSize(look));
     this._faceTex = getFaceTexture(look, t, akey, 1024);
     U.uFaceMap.value = this._faceTex.tex;
     U.uMaskMap.value = this._atlas.mask;
@@ -226,7 +226,7 @@ export class HumanoidGLB {
     }
     // ---- clothes atlas (procedural painters)
     const akey = atlasKey(look);
-    this._atlas = getAtlas(look, akey, look.quality >= 0.75 ? 2048 : 1024);
+    this._atlas = getAtlas(look, akey, atlasSize(look));
     U.uMaskMap.value = this._atlas.mask;
     // photographed fabric detail per garment (knit tees / singlets / hoodies, poplin shirts, linen,
     // denim jeans, herringbone slacks, satin; leather shoes)

@@ -179,22 +179,75 @@ def gate(b):
         brick(b, (x, PY - .035 + .13 * math.exp(-q * 2.2) * b.u(.2, 1.4), z), (b.u(-.5, .5) * (q < .8), b.u(0, 6), b.u(-.45, .45) * (q < .8)), L=b.u(.12, .24))
 
 
+def column(b, H, seed, R=.335, band=(.95, .85), capital=False):
+    """Round hall column: wedge bricks laid in rings round a rubble core, broken off course by course at
+    the top; lime plaster left in a ragged band (rising damp took the foot, rain took the top)."""
+    ch, n = .066, 13
+
+    def top(t):  # stepped break, lower on one side
+        q = np.floor(np.asarray(t) / (2 * PI / n)) * (2 * PI / n)
+        v = noise(np.stack([np.cos(q) * 1.2, np.sin(q) * 1.2, q * 0 + seed], 1)) * .55 + np.cos(q + seed) * .14
+        return np.round((H - .16 + (0 if capital else 1) * v) / ch) * ch
+
+    def keep(t, y):  # > 0 where plaster is left
+        P = np.stack([np.cos(t) * R, y, np.sin(t) * R + seed * 3.0], 1)
+        f = .46 - ((y - band[0]) / band[1]) ** 2 + fbm(P, 2.4, 3) * 1.9 + noise(P, 11, seed) * .22
+        if capital:
+            f = np.maximum(f, .5 - ((y - H + .2) / .42) ** 2 + fbm(P, 2.6, 9) * 1.2)
+        return np.minimum(f, (top(t) - .10 - y) * 6)
+    # rubble and mortar inside the ring
+    b.add('conc', lathe([(0, 0), (R - .035, 0), (R - .035, H - .42), (R - .10, H - .30), (0, H - .27)], 16), col=0x5c5046, ao=.5, dirt=.5)
+    for j in range(int(H / ch)):
+        y, o = j * ch, (j % 2) * PI / n + noise(np.array([[j * .7, seed, 0.0]]))[0] * .10
+        for i in range(n):
+            t = (i / n * 2 * PI + o) % (2 * PI)
+            if y + ch > top(np.array([t]))[0] + .01 or (b.u() < .025 and y > .3):
+                continue
+            q = np.linspace(-.24, .24, 3)
+            g = keep(np.concatenate([t + q] * 3) % (2 * PI), np.repeat([y - .08, y + ch / 2, y + ch + .08], 3))
+            if g.min() > .12:
+                continue  # behind sound plaster
+            L, out = 2 * PI * R / n - .013 + b.u(-.008, .003), b.u(-.007, .006) - (.02 if b.u() < .08 else 0)
+            worn = b.u(.002, .009)
+            b.add('conc', box(L, ch - .011, .10, 0, .06, faces='xXyYZ'), ((R - .05 + out) * math.sin(t), y, (R - .05 + out) * math.cos(t)),
+                  (b.u(-.02, .02), t + b.u(-.03, .03), b.u(-.015, .015)), col=BRK[int(b.u(0, 4))], vary=.22, ao=.9, dirt=.6, tint=lambda P, C: wet(P, C, PY, .6),
+                  deform=lambda V, k=j * 13 + i, w=worn: V - np.stack([np.sign(V[:, 0]) * w * .6, 0 * V[:, 0], w * (np.abs(V[:, 0]) > L * .4)], 1) + noise(V + [k, 0, seed], 14)[:, None] * [.003, .003, .006])
+    # the plaster shell with its broken, 2 cm thick edge
+    m, yy = 52, np.linspace(0, H, max(8, int(H / .045)))
+    V, F, UV = surf(np.linspace(0, 2 * PI, m), yy, lambda t, y: np.stack([t, y, t * 0], 1))
+    P, F2, src, cut = clip(V, F, keep(V[:, 0], V[:, 1]))
+
+    def bend(Q, d=0.0):
+        r = R + .016 - d + noise(np.stack([np.cos(Q[:, 0]) * R * 3, Q[:, 1] * 3, np.sin(Q[:, 0]) * R * 3], 1), 1, seed) * .008
+        return np.stack([np.sin(Q[:, 0]) * r, Q[:, 1], np.cos(Q[:, 0]) * r], 1)
+    uv = np.stack([P[:, 0] * R, -P[:, 1]], 1)
+    if len(F2):
+        b.add('moss', (bend(P), F2, uv[F2]), col=STU, tint=lambda W, C: wet(W, C, PY, 1.1), ao=.8)
+    if len(cut):
+        E = np.array(cut)
+        k, c = np.arange(len(E)), len(E)
+        VV = np.concatenate([bend(P[E[:, 0]]), bend(P[E[:, 1]]), bend(P[E[:, 1]], .026), bend(P[E[:, 0]], .026)])
+        FF = np.concatenate([np.stack([k, k + c, k + 2 * c], 1), np.stack([k, k + 2 * c, k + 3 * c], 1)])
+        b.add('conc', (VV, FF, np.stack([VV[:, 0] + VV[:, 2], VV[:, 1]], 1)[FF]), col=0xc8bca6, double=True, ao=.4, dirt=.35)
+    if capital:  # lotus capital (บัวหัวเสา) in stucco, a third of its petals gone
+        cir = [((R + .03) * math.cos(t), -(R + .03) * math.sin(t)) for t in np.linspace(0, 2 * PI, 14, endpoint=False)]
+        dm = lambda V: V + noise(V, 7, seed)[:, None] * [.014, .010, .014]
+        b.add('moss', lathe([(R, H - .44), (R + .035, H - .43), (R + .04, H - .39), (R + .012, H - .36), (R + .02, H - .30), (R + .07, H - .14), (R + .10, H - .10), (R + .10, H - .03), (R - .02, H - .02), (0, H - .05)], 30, .7, 5.6), col=STU, double=True, deform=dm, tint=lambda W, C: wet(W, C, PY + H - .3, .9))
+        petals(b, cir[2:12], H - .36, .22, .155, .07, 'moss', STU, up=True)
+
+
 def hall(b):
     cols = [(s * 3.4, z) for s in (-1, 1) for z in (BZ + 3.4, BZ + .8, BZ - 1.8)]
     hs = [2.9, 1.5, 3.3, 1.0, 2.5, 2.1]
     for (x, z), h in zip(cols, hs):
         with b.at((x, PY, z), (b.u(-.02, .02), b.u(-.12, .12), b.u(-.025, .025))):
             mould(b, 'conc', redent(.33, .33, .05), [(.06, -.05), (.06, .10), (.02, .14), (0, .20)], col=LAT, seg=.12, tint=lambda P, C: wet(P, C, PY))
-            y = .18
-            while y < h:
-                q = b.u(.26, .38)
-                a = np.linspace(0, 2 * PI, 9)[:-1] + PI / 8
-                r0 = .30 + b.u(-.01, .012)
-                pr = [(0, 0), (r0 - .02, 0), (r0, .02), (r0 + .004, q / 2), (r0, q - .025), (r0 - .02, q - .006), (0, q - .006)]
-                b.add('conc', lathe(pr, 24), (b.u(-.018, .018), y, b.u(-.018, .018)), (0, b.u(0, 6), 0), col=LAT, vary=.14, deform=lambda V, y=y: V + noise(V + [x, y, z], 4.5)[:, None] * [.03, .004, .03] + np.clip(noise(V + [x, y, z], 15), 0, 1)[:, None] * V * [-.10, 0, -.10], tint=lambda P, C: wet(P, C, PY, .9))
-                y += q
-            if h > 2:  # a scab of stucco still on the lower drums
-                b.add('moss', lathe([(.335, .22), (.335, .8), (.33, 1.25)], 20, -.9, 1.5), col=STU, double=True, deform=lambda V: np.stack([V[:, 0], V[:, 1] + smooth(.7, 1.25, V[:, 1]) * noise(V * [3, 0, 3]) * .5, V[:, 2]], 1), tint=lambda P, C: wet(P, C, PY))
+            with b.at((0, .18, 0)):
+                column(b, h - .18, 3 + int(h * 10), band=(.55 + h * .16, .5 + h * .16), capital=h > 3.2)
+        # what came down lies at the foot: bricks and a slab of plaster
+        for i in range(int(b.u(5, 11))):
+            t, q = b.u(0, 2 * PI), b.u(.45, 1.05)
+            brick(b, (x + math.cos(t) * q, PY + b.u(.02, .06), z + math.sin(t) * q), (b.u(-.3, .3), b.u(0, 6), b.u(-.3, .3)), L=b.u(.09, .2), ch=0)
     # pedestal: ฐานสิงห์ in stucco over brick, two redented corners, broken at the right front
     with b.at((0, PY, BZ)):
         P = redent(1.40, 1.02, .10, 2)

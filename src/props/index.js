@@ -186,7 +186,8 @@ export function disposeProp(result) {
   obj.parent?.remove(obj);
   obj.traverse?.((o) => {
     if (!o.isMesh) return;
-    o.geometry?.dispose(); // kit output geometries are never shared between props
+    if (o.isInstancedMesh) o.dispose();
+    if (!o.geometry?.userData.shared) o.geometry?.dispose(); // (only the zebra figurines share theirs)
     if (o.material && o.material.userData?.perInstance) o.material.dispose();
   });
 }

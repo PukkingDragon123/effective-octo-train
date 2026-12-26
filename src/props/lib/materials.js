@@ -85,7 +85,22 @@ const DEFS = {
   glass_bottle: { map: null, roughness: 0.12, transparent: true, opacity: 0.78, uv: 1.0, shadows: false },
   // cables, black plastic, dark insides: the rubber scan at full brightness (vertex colours make it dark)
   dark: { map: 'rubber_worn', normalMap: 'rubber_worn_normal', roughnessMap: 'rubber_worn_rough', rough: 0.9, eff: 1.0, uv: 3.0 },
+  // small clutter seen from more than a few metres: vertex colours only (see FAR_TINT)
+  far: { map: null, roughness: 0.74, uvMode: 'keep', shadows: false },
 };
+
+// Mean linear colour of the maps used on hand-sized things. From about ten metres the texture of a cup or
+// a tin can no longer be seen, so the far level of a prop's clutter (lib/farmesh.js) multiplies it into the
+// vertex colours and draws all of them as one mesh.
+const FAR_TINT = {
+  ash: 0.34, ceramic: 1.0, dark: 1.0, galv: 0.4, bronze: [0.42, 0.34, 0.22], plastic: 0.5, rubber: 0.6, paper: 0.6, flower: 1.0, glass_bottle: 0.7, lacquer: [0.30, 0.05, 0.035],
+};
+/** Allow a material to be flattened into the shared far material; tint = its mean colour (linear). */
+export function farTint(m, tint) {
+  m.userData.farTint = Array.isArray(tint) ? tint : [tint, tint, tint];
+  m.userData.farMat = () => mat('far');
+  return m;
+}
 
 // mean of each roughness map (photo library; the procedural fallbacks are close enough)
 const ROUGH_MEAN = {
@@ -127,6 +142,7 @@ export function mat(key) {
   m.userData.uvScale = d.uv ?? 1;
   m.userData.uvMode = d.uvMode ?? 'box';
   if (d.shadows === false) m.userData.shadows = false;
+  if (FAR_TINT[key]) farTint(m, FAR_TINT[key]);
   cache.set(key, m);
   return m;
 }
@@ -148,8 +164,8 @@ export function leafMat(key = 'leaf_tropical', extra = {}) {
 // ---------------------------------------------------------------------------
 export const GLOW = {
   sodium: { color: 0xffa040, intensity: 5.5, base: 0x332010 },
-  fluoro: { color: 0xe4fff0, intensity: 4.0, base: 0x9aa59f },
-  fluoro_dim: { color: 0xc8e8d8, intensity: 2.2, base: 0x707a74 },
+  fluoro: { color: 0xf0f4ff, intensity: 4.0, base: 0x9ea2a8 },
+  fluoro_dim: { color: 0xd4dcec, intensity: 2.2, base: 0x72767c },
   bulb: { color: 0xffc070, intensity: 5.0, base: 0x4a3010 },
   red: { color: 0xff2a14, intensity: 3.2, base: 0x300404 },
   lantern: { color: 0xc8160a, intensity: 1.35, base: 0x3a0503 },

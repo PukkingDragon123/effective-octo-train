@@ -142,12 +142,12 @@ def fill_bg(img, bg, grow=3):
     from scipy import ndimage as nd
     m = nd.binary_dilation(bg, iterations=grow); i = nd.distance_transform_edt(m, return_distances=False, return_indices=True); return img[i[0], i[1]]
 def cards(P, N, D, L, Wd, seg=3, droop=.35, lift=.35, curl=.15, rng=None, ucells=4, uw=.25, cells=None):
-    """hair cards: roots P, surface normals N, growth directions D, lengths L, widths Wd -> V, F, UV, root index. v runs root (0) to tip (1)"""
+    """hair cards: roots P, surface normals N, growth directions D, lengths L, widths Wd -> V, F, UV, root index. v runs from the root (top of the picture) to the tip"""
     rng = rng or np.random.RandomState(0); n = len(P); T = D - N * (D * N).sum(1, keepdims=True); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9; B = np.cross(N, T); B /= np.linalg.norm(B, axis=1, keepdims=True) + 1e-9; V, F, UV, R = [], [], [], []
     tw = rng.uniform(-.6, .6, n)[:, None]; cell = rng.randint(0, ucells, n) if cells is None else rng.choice(ucells, n, p=np.array(cells) / sum(cells)); B2 = B * np.cos(tw) + N * np.sin(tw); u0 = cell * (1 / ucells) + rng.uniform(0, 1 / ucells - uw if uw < 1 / ucells else 0, n); fl = rng.rand(n) < .5; cu = rng.uniform(-curl, curl, n)[:, None]; p = P - N * (.006 * 0 + L[:, None] * .04); d = T * np.cos(lift) + N * np.sin(lift); vid = 0
     for k in range(seg + 1):
         t = k / seg; w = Wd[:, None] * (1 - .55 * t ** 1.5) * .5
-        for s in (-1, 1): V.append(p + B2 * w * s); UV.append(np.stack([np.where(fl, u0 + uw * (s * .5 + .5), u0 + uw * (.5 - s * .5)), np.full(n, .012 + .955 * t)], 1)); R.append(np.arange(n))      # (stays off both ends of the picture: the tips must not blend with the roots)
+        for s in (-1, 1): V.append(p + B2 * w * s); UV.append(np.stack([np.where(fl, u0 + uw * (s * .5 + .5), u0 + uw * (.5 - s * .5)), np.full(n, .945 - .90 * t)], 1)); R.append(np.arange(n))      # the roots are at the top of the picture (v = 1 in Blender); stays off both ends, so tips never blend with roots
         d = d + np.array([0, 0, -1.]) * droop / seg + B * cu / seg - N * .18 / seg; d /= np.linalg.norm(d, axis=1, keepdims=True); p = p + d * (L[:, None] / seg)
     i = np.arange(n)
     for k in range(seg): a, b_, c, e = i + 2 * k * n, i + (2 * k + 1) * n, i + (2 * k + 3) * n, i + (2 * k + 2) * n; F += [np.stack([a, c, b_], 1), np.stack([a, e, c], 1)]     # front face = outward, or double-sided shading flips the normals black

@@ -54,7 +54,7 @@ const SLOTS = [
   { name: 'dawn', synth: 'sfx:birds_dawn', path: 'outside', base: 0.55, send: 0.25, rec: [{ key: 'birds_dawn', idx: 0, db: -22 }] },
   { name: 'lights', synth: 'sfx:electric_buzz', path: 'outside', base: 0.3, send: 0, rec: [{ key: 'electric_buzz', idx: 0, db: -22 }] },
 ];
-const REC_IDLE_RELEASE = 45; // s of silence before a recorded bed is stopped and its buffer released
+const REC_IDLE_RELEASE = 20; // s of silence before a recorded bed is stopped and its buffer released
 
 export class Ambience {
   constructor(sys) {
@@ -394,10 +394,11 @@ export class Ambience {
       const w = r.w ? r.w(s, h) : 1;
       r.weight = w;
       const eff = lvl * w;
-      if (r.state === 'idle' && eff > 0.0008) this._startRec(r);
+      // a bed far below the others is not worth its 10 MB: it starts at -46 dB and is let go below -54 dB
+      if (r.state === 'idle' && eff > 0.005) this._startRec(r);
       if (r.state !== 'on') continue;
       r.g.gain.setTargetAtTime(w * r.norm, now, 0.8);
-      if (eff < 1e-4) {
+      if (eff < 0.002) {
         r.quiet += dt;
         if (r.quiet > REC_IDLE_RELEASE) this._stopRec(r);
       } else r.quiet = 0;

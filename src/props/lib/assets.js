@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { paintedMaterial, streamGLTF, dropParser } from '../../render/index.js';
+import { paintedMaterial, streamGLTF, dropParser, streamVariant } from '../../render/index.js';
 import { loadBuildings } from './buildings.js';
 
 /**
@@ -121,32 +121,12 @@ let loading = null;
 const DEFAULT_GRADE = 'saturate(0.78) contrast(1.06) brightness(0.96)';
 
 function regradeMap(t, def) {
-  const img = t && t.image;
-  if (!img || !img.width || typeof document === 'undefined') return t;
+  if (!t || typeof document === 'undefined') return t;
+  // a streamed picture is graded each time it is decoded (render/textureStream.js), otherwise its image right away
+  const streamed = streamVariant(t, (bitmap) => gradeImage(bitmap, def));
+  if (streamed) return streamed;
   try {
-    const cv = document.createElement('canvas');
-    cv.width = img.width;
-    cv.height = img.height;
-    const g = cv.getContext('2d', { willReadFrequently: !!def.tint });
-    g.filter = def.grade || DEFAULT_GRADE;
-    g.drawImage(img, 0, 0);
-    g.filter = 'none';
-    if (def.tint) {
-      // greyscale, normalised to ~0.85 mean so a vertex colour reads as the plastic's colour
-      const d = g.getImageData(0, 0, cv.width, cv.height);
-      const p = d.data;
-      let sum = 0, n = 0;
-      for (let i = 0; i < p.length; i += 16) {
-        sum += Math.max(p[i], p[i + 1], p[i + 2]);
-        n++;
-      }
-      const k = (0.85 * 255) / Math.max(1, sum / n);
-      for (let i = 0; i < p.length; i += 4) {
-        const l = Math.min(255, Math.max(p[i], p[i + 1], p[i + 2]) * k);
-        p[i] = p[i + 1] = p[i + 2] = l;
-      }
-      g.putImageData(d, 0, 0);
-    }
+    const cv = gradeImage(t.image, def);
     const o = new THREE.CanvasTexture(cv);
     o.flipY = t.flipY;
     // keep the glTF texture transform (gltfpack quantises UVs into KHR_texture_transform): without it
@@ -164,8 +144,37 @@ function regradeMap(t, def) {
     o.anisotropy = 16;
     return o;
   } catch (e) {
+    console.error('[props] colour grading failed', def, e?.message || e);
     return t;
   }
+}
+
+/** The picture in this prop's colours, on a canvas. */
+function gradeImage(img, def) {
+  const cv = document.createElement('canvas');
+  cv.width = img.width;
+  cv.height = img.height;
+  const g = cv.getContext('2d', { willReadFrequently: !!def.tint });
+  g.filter = def.grade || DEFAULT_GRADE;
+  g.drawImage(img, 0, 0);
+  g.filter = 'none';
+  if (def.tint) {
+    // greyscale, normalised to ~0.85 mean so a vertex colour reads as the plastic's colour
+    const d = g.getImageData(0, 0, cv.width, cv.height);
+    const p = d.data;
+    let sum = 0, n = 0;
+    for (let i = 0; i < p.length; i += 16) {
+      sum += Math.max(p[i], p[i + 1], p[i + 2]);
+      n++;
+    }
+    const k = (0.85 * 255) / Math.max(1, sum / n);
+    for (let i = 0; i < p.length; i += 4) {
+      const l = Math.min(255, Math.max(p[i], p[i + 1], p[i + 2]) * k);
+      p[i] = p[i + 1] = p[i + 2] = l;
+    }
+    g.putImageData(d, 0, 0);
+  }
+  return cv;
 }
 
 /** Float copy (position/normal/uv/index) with the node transform baked in (meshopt quantisation). */

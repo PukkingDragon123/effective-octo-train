@@ -583,7 +583,7 @@ class Ext:
                                 [0.0, 0.0, 0.0, 0.0], 1)
         # rounded corners in metric-ish space: build explicitly
         loop2 = self._rrect_cr(-cmax, cmax, 0.55, r_top_ws, rc_bot=(1.2, 0.25), rc_top=(2.6, 0.55))
-        P = np.array([self.G(c, r) for c, r in loop2])
+        P = self.round_opening(np.array([self.G(c, r) for c, r in loop2]))
         Nn = self.normals_at(P)
         cw = cookie_cutter('c_ws', P, Nn, 0.04, 0.04)
         cut(self.objs['body'], cw)
@@ -594,7 +594,7 @@ class Ext:
         span = nR - 1 - 0.2   # columns toward the C pillar
         r_top_rw = self.g.G_ROW_OF[3] - 0.35
         loop2 = self._rrect_cr(-span, span, 0.6, r_top_rw, rc_bot=(1.6, 0.3), rc_top=(2.4, 0.5))
-        P = np.array([self.G(self._rw_col(c), r) * np.array([np.sign(c) if c != 0 else 1, 1, 1]) for c, r in loop2])
+        P = self.round_opening(np.array([self.G(self._rw_col(c), r) * np.array([np.sign(c) if c != 0 else 1, 1, 1]) for c, r in loop2]))
         Nn = self.normals_at(P)
         cr = cookie_cutter('c_rw', P, Nn, 0.04, 0.04)
         cut(self.objs['body'], cr)
@@ -614,7 +614,7 @@ class Ext:
             p, i, d = kd.find(co)
             return d is not None and d < 0.03
         vg = o.vertex_groups.get('skin')
-        roll_edges(o, segs=2, normal_src=self.bvh, radius=0.002, depth=0.02, vsel=near)
+        roll_edges(o, segs=2, normal_src=self.bvh, radius=0.002, depth=0.010, vsel=near)
         # ... and slivers the roll left hanging in the middle of the openings
         for P_, nm in ((self.ws_loop[0], 'ws2'), (self.rw_loop[0], 'rw2')):
             self._clear_inside(self.objs['body'], P_, nm, inset=0.03, sheet_d=0.05)
@@ -632,8 +632,9 @@ class Ext:
         for nm, (P, Nn) in (('seal_ws', self.ws_loop), ('seal_rw', self.rw_loop)):
             prof = [(-0.004, -0.013), (0.0012, -0.012), (0.0032, -0.007), (0.0036, 0.0), (0.0028, 0.006),
                     (0.0005, 0.009), (-0.006, 0.0085), (-0.008, -0.004)]
-            path = resample(np.vstack([P, P[:1]]), 90)[:-1]
-            nn = self.normals_at(path)
+            path = P if nm == 'seal_ws' else P[::2]
+            nn = vlib.loop_blur(self.normals_at(path), 0.02, path)
+            nn /= np.linalg.norm(nn, axis=1)[:, None]
             s = sweep(nm, path, prof, closed_path=True, closed_profile=True, normals=nn)
             # orient profile b axis outward of the hole: flip if needed
             assign_mat(s, 'rubber')
@@ -726,6 +727,21 @@ class Ext:
     def _rw_col(self, c):
         NG = self.g.G.shape[0]
         return (NG - 1) - abs(c)
+
+    def round_opening(self, P, sigma=0.016):
+        """Even out a window loop: the patch columns are unevenly spaced at the pillars, which left kinks
+        in the corners. Blurred along its length, laid back on the skin, points packed in the corners."""
+        Q = vlib.loop_blur(resample(np.vstack([P, P[:1]]), 1201)[:-1], sigma)
+        Q = np.array([np.array(self.nearest(q)[0]) for q in Q])
+        T = np.roll(Q, -1, axis=0) - Q
+        step = np.linalg.norm(T, axis=1)
+        T /= step[:, None]
+        turn = np.arccos(np.clip((T * np.roll(T, 1, axis=0)).sum(axis=1), -1, 1))
+        turn = vlib.loop_blur(turn[:, None], 0.01, Q)[:, 0]
+        w = np.concatenate([[0], np.cumsum(step + 0.10 * turn)])
+        n = 180
+        k = np.round(np.interp(np.arange(n) / n * w[-1], w, np.arange(len(w)))).astype(int) % len(Q)
+        return Q[k]
 
     def _rrect_cr(self, c0, c1, r0, r1, rc_bot=(1.0, 0.3), rc_top=(2.0, 0.5), seg=8):
         """Rounded rectangle in (column,row) space with anisotropic corner radii."""

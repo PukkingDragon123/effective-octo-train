@@ -16,7 +16,7 @@ const ACTS = ['hail', 'wai', 'point', 'wave', 'giveItem', 'pay', 'nod', 'laugh']
 const HOLD = ['paper', 'keys', 'coffee', 'phone', null];
 
 /** The real rules sheet, held up exactly as PlayerActions does it (n rules); the reading eye is in __eyeP / __eyeQ. */
-export async function holdSheet(engine, scene, player, n) {
+export async function holdSheet(engine, scene, player, n, gaze = -0.32, at = [0.006, -0.02, -0.33], tilt = -0.1) {
   const { rulesSheetGeometry, rulesSheetMaterial, registerHeldSheet, SHEET_TEX } = await import('../characters/glb/rulesSheet.js');
   const { drawRulesPaper } = await import('../ui/RulesPaper.js');
   const { loadFonts } = await import('../ui/fonts.js');
@@ -43,15 +43,15 @@ export async function holdSheet(engine, scene, player, n) {
   root.add(corner);
   scene.add(root);
   registerHeldSheet(root, W, H);
-  const qE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, 0.025)), v = new THREE.Vector3();
+  const qE = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0.025)), v = new THREE.Vector3();
   player.reach(corner, { hand: 'R', duration: 0.3, hold: 1e6, press: false });
   engine.onUpdate(() => {
     const h = player.humanoid;
     h.holdReq = { side: 'L', at: 'read' };
-    // the driver's eye, looking a little down
+    // the driver's eye, looking a little down (gaze: pitch in radians)
     player.eye.getWorldPosition(v);
-    root.quaternion.setFromEuler(new THREE.Euler(-0.32, 0, 0));
-    root.position.copy(v).add(new THREE.Vector3(0.006, -0.02, -0.33).applyQuaternion(root.quaternion));
+    root.quaternion.setFromEuler(new THREE.Euler(gaze, 0, 0));
+    root.position.copy(v).add(new THREE.Vector3(...at).applyQuaternion(root.quaternion));
     window.__eyeQ = root.quaternion.clone();
     window.__eyeP = v.clone();
     root.quaternion.multiply(qE);

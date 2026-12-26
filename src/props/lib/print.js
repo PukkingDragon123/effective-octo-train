@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as TX from '../../textures/index.js';
 import { paintedMaterial } from '../../render/index.js';
 import { makeRng, noise } from '../../core/math.js';
+import { farTint } from './materials.js';
 
 const cache = new Map();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -74,6 +75,9 @@ export function printTex(kind, opts = {}) {
   return null;
 }
 
+// labels and slips a few centimetres wide: their mean colour, for the far clutter level
+const SMALL_PRINT = { drink_label: [0.34, 0.12, 0.08], amulet_card: [0.34, 0.24, 0.12], joss_paper: [0.5, 0.33, 0.12], lottery: [0.55, 0.42, 0.46] };
+
 /** Shared material for a printed kind (double-sided card, alpha-tested when the print has alpha). */
 export function printMat(kind, opts = {}, extra = {}) {
   const ck = kind + ':' + JSON.stringify(opts) + JSON.stringify(extra);
@@ -93,6 +97,7 @@ export function printMat(kind, opts = {}, extra = {}) {
   m.userData.uvMode = 'keep';
   m.userData.shadows = false;
   m.userData.print = t.userData || {};
+  if (SMALL_PRINT[kind]) farTint(m, SMALL_PRINT[kind]);
   cache.set(ck, m);
   return m;
 }

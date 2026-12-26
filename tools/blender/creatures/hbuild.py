@@ -360,7 +360,7 @@ dk = lambda q: np.repeat(np.clip(.80 * np.exp(-np.clip(lipy - .008 - q[:, 1], 0,
 mesh(who + '_teeth', v_, F_, TU, mouth_m, W=w_, dec=.36, err=.2, col=dk(v_))
 GF, GU = G_['p_tongue_F'], G_['p_tongue_UV'].astype(float) * .4 + np.array([.0, .6])
 v_, F_, w_ = compact(S_['p_tongue_co'].astype(float), GF, merge(G_['p_tongue_W']))
-mesh(who + '_tongue', v_, F_, GU, mouth_m, W=w_, col=dk(v_))
+mesh(who + '_tongue', v_, F_, GU, mouth_m, W=w_, col=np.clip(dk(v_) * cfg['mouth'].get('tongue', 1) , 0, 1))
 # ---------------------------------------------------------------- lashes and brows
 if cfg.get('lash', True) and 'p_eyelashes_F' in G_:
     lash_m = material('lash', f'{work}/lash.png', rough=.5, alpha=.38, double=True, color=cfg.get('lash_color', (.02, .016, .014)))

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { makeRng, SimplexNoise } from '../core/math.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARDS } from './foliageSlots.js';
-import { MORPH_R } from './ForestBatch.js';
+import { MORPH_R } from './constants.js';
 
 const TAU = Math.PI * 2;
 const GOLDEN = 2.39996323;
@@ -21,7 +21,6 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // Geometry builder
 // ----------------------------------------------------------------------------------
 const LOD1_GROW = 1.24, LOD1_WIDE = 1.25; // the 60 % of the leaf cards LOD1 keeps make up for the others
-const STRANDS = new Set(['hangA', 'hangB', 'roots']); // hanging strands: only drawn near, where they are thick enough
 export class GeoBuilder {
   constructor() {
     this.pos = [];
@@ -362,16 +361,18 @@ export function meshSkeleton(skel, lod = 0, single = false) {
     if (br.radial) radial = br.radial;
     if (lod >= 1) radial = Math.max(3, Math.round(radial * 0.5));
     let pts = br.pts;
-    if (lod >= 1 && pts.length > 4) pts = pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1);
+    if (lod >= 1 && (pts.length > 4 || br0.level === 3)) pts = pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1);
+    // thin stalks stay about a pixel wide in the distance instead of breaking into dashes
+    if (lod >= 1 && br.mat === 'stem' && r0 < 0.03) pts = pts.map((q) => ({ ...q, r: Math.max(q.r, 0.017) }));
     addTube(builders[br.mat || 'bark'], pts, { radial, color: br.color, rFn: br.rFn, uMeters: br.uMeters, vMeters: br.vMeters, cap: br.cap });
   }
   const shade = skel._shade === undefined ? (skel._shade = skel.noShade ? null : crownShade(skel)) : skel._shade;
   const crownC = skel.crownC || V(0, 1, 0);
   let k = 0, n = 0;
   for (const lf of skel.leaves) {
-    // far version: 60 % of the cards, a little larger, flat, without hanging strands; up close every card knows
+    // far version: 60 % of the cards, a little larger, flat, without the strands hanging from crowns (`near`); up close every card knows
     // how it gets there (ForestBatch morphs it before the switch)
-    const thin = lf.lod1 !== 'keep', strand = STRANDS.has(lf.card), drop = (thin && k % 5 < 2) || strand, ph = ((k + n++ * 0.37) * 0.618034) % 1;
+    const thin = lf.lod1 !== 'keep', drop = (thin && k % 5 < 2) || lf.near, ph = ((k + n++ * 0.37) * 0.618034) % 1;
     if (thin) k++;
     if (lod >= 1 && drop) continue;
     const w = lod >= 1 || single ? 0.5 + ph * 0.45 : drop ? ph * 0.45 : -1;
@@ -379,7 +380,7 @@ export function meshSkeleton(skel, lod = 0, single = false) {
     else addCard(builders.leaves, lod >= 1 && thin ? { ...lf, s: (lf.s ?? 1) * LOD1_GROW } : lf, crownC, lod >= 1, lf.free ? null : shade, w);
   }
   for (const bl of skel.blossoms || []) addBlossom(builders.stem, bl, lod);
-  for (const rows of skel.flaps || []) addFlap(builders.stem, lod ? rows.filter((_, i) => i % 2) : rows);
+  (skel.flaps || []).forEach((rows, i) => (!lod || i % 2) && addFlap(builders.stem, lod ? rows.filter((_, j) => j % 2) : rows));
   return {
     bark: builders.bark.build(),
     banyanBark: builders.banyanBark.build(),
@@ -432,7 +433,7 @@ function addBlossom(B, bl, lod) {
       const nx = u.x * ca + v.x * sa, ny = u.y * ca + v.y * sa, nz = u.z * ca + v.z * sa;
       const along = t * bl.len;
       const shade = 0.55 + 0.45 * sc;
-      B.v(bl.p.x + ax.x * along + nx * rr, bl.p.y + ax.y * along + ny * rr, bl.p.z + ax.z * along + nz * rr, nx - ax.x * 0.2, ny - ax.y * 0.2, nz - ax.z * 0.2, j / radial, t, 0.34 * shade, 0.1 * shade, 0.13 * shade);
+      B.v(bl.p.x + ax.x * along + nx * rr, bl.p.y + ax.y * along + ny * rr, bl.p.z + ax.z * along + nz * rr, nx - ax.x * 0.2, ny - ax.y * 0.2, nz - ax.z * 0.2, j / radial, t, 0.2 * shade, 0.05 * shade, 0.075 * shade);
     }
   }
   const row = radial + 1;
@@ -570,7 +571,7 @@ function hangFrom(rng, skel, q, card, s = 1, floor = 5.2) {
   const h = CARDS[card][5], room = q.y - q.r - floor;
   if (room < h * 0.35) return;
   const k = Math.min(s * (0.8 + rng() * 0.4), room / h), a = rng() * TAU;
-  skel.leaves.push({ p: V(q.x, q.y - q.r * 0.6, q.z), d: V(0, 1, 0), n: horiz(a), card, s: k, tint: shadeTint(rng, 0.95, 0.25), fold: 0.12, bend: 0.25, ny: 1, free: true });
+  skel.leaves.push({ p: V(q.x, q.y - q.r * 0.6, q.z), d: V(0, 1, 0), n: horiz(a), card, s: k, tint: shadeTint(rng, 0.95, 0.25), fold: 0.12, bend: 0.25, ny: 1, near: true, free: true });
 }
 /** Bird's-nest / basket ferns sitting on a limb. */
 function epiphyte(rng, skel, q, s = 1) {
@@ -943,7 +944,7 @@ function banana(rng, opts) {
     }
     const lip = k < nSh - 1 ? 0.1 + 0.16 * dry : 0;
     skel.branches.push({
-      pts, level: 0, mat: 'stem', radial: 11, vMeters: 0.55, uMeters: 0.3, noCollar: true,
+      pts, level: 0, mat: 'stem', radial: 10, vMeters: 0.55, uMeters: 0.3, noCollar: true,
       rFn: (i, ang, r, q) => {
         const f = (((ang - seam) / TAU) % 1 + 1) % 1, t = i / m;
         return r * (1 + 0.13 * f + 0.02 * Math.sin(ang * 5 + q.y * 4 + k) + (dry > 0.3 ? 0.035 * Math.sin(ang * 11 + q.y * 9) : 0) + lip * Math.pow(t, 8) * (0.4 + f));
@@ -957,8 +958,8 @@ function banana(rng, opts) {
   }
   // strips of dead sheath that have come loose at the top, curl away from the stem and droop
   skel.flaps = [];
-  for (let k = 0; k < 7; k++) {
-    const az = k * GOLDEN + rng() * 0.6, y0 = H * (0.05 + 0.62 * (k / 7)) + rng() * 0.1, len = Math.min(H * 0.92 - y0, range(rng, 0.45, 0.85) * sc), w0 = range(rng, 0.7, 1.15), curl = range(rng, 0.03, 0.11), droop = range(rng, 0.05, 0.3), c = range(rng, 0.7, 1.15), rows = [];
+  for (let k = 0; k < 6; k++) {
+    const az = k * GOLDEN + rng() * 0.6, y0 = H * (0.05 + 0.62 * (k / 6)) + rng() * 0.1, len = Math.min(H * 0.92 - y0, range(rng, 0.45, 0.85) * sc), w0 = range(rng, 0.7, 1.15), curl = range(rng, 0.03, 0.11), droop = range(rng, 0.05, 0.3), c = range(rng, 0.7, 1.15), rows = [];
     for (let i = 0; i <= 5; i++) {
       const t = i / 5, y = y0 + len * (t - droop * t * t * t), q = atHeight(core, y);
       rows.push({ x: q.x, y, z: q.z, r: q.r * (1.34 - 0.2 * (y / H)) + 0.004 + curl * t * t * t, a: az + 0.12 * Math.sin(t * 4 + k), w: w0 * (1 - 0.7 * t * t) * (0.85 + rng() * 0.3), v: (len * t) / 0.4, col: [(0.2 + 0.05 * t) * c, (0.125 + 0.03 * t) * c, (0.066 + 0.015 * t) * c] });
@@ -978,7 +979,7 @@ function banana(rng, opts) {
       const e = 1.42 + (el1 - 1.42) * (deadL ? smooth(0.25, 0.6, f) : smooth(0, 1, f));
       if (i < n) p.addScaledVector(V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e)), L / n);
     }
-    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 5, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
+    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 4, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
     if (deadL) {
       const len = Math.min(p.y - 0.12, range(rng, 1.3, 1.9) * sc), spine = [], sides = [], tw = (rng() - 0.5) * 1.4;
       for (let i = 0; i <= 6; i++) {

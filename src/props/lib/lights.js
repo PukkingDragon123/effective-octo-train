@@ -10,8 +10,9 @@ import { noise } from '../../core/math.js';
 
 export const LIGHT_PRESETS = {
   sodium: { color: 0xffa04a, intensity: 30, distance: 22, decay: 2, flicker: 'sodium', glow: { size: 0.6, color: 0xffa050, opacity: 0.9 }, pool: true, priority: 2, beam: { length: 6.0, angle: 0.62, intensity: 0.5 } },
-  fluorescent: { color: 0xd6f5e6, intensity: 22, distance: 16, decay: 2, flicker: 'fluorescent', glow: { size: 0.5, color: 0xe0fff0, opacity: 0.7 }, pool: true, priority: 2, beam: { length: 5.0, angle: 0.75, intensity: 0.4 } },
-  dying: { color: 0xd0f0e0, intensity: 16, distance: 12, decay: 2, flicker: 'dying', glow: { size: 0.45, color: 0xd8fff0, opacity: 0.6 }, pool: true, priority: 1 },
+  // tubes: neutral cool white, same as LightPool's own (owner's rule: no green in the lighting)
+  fluorescent: { color: 0xe8eeff, intensity: 22, distance: 16, decay: 2, flicker: 'fluorescent', glow: { size: 0.5, color: 0xeef2ff, opacity: 0.7 }, pool: true, priority: 2, beam: { length: 5.0, angle: 0.75, intensity: 0.4 } },
+  dying: { color: 0xdfe6f2, intensity: 16, distance: 12, decay: 2, flicker: 'dying', glow: { size: 0.45, color: 0xe6ecfa, opacity: 0.6 }, pool: true, priority: 1 },
   bulb: { color: 0xffb468, intensity: 6, distance: 9, decay: 2, flicker: 'none', glow: { size: 0.3, color: 0xffc080, opacity: 0.8 }, pool: true, priority: 1 },
   lantern: { color: 0xff3a1c, intensity: 2.2, distance: 6, decay: 2, flicker: 'candle', glow: { size: 0.45, color: 0xff3020, opacity: 0.6 }, pool: false, priority: 0 },
   lantern_white: { color: 0xffe8c8, intensity: 1.4, distance: 5, decay: 2, flicker: 'candle', glow: { size: 0.4, color: 0xfff0d0, opacity: 0.45 }, pool: false, priority: 0 },

@@ -11,6 +11,9 @@ s = s.replace(old, "sub = (np.linspace(-.86, .86, (4, 3, 3, 4)[k]) + R.normal(0,
 exec(compile(s, 'hhairtex.py', 'exec'))
 # the empty parts take the colour of the nearest hair: otherwise the smaller mip levels draw a black line round every lock
 from scipy import ndimage as nd
-im = np.asarray(Image.open(out)).copy(); al = im[..., 3] > 60
+im = np.asarray(Image.open(out)).copy()
+# every lock tapers to a point: towards the tip only the strands near the middle of the lock stay (a card cut across its strands ends in a flat box)
+A_ = im[..., 3].astype(np.float32); n_ = len(A_); den = nd.gaussian_filter(A_, (n_ / 60, n_ / 110)); den /= nd.maximum_filter1d(den, n_ // 22, axis=1) + 1e-3; v_ = np.arange(n_)[:, None] / n_; v_ = v_ + .10 * nd.gaussian_filter1d(np.random.RandomState(4).randn(n_), n_ / 400)[None] * np.sqrt(n_ / 400) * 1.9 * (v_ > .3)
+t_ = np.clip((v_ - .38) / .55, 0, 1) ** 1.3 * 1.02; im[..., 3] = (A_ * np.clip((den - t_) / .06, 0, 1) * (np.arange(n_)[:, None] < .95 * n_)).astype(np.uint8); al = im[..., 3] > 60
 i = nd.distance_transform_edt(~al, return_distances=False, return_indices=True); fill = nd.gaussian_filter(im[i[0], i[1], :3].astype(np.float32), (6, 6, 0))
 im[..., :3] = np.where(al[..., None], np.maximum(im[..., :3], 70), fill); im[..., 3] = np.maximum(im[..., 3], 8); Image.fromarray(im).save(out)      # never quite 0: decoders that premultiply would lose the colour there (black fringes)

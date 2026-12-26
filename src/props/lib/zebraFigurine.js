@@ -12,22 +12,22 @@ const sstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
 
 /**
  * Sweep an elliptical section along a smooth curve. r(t) -> [rUp, rSide]; coat(t, c, s, p) ->
  * [stripePhase, black, white] (c, s: cos / sin of the section angle; c = 1 is the upper side).
  */
+let _detail = 1; // < 1 while a simplified figurine is being built
 function sweep(pts, { rings = 40, radial = 16, r, coat }) {
+  rings = Math.max(4, Math.round(rings * _detail));
+  radial = Math.max(5, Math.round(radial * Math.sqrt(_detail) * (_detail < 1 ? 0.85 : 1)));
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const pos = [], st = [], idx = [];
   const side = new THREE.Vector3(), nrm = new THREE.Vector3(), p = new THREE.Vector3();
   for (let i = 0; i <= rings; i++) {
     const t = i / rings;
     const P = curve.getPointAt(t), T = curve.getTangentAt(t);
-    side.crossVectors(T, UP);
-    if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
-    side.normalize();
+    side.set(0, 0, 1).addScaledVector(T, -T.z).normalize(); // every curve lies close to the XY plane: no twist at the joints
     nrm.crossVectors(side, T).normalize();
     const [ra, rb] = r(t);
     for (let j = 0; j < radial; j++) {
@@ -57,8 +57,10 @@ const ends = (t, e0, e1 = e0) => Math.sqrt(clamp(t / e0, 0.02, 1)) * Math.sqrt(c
  * bevelled base plate (its underside at y = 0). Slim barrel, four straight distinct legs with
  * knees and black hooves, a long arched neck with an upright striped mane, a defined head (brow,
  * cheek, muzzle, black nose), upright ears, a tufted tail. pose.headDown 0..1, pose.stride.
+ * detail < 1: fewer rings and sides, for figurines seen from a few metres off.
  */
-export function zebraGeometry(rng, pose = {}) {
+export function zebraGeometry(rng, pose = {}, detail = 1) {
+  _detail = detail;
   const hd = pose.headDown ?? 0;
   const sw = pose.stride ?? 0;
   const bulk = 0.96 + rng() * 0.08;
@@ -171,16 +173,34 @@ export function zebraGeometry(rng, pose = {}) {
   for (let i = 0; i < pg.attributes.position.count; i++) pst.set([0, 0, 1], i * 3);
   pg.setAttribute('aSt', new THREE.BufferAttribute(pst, 3));
   parts.push(pg);
-  // smooth normals per part (seamless sections), then one non-indexed buffer
-  const flat = parts.map((q) => {
-    if (q.index) q.computeVertexNormals();
-    else if (!q.attributes.normal) q.computeVertexNormals();
-    return q.index ? q.toNonIndexed() : q;
-  });
-  const g = mergeGeometries(flat);
+  _detail = 1;
+  // smooth normals per part (seamless sections), then one indexed buffer
+  for (const q of parts) {
+    if (!q.attributes.normal) q.computeVertexNormals();
+    if (!q.index) q.setIndex(Array.from({ length: q.attributes.position.count }, (_, n) => n));
+  }
+  const g = mergeGeometries(parts);
   for (const q of parts) q.dispose();
   g.computeBoundingBox();
   return g;
+}
+
+/**
+ * Figurines as one InstancedMesh of a shared geometry: list of { m (Matrix4), look: { fade, chip, seed, tint } }.
+ * The instance colour carries the look of the coded ceramic (zebraMaterial instanced) or, tinted, a plain tint.
+ */
+export function zebraInstances(geo, material, list, tinted = false) {
+  const mesh = new THREE.InstancedMesh(geo, material, list.length);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+  const c = new THREE.Color();
+  list.forEach(({ m, look }, i) => {
+    mesh.setMatrixAt(i, m);
+    if (tinted) mesh.setColorAt(i, c.set(look.tint ?? 0xffffff));
+    else mesh.instanceColor.setXYZ(i, look.fade ?? 0, look.chip ?? 0, look.seed ?? 0);
+  });
+  mesh.computeBoundingBox();
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 const COAT_GLSL = /* glsl */ `
@@ -194,18 +214,19 @@ float zN(vec2 p) {
 /**
  * Glazed ceramic with painted stripes, yellowed glaze, crazing, grime and chips. Variants share one
  * program: fade (sun-bleached: stripes go grey, the glaze yellows), chip (more of the grey body
- * showing), seed (moves the grime and chips so no two figurines match).
+ * showing), seed (moves the grime and chips so no two figurines match). instanced: these three come from
+ * the instance colour written by zebraInstances instead of uniforms.
  */
-export function zebraMaterial({ fade = 0, chip = 0, seed = 0 } = {}) {
+export function zebraMaterial({ fade = 0, chip = 0, seed = 0, instanced = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0 });
   const U = { uFade: { value: fade }, uChip: { value: chip }, uSeed: { value: seed } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    if (!instanced) Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aSt; varying vec3 vZst; varying vec3 vZp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZst = aSt; vZp = position;');
+      .replace('#include <common>', instanced ? '#include <common>\nattribute vec3 aSt; varying vec3 vZst; varying vec3 vZp; varying vec3 vFcs;' : '#include <common>\nattribute vec3 aSt; varying vec3 vZst; varying vec3 vZp;')
+      .replace('#include <begin_vertex>', instanced ? '#include <begin_vertex>\nvZst = aSt; vZp = position; vFcs = instanceColor;' : '#include <begin_vertex>\nvZst = aSt; vZp = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uFade; uniform float uChip; uniform float uSeed;\nvarying vec3 vZst; varying vec3 vZp;\n${COAT_GLSL}`)
+      .replace('#include <common>', `#include <common>\n${instanced ? 'varying vec3 vFcs;\n#define uFade vFcs.x\n#define uChip vFcs.y\n#define uSeed vFcs.z' : 'uniform float uFade; uniform float uChip; uniform float uSeed;'}\nvarying vec3 vZst; varying vec3 vZp;\n${COAT_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -231,6 +252,6 @@ export function zebraMaterial({ fade = 0, chip = 0, seed = 0 } = {}) {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.22, 0.8, clamp(smoothstep(0.55, 0.0, vZp.y) * 0.6 + uFade * 0.4, 0.0, 1.0));');
   };
-  m.customProgramCacheKey = () => 'dlb-zebra-ceramic';
+  m.customProgramCacheKey = () => 'dlb-zebra-ceramic' + (instanced ? '-instanced' : '');
   return m;
 }

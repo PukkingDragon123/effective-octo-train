@@ -739,8 +739,8 @@ export function createAccidentMemorial(opts = {}) {
     if (news) card(k, news.kind, news.opts, { p: [1.05, 0.006, 0.55], r: [-Math.PI / 2, 0, 2.2, 'XYZ'], scale: 0.7, fold: 0.1, crumple: 0.006, seed: seed + 13, wt: { grime: 0.7, grimeH: 0.3, ground: -0.3, vary: 0.4 } });
   });
   // wreaths (faded, one fallen)
-  wreath(k, { p: [-0.95, 0, -0.75], r: 0.35, seed: seed + 7, faded: 0.7, accent: 0xc8a020 });
-  wreath(k, { p: [0.95, 0, -0.8], r: -0.3, seed: seed + 8, faded: 0.5, accent: 0xb0304a, ribbon: 0xe0d8c8 });
+  wreath(k, { p: [-0.95, 0, -0.75], r: 0.35, seed: seed + 7, faded: 0.45, palette: [0xe8e4dc, 0x6a4a8a] });
+  wreath(k, { p: [0.95, 0, -0.8], r: -0.3, seed: seed + 8, faded: 0.5, palette: [0xe0b830, 0xe8e4dc], ribbon: 0x241a20 });
   k.at([1.5, 0.08, 0.3], [-Math.PI / 2 + 0.15, 0.8, 0], 0.9, () => wreath(k, { seed: seed + 9, faded: 0.9, accent: 0x8a8a6a }));
   out.colliders.push({ x: -0.95, z: -0.75, r: 0.45 }, { x: 0.95, z: -0.8, r: 0.45 });
   // crashed old motorbike on its side in the grass behind

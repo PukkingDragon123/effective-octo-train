@@ -104,6 +104,8 @@ export function unloadMonsters(keep = []) {
     forgetPictures(mats);
   }
 }
+/** The loaded file's own scene (never in the game's scene; for keepPictures), or null. */
+export const monsterScene = (id) => LIB.get(id)?.lib?.gltf.scene || null;
 /** true when the GLB of `id` is loaded (then `new MonsterGLB(id)` is complete at once). */
 export const monsterReady = (id) => !!LIB.get(id)?.lib;
 

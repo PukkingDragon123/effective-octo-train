@@ -26,10 +26,10 @@ export class Krasue extends MonsterEntity {
         lodDist: 18,
         look: { chain: ['neck02', 'neck03', 'head'], share: [0.4, 0.5, 1], maxYaw: 0.5, maxPitch: 0.6, speed: 5 },
         twitchBones: ['gut_2', 'loopA_1', 'loopB_2'],
-        materials: { organ: { color: 0xbcb0aa, emissiveIntensity: 1, wet: 0.7, envReflect: 1.1 }, hair: { wet: 0.7, envReflect: 0.55 }, skin: skinLook(0xcac0ba, { wet: 0.42 }), skinneck: { detailRepeat: 5 } },
+        materials: { organ: { color: 0xbcb0aa, emissiveIntensity: 1, wet: 0.7, envReflect: 1.1 }, hair: { wet: 0.42, envReflect: 0.4 }, skin: skinLook(0xcac0ba, { wet: 0.42 }), skinneck: { detailRepeat: 5 } },
       },
       springs: (m) => new Springs(m, [
-        ...[0, 1, 2, 3, 4].map((i) => chain('hair' + i, 5, { stiff: 0.012, drag: 0.075, gravity: 8 })),
+        ...[0, 1, 2, 3, 4].map((i) => chain('hair' + i, 5, { stiff: 0.012, drag: 0.075, gravity: 8, cone: 0.7 })),
         chain('core', 5, { stiff: 0.06, drag: 0.08, gravity: 9, wind: 0.3, cone: 0.3 }),
         { bones: ['lung_R'], stiff: 0.09, drag: 0.08, gravity: 6 }, { bones: ['lung_L'], stiff: 0.09, drag: 0.08, gravity: 6 },
         { bones: ['stomach'], stiff: 0.08, drag: 0.08, gravity: 6 },

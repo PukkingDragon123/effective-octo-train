@@ -107,7 +107,7 @@ def dent(ob, center, radius, depth):
 DECIMATE = {
     'wheel_fl': 0.34, 'wheel_fr': 0.34, 'wheel_rl': 0.34, 'wheel_rr': 0.34, 'grille': 0.42,
     'roof_sign_base': 0.42, 'bumper_inserts': 0.45, 'underbody': 0.3, 'exhaust': 0.45, 'wiper_l': 0.5,
-    'wiper_r': 0.5, 'seal_ws': 0.75, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
+    'wiper_r': 0.5, 'seal_ws': 1, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
     'floor': 0.5, 'centre_stack': 0.8, 'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75,
     'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 1,
     'light_head_r': 1, 'headlamp_unit_l': 0.75, 'headlamp_unit_r': 0.75, 'tail_unit_l': 0.55,

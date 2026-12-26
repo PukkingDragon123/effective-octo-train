@@ -23,7 +23,7 @@ const { Taxi, Motorcycle } = VehicleModule;
 const { PlayerBody, createHumanoid } = CharactersModule;
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
-import { postfx, sky, lightPool, particles, bloodFX } from '../render/index.js';
+import { postfx, sky, lightPool, particles, bloodFX, hideUntilReady, slimScenery } from '../render/index.js';
 import { installMobileControls } from '../ui/MobileControls.js';
 import { installTestPanel } from '../ui/TestPanel.js';
 import { MenuState } from './states/MenuState.js';
@@ -102,6 +102,8 @@ export async function startGame(ctx) {
   console.info('[boot] world.buildTimes', JSON.stringify(world.buildTimes));
   engine.scene.add(world.group);
   g.world = world;
+  // the rest of the world is built while the game runs; then its page copies can go
+  Promise.resolve(world.ready).then(() => slimScenery(world.group, engine)).catch((err) => console.error('[boot] slim scenery', err));
   engine.onUpdate((dt) => world.update(dt, engine.camera.position), 40);
 
   // --- persistent actors -----------------------------------------------------------
@@ -109,6 +111,7 @@ export async function startGame(ctx) {
   const tActors = performance.now();
   g.taxi = new Taxi({ world });
   engine.scene.add(g.taxi.root);
+  for (const o of [g.taxi.root, g.taxi.bodyInner]) if (o?.addEventListener) hideUntilReady(o); // hands, faces and riders that turn up on or in the car
   g.bike = new Motorcycle({ world });
   engine.scene.add(g.bike.root);
 

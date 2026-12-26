@@ -7,6 +7,8 @@
 // instance is computed once per forest re-selection, so a render pass only tests spheres
 // against 6 planes (three's generic path re-derives matrices and spheres every pass).
 import * as THREE from 'three';
+import { engine } from '../core/Engine.js';
+import { MORPH_R } from './constants.js';
 import { chainPatch, inject } from './shaderUtil.js';
 
 const _proj = new THREE.Matrix4();
@@ -35,7 +37,6 @@ export function canBatch(renderer) {
 //   mode 2 (-> nothing)    all cards (w 0.5..0.95) shrink into their stalk one after the other;
 //   mode 0                 (wood, stems, stones; trees <-> impostors; far edge) the coverage fades. Neighbouring
 //                          LODs overlap: the new one is complete before the old one starts to go.
-export const MORPH_R = 8;
 const lodTexOf = new WeakMap(); // material -> its { value: range texture } uniform
 const lodMsaa = { value: 0 }; // 1 while a multisampled target is drawn
 export const lodFocus = { value: new THREE.Vector2(1e9, 1e9) };
@@ -251,7 +252,8 @@ export class BatchPool {
       const rt = renderer.getRenderTarget();
       const H = rt ? rt.height : renderer.domElement?.height || 1080;
       persp = true;
-      small = !!rt && rt.height <= 400;
+      // a mirror, not merely a small picture: the low preset draws a laptop window under 400 lines high
+      small = !!rt && camera !== engine.camera && rt.height <= 400;
       const k = (camera.projectionMatrix.elements[5] * H) / 2;
       subk = k / (small ? 1.5 : 0.75); // radius * subk / dist < 1  =>  (sub)pixel
       const e = camera.matrixWorld.elements;

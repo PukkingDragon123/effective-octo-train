@@ -168,7 +168,7 @@ export function addBuilding(k, name, o = {}) {
  */
 export function mutedKit(k) {
   const m = { add: () => m, push: () => m, pop: () => m, at: (p, r, s, fn) => { fn?.(); return m; }, details: (fn) => { fn(); return m; } };
-  return new Proxy(m, { get: (t, key) => (key in t ? t[key] : typeof k[key] === 'function' ? k[key].bind(k) : k[key]) });
+  return new Proxy(m, { get: (t, key) => (key in t ? t[key] : typeof k[key] === 'function' ? k[key].bind(k) : k[key]), set: (t, key, v) => { k[key] = v; return true; } });
 }
 
 const TILE = { zinc: 1.7, conc: 3.0, steel: 1.2, wood: 1.8 };

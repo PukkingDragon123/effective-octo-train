@@ -23,7 +23,7 @@ export class NangTani extends MonsterEntity {
         look: { chain: ['neck01', 'neck02', 'neck03', 'head'], share: [0.4, 0.5, 0.6, 1], maxYaw: 1.25, maxPitch: 0.7, speed: 1.5 },
         swayBones: ['spine03', 'neck02'],
         twitchBones: ['finger3-1_L', 'finger4-1_L', 'head'],
-        materials: { skin: skinLook(0xc6bdb4, { wet: 0.22 }), skinbody: { detailRepeat: 34, detailStrength: 0.2 }, hair: { envReflect: 0.5 }, cloth: { wet: 0.35 }, cloth_green: { color: 0xa9aea4 }, cloth_gold: { color: 0xcfcac0 }, cloth_jasmine: { color: 0xc9c4b4 } },
+        materials: { skin: skinLook(0xc6bdb4, { wet: 0.22 }), skinbody: { detailRepeat: 34, detailStrength: 0.42 }, hair: { envReflect: 0.5 }, cloth: { wet: 0.35 }, cloth_green: { color: 0xa9aea4 }, cloth_gold: { color: 0xcfcac0 }, cloth_jasmine: { color: 0xc9c4b4 } },
       },
       springs: (m) => new Springs(m, [
         ...['hair0', 'hair1', 'hair2'].map((n) => chain(n, 5, { stiff: 0.03, drag: 0.09, gravity: 7, back: 'spine01' })),

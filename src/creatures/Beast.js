@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { MonsterGLB } from './MonsterGLB.js';
 import { Entity, clamp } from './util.js';
 
+const _g = new THREE.Vector3(), _gq = new THREE.Quaternion();
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
 
 export class Beast extends Entity {
@@ -37,9 +38,12 @@ export class Beast extends Entity {
       if (p) this.root.quaternion.premultiply(p.getWorldQuaternion(_q).invert());
     }
   }
-  /** World point between the eyes. */
+  /** World point between the eyes. While it grabs, a long-snouted beast gives a point out by its muzzle (`grabFace`), so the jaws are in view. */
   get headPosition() {
-    return this.m.loaded ? this.m.boneWorld('faceAnchor', this._head) : this.root.getWorldPosition(this._head).add(_v.set(0, 1.2, 0));
+    if (!this.m.loaded) return this.root.getWorldPosition(this._head).add(_v.set(0, 1.2, 0));
+    this.m.boneWorld('faceAnchor', this._head);
+    if (this._grab > 0 && this.grabFace) this._head.add(_g.copy(this.grabFace).applyQuaternion(this.root.getWorldQuaternion(_gq)));
+    return this._head;
   }
   setOpacity(a) {
     this.m.setOpacity(a);

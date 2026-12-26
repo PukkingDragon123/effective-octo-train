@@ -4,6 +4,7 @@
 // baked into one geometry per material + attribute layout. The world toggles whole chunks
 // by distance, three.js frustum-culls the merged meshes.
 import * as THREE from 'three';
+import { engine } from '../core/Engine.js';
 import { fadeVariant } from '../props/index.js';
 
 const _m = new THREE.Matrix4();
@@ -19,7 +20,7 @@ const SMALL_MIRROR = 30;
 function smallPropPass(renderer, scene, camera, geometry) {
   const rt = renderer.getRenderTarget();
   let n = Infinity;
-  if (rt && rt.height <= 400 && camera.isPerspectiveCamera) {
+  if (rt && rt.height <= 400 && camera !== engine.camera && camera.isPerspectiveCamera) {
     const s = geometry.boundingSphere, e = camera.matrixWorld.elements;
     if (Math.hypot(s.center.x - e[12], s.center.y - e[13], s.center.z - e[14]) - s.radius > SMALL_MIRROR) n = 0;
   }

@@ -3,6 +3,7 @@
 // triangles that collapse are dropped. With ~1 cm cells the result differs by about a pixel from
 // 10 m on, at a tenth to a third of the triangles for scanned tools, statues and lathed bottles.
 import * as THREE from 'three';
+import { fadeVariant } from './ditherFade.js';
 
 /** Simplified copy of an indexed geometry (position, normal, uv, color); null when it saves too little. */
 export function clusterGeometry(geo, cell = 0.01) {
@@ -64,7 +65,10 @@ export function clusterGeometry(geo, cell = 0.01) {
  */
 export function shellLOD(near, far, name, margin) {
   const box = new THREE.Box3();
-  for (const m of near.children) if (m.geometry?.boundingBox) box.union(m.geometry.boundingBox);
+  for (const m of near.children) {
+    const b = m.isInstancedMesh ? m.boundingBox : m.geometry?.boundingBox;
+    if (b) box.union(b);
+  }
   const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
   const lod = new THREE.LOD();
   lod.name = name;
@@ -94,5 +98,46 @@ export function clusterGroup(near, cell) {
     f.matrixAutoUpdate = false;
     far.add(f);
   }
-  return any ? far : null;
+  return mergeFlat(far) || any ? far : null;
+}
+
+/** Draws all children whose material carries a farTint (lib/materials.js) as one mesh. True when it merged. */
+export function mergeFlat(group) {
+  const pick = group.children.filter((m) => m.isMesh && m.material.userData.farTint && m.geometry.index && m.geometry.attributes.color);
+  if (pick.length < 2) return false;
+  let nv = 0, ni = 0;
+  for (const m of pick) { nv += m.geometry.attributes.position.count; ni += m.geometry.index.count; }
+  const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0, q = 0;
+  for (const m of pick) {
+    const { position: p, normal: n, color: c } = m.geometry.attributes, t = m.material.userData.farTint;
+    for (let i = 0; i < p.count; i++) {
+      const o = (v + i) * 3;
+      P[o] = p.getX(i); P[o + 1] = p.getY(i); P[o + 2] = p.getZ(i);
+      N[o] = n.getX(i); N[o + 1] = n.getY(i); N[o + 2] = n.getZ(i);
+      C[o] = c.getX(i) * t[0]; C[o + 1] = c.getY(i) * t[1]; C[o + 2] = c.getZ(i) * t[2];
+    }
+    const ix = m.geometry.index.array;
+    for (let i = 0; i < ix.length; i++) I[q + i] = ix[i] + v;
+    v += p.count;
+    q += ix.length;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setIndex(new THREE.BufferAttribute(I, 1));
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  const fade = pick.map((m) => m.material.userData.propFade).find(Boolean);
+  const base = pick[0].material.userData.farMat();
+  const out = new THREE.Mesh(g, fade ? fadeVariant(base, fade.value.x, fade.value.y, fade.value.z) : base);
+  out.name = 'farClutter';
+  out.castShadow = pick.some((m) => m.castShadow);
+  out.receiveShadow = true;
+  out.matrixAutoUpdate = false;
+  for (const m of pick) group.remove(m);
+  group.add(out);
+  return true;
 }

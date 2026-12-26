@@ -8,10 +8,18 @@
 import * as THREE from 'three';
 import { makeRng } from '../../core/math.js';
 import { FONTS } from '../../ui/fonts.js';
+import { settings } from '../../core/Settings.js';
+import { crispTexture } from '../../render/caps.js';
 import { R, torsoT, legT, armT, neckT, handT } from './layout.js';
 import { Painter, weaveTile, strandTile, noiseTile, shade, shadeHex, mix, lum, hexToRgb, css, rgba } from './painter.js';
 
 const cache = new Map();
+
+/**
+ * Side of the clothes atlas: 2048 for the player's own body (seen from half a metre), and for everybody on high and
+ * ultra; 1024 for other people on low and medium (the weave comes from the fabric photos, not from here).
+ */
+export const atlasSize = (look) => (look.quality < 0.75 || (look.id !== 'player' && /low|medium/.test(settings.get('graphicsPreset') || 'medium')) ? 1024 : 2048);
 
 /** Returns { map, mask } CanvasTextures for the look (cached by key). */
 export function getAtlas(look, key, size = 1024) {
@@ -26,6 +34,11 @@ export function getAtlas(look, key, size = 1024) {
   const mt = new THREE.CanvasTexture(mask);
   mt.flipY = false;
   mt.colorSpace = THREE.NoColorSpace;
+  // the canvases (20 MB at 2048) are not needed once they are on the GPU; a released atlas is painted again
+  for (const x of [map, mt]) {
+    crispTexture(x); // (now: a change of settings later would send the picture again)
+    x.onUpdate = () => (x.image.width = x.image.height = 0);
+  }
   e = { map, mask: mt, refs: 1, key: k };
   cache.set(k, e);
   return e;

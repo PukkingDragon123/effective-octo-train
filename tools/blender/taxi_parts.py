@@ -1002,7 +1002,9 @@ class Parts:
                 prof = [(side * 0.52, r + 0.02), (side * 0.80, r + 0.02)]
                 for i in range(na + 1):
                     a = math.radians(-15 + 210 * i / na)
-                    for x, rr in ((side * 0.50, r + 0.045), (side * 0.53, r + 0.03), (side * 0.83, r + 0.015)):
+                    # (the rear pair stays outside the carpeted wheelhouse of the cabin)
+                    xi = 0.50 if y > 0 else 0.662
+                    for x, rr in ((side * xi, r + 0.045 if y > 0 else r + 0.008), (side * (xi + 0.03), r + 0.03 if y > 0 else r + 0.008), (side * 0.83, r + 0.015)):
                         verts.append((x, y + rr * math.cos(a), tb.AXLE_Z + rr * math.sin(a)))
                 faces = grid_faces(na + 1, 3)
                 o = new_mesh_obj('liner', verts, faces, smooth=True)

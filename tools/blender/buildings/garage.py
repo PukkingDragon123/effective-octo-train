@@ -160,7 +160,7 @@ def shell(b):
             p = np.array([x, roofy(z0) + .024, z0]) + nrm * q
             yaw = b.u(-.006, .006)
             if (r, i) in fib:
-                b.sheet(9, L, p, R @ rot(0, 0, yaw), col=0xb8b48a, mat='g:plastic', rust=.05, segl=.6, ppw=5, bend=.02)
+                b.sheet(9, L, p, R @ rot(0, 0, yaw), col=0xc0b49c, mat='g:plastic', rust=.05, segl=.6, ppw=5, bend=.02)
             else:
                 c = [0xc0bab0, 0xa89a8a, 0x907a68, 0xccc6ba, 0xb4aa9c][int(b.u(0, 5))]
                 b.sheet(9, L + b.u(-.02, .05), p, R @ rot(0, 0, yaw), col=c, rust=b.u(.3, .72), segl=.36, ppw=5, bend=.028, curl=.05 if (r == 2 and b.u() < .4) else 0, ragged=.05 if r == 2 else 0, vary=.12)

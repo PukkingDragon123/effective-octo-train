@@ -355,6 +355,19 @@ def merge_doubles(ob, dist=1e-5):
     ob.data.update()
 
 
+def loop_blur(P, sigma, path=None):
+    """Gaussian blur along a closed, evenly sampled loop; sigma in metres."""
+    Q = P if path is None else path
+    step = np.linalg.norm(np.roll(Q, -1, axis=0) - Q, axis=1).mean()
+    m = int(3 * sigma / step) + 1
+    out, tot = np.zeros_like(P), 0.0
+    for k in range(-m, m + 1):
+        g = math.exp(-0.5 * (k * step / sigma) ** 2)
+        out += np.roll(P, k, axis=0) * g
+        tot += g
+    return out / tot
+
+
 def orient_solids(ob):
     """Flip closed or tube-like islands whose faces look inward (the game culls back faces). Open sheets
     and wide-mouthed bowls are left alone: their side is a modelling decision."""

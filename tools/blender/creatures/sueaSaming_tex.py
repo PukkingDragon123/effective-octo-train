@@ -111,7 +111,7 @@ def compose(nm):
     if nm == 'A':
         w = sstep(.30, .62, n[:, 1] + .25 * n[:, 2]) * sstep(1.0, 1.09, p[:, 1]) + sstep(.985, 1.0, p[:, 1]) * (p[:, 2] > 1.19) * sstep(-.2, .1, n[:, 1]) * (np.abs(p[:, 0]) > .085); w = np.clip(np.maximum(w, g('jaw') * sstep(1.08, 1.16, p[:, 1])), 0, 1); fc = face_col(p, g('jaw')); fc = fc * np.array([.90, .97, .98]); c = mix(c, fc * .92, w)
         # behind the ears: black with the pale spot of the real animal
-        eb = (p[:, 2] > 1.17) * (np.abs(p[:, 0]) > .085) * sstep(0, -.35, n[:, 1]) * sstep(.95, .97, p[:, 1]); c = mix(c, c * .16, eb)
+        eb = (p[:, 2] > 1.17) * (np.abs(p[:, 0]) > .085) * sstep(0, -.35, n[:, 1]) * sstep(.95, .97, p[:, 1]); c = mix(c, c * .16, eb); er = (p[:, 2] > 1.13) & (np.abs(p[:, 0]) > .085); c = np.where(er[:, None], np.stack([c[:, 0], np.minimum(c[:, 1], c[:, 0] * .74), np.minimum(np.maximum(c[:, 2], c[:, 0] * .42), c[:, 0] * .62)], 1), c)      # the grass behind the photographed ears tinted their rims
     L = lum(c)[:, None]; hue = c / (L + 1e-4)
     # crisper stripes: push the tone curve around the edge of the dark fur
     dark = sstep(.115, .035, L[:, 0]); c = mix(c, c * .45, dark * .9)

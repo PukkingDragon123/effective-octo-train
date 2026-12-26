@@ -175,9 +175,9 @@ function triplanarDetail(m, key, normalTex, roughTex, scale = 0.45, strength = 1
 // [m0 * lod0, lod0]; wood and stems swap over the last b0; trees -> impostor over b1; bc: leaves thin out to
 // nothing before `cull`, bs: the same for stems and stones.
 const KIND_LOD = {
-  big: { lod0: W.lod.big0, m0: 0.5, b0: 2.5, lod1: W.lod.big1, b1: 9, impostor: true, keepMin: 0.7 },
-  mid: { lod0: W.lod.small0, m0: 0.5, b0: 2.5, lod1: 66, b1: 8, impostor: true, keepMin: 0.55 },
-  small: { lod0: 22, m0: 0.5, b0: 2.5, lod1: 58, cull: 58, bc: 15, bs: 9, impostor: false, keepMin: 0.4 },
+  big: { lod0: W.lod.big0, m0: 0.5, b0: 1.6, lod1: W.lod.big1, b1: 6, impostor: true, keepMin: 0.7 },
+  mid: { lod0: W.lod.small0, m0: 0.5, b0: 1.6, lod1: 66, b1: 5, impostor: true, keepMin: 0.55 },
+  small: { lod0: 20, m0: 0.5, b0: 1.6, lod1: 58, cull: 58, bc: 15, bs: 9, impostor: false, keepMin: 0.4 },
   ground: { lod0: 13, m0: 0.4, b0: 2, lod1: 44, cull: 44, bc: 14, bs: 6, impostor: false, keepMin: 0.25 },
   mat: { lod0: 11, m0: 0.4, b0: 2, lod1: 60, cull: 60, bc: 15, bs: 6, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
   rock: { lod0: 24, m0: 0.5, b0: 2.5, lod1: 62, cull: 62, bc: 9, bs: 9, impostor: false, keepMin: 0.8 },
@@ -570,10 +570,10 @@ export class Forest {
     chainPatch(base, 'impMass', (shader) => {
       shader.fragmentShader = inject(shader.fragmentShader, '#include <dithering_fragment>', `
 {
-  vec4 ma = textureLod(map, vMapUv, 2.6), mb = textureLod(map, vMapUv, 6.0);
+  vec4 ma = textureLod(map, vMapUv, 3.0), mb = textureLod(map, vMapUv, 6.0);
   const vec3 ml = vec3(0.3, 0.6, 0.1);
   float mg = (dot(ma.rgb, ml) / max(ma.a, 0.1)) / max(dot(mb.rgb, ml) / max(mb.a, 0.1), 1e-4);
-  gl_FragColor.rgb *= mix(1.0, clamp(mg, 0.35, 1.8), 0.42);
+  gl_FragColor.rgb *= mix(1.0, clamp(mg, 0.5, 1.7), 0.38);
 }`);
     });
     if (this.batched) {
@@ -1394,9 +1394,10 @@ export class Forest {
       if (rec.impostor) rec.impostor.count = 0;
       const k = rec.rule.keepMin;
       rec._keep = k + (1 - k) * Math.min(1, dens);
-      rec._l0 = (rec.name === 'ph_roots' ? 12 : rec.rule.lod0) * scaleD; // (the scanned root cluster is heavy)
+      rec._l0 = rec.rule.lod0 * scaleD;
       rec._l1 = rec.rule.lod1 * scaleD;
       rec._cull = Math.min(dd, (rec.rule.cull ?? dd) * (rec.rule.cull ? Math.max(0.75, scaleD) : 1));
+      if (rec.name === 'ph_roots') rec._cull *= 0.6; // the scanned root cluster is heavy: near trees only
       if (rec.lods[0].batched) {
         const { m0 = 0.5, b0, b1 = 0 } = rec.rule, l0 = rec._l0, l1 = rec._l1, end = rec._cull, kc = rec.rule.cull ? end / rec.rule.cull : 1, bc = rec.rule.bc * kc, bs = rec.rule.bs * kc;
         const G = (rec._segs = []), two = rec.lodCount > 1, imp = rec.impostor, last = rec.lods[rec.lodCount - 1];

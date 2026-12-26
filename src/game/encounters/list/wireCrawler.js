@@ -25,7 +25,7 @@ export async function run(E) {
   const crawl = w.crawlAlong(pts, rand(1.1, 1.6), toward ? { from: 0.05, to: 0.95 } : { from: 0.95, to: 0.05 });
   // a dying lamp under the wire, pulsing
   const mid = pts[(pts.length / 2) | 0].clone();
-  const lamp = E.track(S.tempLight({ position: mid.clone().add(new THREE.Vector3(0, -1.2, 0)), kind: 'fluorescent', color: 0xdfffe8, intensity: 0, distance: 16, decay: 1.7, flicker: 'dying', glow: { size: 0.5, opacity: 0.8 }, priority: 5 }));
+  const lamp = E.track(S.tempLight({ position: mid.clone().add(new THREE.Vector3(0, -1.2, 0)), kind: 'fluorescent', color: 0xe8eeff, intensity: 0, distance: 16, decay: 1.7, flicker: 'dying', glow: { size: 0.5, opacity: 0.8 }, priority: 5 }));
   const buzz = E.track(S.sfxLoop('electric_buzz', { position: mid, volume: 0.5 }));
   void buzz;
   let seen = false;

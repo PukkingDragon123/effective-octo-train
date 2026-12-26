@@ -35,6 +35,7 @@ export class SueaSaming extends Beast {
       swayBones: ['spine2'], twitchBones: ['earL', 'earR', 'jaw'], lodDist: opts.lodDist ?? 20,
       materials: { hide: { sss: 0.15, wet: 0.35, atmoRim: 0.5 }, fur: { wet: 0.4, atmoRim: 0.35, envReflect: 0.35 }, teeth: { envReflect: 1.2 }, eye: { envReflect: 2 } },
     }, GAITS);
+    this.grabFace = new THREE.Vector3(0, -0.1, -0.34); // from between the eyes to the muzzle
     this.shine = 0;
     this.shineT = opts.eyeShine ?? 0.6;
     this.lit = false;

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { foliageMaterial } from '../../render/index.js';
 import { tex, flowerCell } from '../../textures/index.js';
+import { bloomGeo } from './blooms.js';
 
 let _mat = null;
 /** Shared alpha-tested flower-card material (atlas + normal map). */
@@ -77,7 +78,7 @@ function tintColor(tint, shade) {
 }
 
 /**
- * One cross-carded flower head. name: FLOWER_ATLAS flower name ('jasmine', 'jasmine_bud', 'marigold',
+ * One flower head: modelled petals (blooms.js) or, for species without a model, crossed photo cards. name: FLOWER_ATLAS flower name ('jasmine', 'jasmine_bud', 'marigold',
  * 'rose_red', 'rose_white', 'chrys_white', 'chrys_yellow', 'crown_purple', 'crown_white', 'frangipani',
  * 'lotus', 'lotus_bud', 'orchid', 'leaves', 'buds', 'petals').
  * o: { p:[x,y,z] head centre, dir:[x,y,z] facing (flower axis), size (m), wilted, spin (rad), tint, shade,
@@ -89,6 +90,13 @@ export function flowerHead(k, name, o = {}) {
   const dir = o.dir ?? [0, 1, 0];
   const spin = o.spin ?? 0;
   const color = tintColor(o.tint, o.shade);
+  // modelled petals where the species has them (the variant comes from the place, not from the caller's rng)
+  const px = o.p[0] ?? o.p.x, py = o.p[1] ?? o.p.y, pz = o.p[2] ?? o.p.z;
+  const bloom = bloomGeo(name, !!o.wilted, Math.floor(Math.abs(Math.sin(px * 91.7 + py * 47.3 + pz * 133.1)) * 2.999));
+  if (bloom) {
+    k.add(m, bloom, { p: o.p, r: orient(dir, spin, _q).clone(), s: size, color, w: false, uv: 'keep' });
+    return;
+  }
   const front = flowerCell(name, 'front', !!o.wilted);
   const side = flowerCell(name, 'side', !!o.wilted);
   if (front && o.face !== false) {
@@ -143,13 +151,15 @@ export function flowerForColor(hex, kind = 'chrys') {
   _c.set(hex);
   const hsl = {};
   _c.getHSL(hsl);
-  if (hsl.l > 0.78 || hsl.s < 0.18) return { name: kind === 'chrys' ? 'chrys_white' : 'jasmine', tint: 0xffffff };
+  // cream and ivory count as white: judged in sRGB, as the eye does (in linear light they fall to orange)
+  const eye = _c.getHSL({}, THREE.SRGBColorSpace);
+  if (hsl.l > 0.78 || hsl.s < 0.18 || (eye.l > 0.82 && eye.s < 0.45)) return { name: kind === 'chrys' ? 'chrys_white' : 'jasmine', tint: 0xffffff };
   const h = hsl.h * 360;
   if (h >= 40 && h < 70) return { name: 'chrys_yellow', tint: 0xffffff };
   if (h >= 18 && h < 40) return { name: 'marigold', tint: 0xffffff };
   if (h < 18 || h > 330) return { name: hsl.l < 0.35 ? 'rose_red' : 'rose_white', tint: hsl.l < 0.35 ? 0xffffff : hex };
   // purple / pink / blue: white chrysanthemum dyed with the colour (brightened)
-  _c.offsetHSL(0, 0, 0.18);
+  _c.offsetHSL(0, -0.22, 0.16);
   return { name: 'chrys_white', tint: _c.getHex() };
 }
 

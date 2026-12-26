@@ -74,6 +74,11 @@ was rejected because its texture carries a brand-like label.
 ## Buildings and shrines (`public/assets/props/buildings/`)
 
 Geometry (`buildings.glb`) is original, modelled with the scripts in `tools/blender/buildings/`.
+The altar figure of the Ma Ruay shrine (`hermit`, `hermit_head`): body from the MakeHuman base mesh and targets
+(MPFB 2.0.18 data, https://extensions.blender.org/add-ons/mpfb/, MakeHuman team, **CC0 1.0**), aged, posed and
+dressed by `hermit_gen.py`, `hermit_pose.py` and `hermit_cloth.py`. Flower heads and garlands are modelled in
+`src/props/lib/blooms.js`; their petal texture is the scanned petal in `flower_atlas` (docs/credits/textures.md).
+
 `materials.glb` packs these photo sets (cropped, re-graded, combined; the worn-gilding set mixes the
 Rusty Metal 04 scan's own wear pattern into gold leaf over red lacquer):
 
@@ -105,7 +110,7 @@ Rusty Metal 04 scan's own wear pattern into gold leaf over red lacquer):
 | Planter Pot Clay | https://polyhaven.com/a/planter_pot_clay | Amal Kumar | CC0 |
 | Old Engine (diesel on the garage floor) | https://sketchfab.com/3d-models/c9130ed48cee420186e06b83c4c880af | TraianDumbrava | CC BY 4.0 (decimated, re-graded) |
 | Plain Zebra (shrine zebra figures) | https://sketchfab.com/3d-models/ff2875fb1a5b4771805a5fd35c8fe7bb | GentryHS EAST, modelled by Jeffery Lopez | CC BY 4.0 (decimated, re-graded as painted plaster) |
-| Thai Buddha miniature (kneeling devotee, spirit-house servants) | https://sketchfab.com/3d-models/108c23f4da0447268e0a7e15732e536b | Jonas Schramme | CC BY 4.0 (one of the two copies, decimated, re-graded) |
+| Thai Buddha miniature (kneeling devotee, spirit-house servants) | https://sketchfab.com/3d-models/108c23f4da0447268e0a7e15732e536b | Jonas Schramme | CC BY 4.0 (one of the two copies, decimated, new UVs, colour and relief re-baked from the scan, re-graded) |
 | Thai Female Sandstone Sculpture (standing servant) | https://sketchfab.com/3d-models/85a7ec2cc3f844d9bb02c5dae0f29b70 | Casper | CC BY 4.0 (decimated, re-graded) |
 | 10th C CE Thai Seated Buddha (ruined temple) | https://sketchfab.com/3d-models/2d214e38f3bf4735a6757ea8cef3ae48 | Minneapolis Institute of Art | CC0 (decimated, re-graded) |
 | Pont Khmer (details), a photogrammetry scan of a naga balustrade head | https://sketchfab.com/3d-models/3234244c7aac4e6ea7b0b9763140a1be | Minuit | CC BY 4.0 (decimated, re-graded) |

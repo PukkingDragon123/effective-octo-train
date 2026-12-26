@@ -8,7 +8,7 @@
 // leaves the synthesized sound in place.
 //
 // Files are fetched and decoded lazily on first use (a small priority queue, 3 at a time) and kept
-// in an LRU of decoded AudioBuffers (~96 MB of one-shots; buffers pinned by playing loops / beds are
+// in an LRU of decoded AudioBuffers (~48 MB of one-shots; buffers pinned by playing loops / beds are
 // not counted or evicted). Long loops / beds decode at 32 kHz (a 40 s stereo bed is ~10 MB).
 // Every decoded buffer is analysed once (rms, loudest 50 ms, peak, seamless loop points) so callers
 // can loudness-match it to the synthesized mix (`normGain`).
@@ -284,7 +284,7 @@ export class SampleBank {
     this.url = opts.url ?? this.base + 'manifest.json';
     this.enabled = opts.enabled ?? true;
     this.quiet = !!opts.quiet; // no console warning when a file is unavailable (tests)
-    this.maxBytes = opts.maxBytes ?? 96 * 1024 * 1024; // unpinned (one-shot) budget
+    this.maxBytes = opts.maxBytes ?? 48 * 1024 * 1024; // unpinned (one-shot) budget
     this.entries = {};
     this.variantMap = {}; // synth id -> [key per synth variant] (manifest "replaces": "handbrake:0")
     this.state = 'idle'; // idle | loading | ready | failed
@@ -294,7 +294,7 @@ export class SampleBank {
     this.queue = [];
     this.active = 0;
     this.ctx = null;
-    this._loopCtx = null;
+    this._loopCtx = undefined; // made on first use; null = cannot decode there
     this._last = {};
     this.stats = { fetched: 0, decoded: 0, failed: 0, evicted: 0, decodeMs: 0, plays: 0 };
     this._fetch = opts.fetch || (typeof fetch === 'function' ? (...a) => fetch(...a) : null);

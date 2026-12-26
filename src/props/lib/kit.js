@@ -5,7 +5,7 @@
 // Every merged geometry has the same attribute layout (position, normal, uv, color +
 // index) so the world can further merge props per chunk by material if it wants.
 import * as THREE from 'three';
-import { clusterGroup, shellLOD } from './farmesh.js';
+import { clusterGroup, mergeFlat, shellLOD } from './farmesh.js';
 import { makeRng, noise, smoothstep, clamp } from '../../core/math.js';
 import { fadeVariant } from './ditherFade.js';
 
@@ -338,6 +338,7 @@ export class Kit {
         far = new THREE.Group();
         far.name = 'shellFar';
         for (const b of this.farBuckets.values()) mk(b, far, opts.shadows ?? true);
+        mergeFlat(far);
       }
       const lod = shellLOD(near, far, (opts.name || 'prop') + ':shellLOD', opts.shellMargin ?? 9);
       g.add(lod);
@@ -360,6 +361,9 @@ export class Kit {
       lod.addLevel(new THREE.Object3D(), dd + ahead + 8);
       g.add(lod);
     }
+    // a kit is built once; hooks of its lamps and cloths may keep it alive, so let the build arrays go
+    for (const m of [this.buckets, this.detailBuckets, this.nearBuckets, this.farBuckets]) m.clear();
+    this.objects = [];
     return g;
   }
 

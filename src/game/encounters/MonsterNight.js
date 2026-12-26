@@ -9,12 +9,13 @@ import * as Creatures from '../../creatures/index.js';
 import { MONSTER_NIGHT, MIN_GAP } from '../data/monsters.js';
 import { monsterExists } from './monsters.js';
 import { taxiRoad } from '../ride/fx.js';
+import { keepPictures } from '../../render/index.js';
 import '../systems/CabControls.js';
 
 const SCARY = new Set(['scare', 'folklore', 'rule']);
 const NEED = 300; // m of road left before the fork: room for the tell, the pressure and the exit
 const done = new Set(); // ride ids served tonight
-let last = -1e9, acc = 0, preloaded = null;
+let last = -1e9, acc = 0, preloaded = null, letGo = null;
 
 /** Has this ride's monster been and gone (or is it out now)? */
 export const monsterServed = (rideId) => done.has(rideId);
@@ -44,7 +45,11 @@ function tick(dt) {
   if (!plan || g.monster || !g.fsm?.is?.('shift') || g.isDying?.()) return;
   if (preloaded !== plan.id) {
     preloaded = plan.id;
-    Creatures.preloadMonsters?.([plan.id])?.catch?.(() => {});
+    // the model and all its pictures, minutes before it is due; let go when the next ride starts
+    Creatures.preloadMonsters?.([plan.id])?.then?.(() => {
+      const file = preloaded === plan.id && Creatures.monsterScene?.(plan.id);
+      if (file) letGo = keepPictures(file, { soft: true });
+    }).catch(() => {});
     Creatures.prewarmCreatures?.([plan.id]).catch(() => {}); // (sculpted ones: built in slices, long before it is due)
   }
   if (done.has(ride.data.id) || ride.phase !== 'riding' || !monsterExists(plan.id)) return;
@@ -66,6 +71,8 @@ export function installMonsterNight() {
   // the last ride's monster is let go (model, clips, pictures) when the next ride starts
   bus.on('ride:start', (e) => {
     preloaded = null;
+    letGo?.();
+    letGo = null;
     Creatures.unloadMonsters?.([MONSTER_NIGHT[e?.id]?.id]);
   });
   bus.on('encounter:end', (e) => {

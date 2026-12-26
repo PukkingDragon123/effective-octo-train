@@ -8,7 +8,6 @@ import { lightSpec } from './lib/lights.js';
 import { G, PAL, candle, incensePot, incenseSticks, fruitPlate, garland, flowerString, bottle, useAsset } from './lib/small.js';
 import { flowerHead } from './lib/flowers.js';
 import { litter } from './lib/print.js';
-import { deityHeadGeo, deityBodyGeo, robeOverLap } from './lib/figures.js';
 import { addBuilding, bmat } from './lib/buildings.js';
 import { forkSignpost } from './maruay.js';
 
@@ -51,11 +50,11 @@ const giltFn = (p, n, c) => {
 };
 const GILT = { uv: 'box', uvScale: 1.25, w: false, color: 0xffffff };
 
-function figureHead(k) {
+function figureHead(k) { // origin: the neck joint (tools/blender/buildings/hermit.py)
   const g = bmat('gilt');
-  k.add(g, deityHeadGeo(), { ...GILT, colorFn: giltFn });
+  addBuilding(k, 'hermit_head');
   // hermit's crown (ชฎาฤๅษี): stepped lathe with a turned finial, leaning back a little
-  k.add(g, G('hermitcap', () => lathe([[0.09, 0], [0.1, 0.004], [0.101, 0.02], [0.092, 0.026], [0.094, 0.034], [0.086, 0.04], [0.08, 0.075], [0.085, 0.08], [0.085, 0.09], [0.068, 0.096], [0.06, 0.125], [0.064, 0.13], [0.062, 0.14], [0.042, 0.146], [0.034, 0.175], [0.038, 0.18], [0.02, 0.19], [0.014, 0.23], [0.006, 0.26], [0, 0.262]], 30)), { ...GILT, p: [0, 0.05, -0.012], r: [-0.1, 0, 0], s: [1, 1, 1.05] });
+  k.add(g, G('hermitcap', () => lathe([[0.09, 0], [0.1, 0.004], [0.101, 0.02], [0.092, 0.026], [0.094, 0.034], [0.086, 0.04], [0.08, 0.075], [0.085, 0.08], [0.085, 0.09], [0.068, 0.096], [0.06, 0.125], [0.064, 0.13], [0.062, 0.14], [0.042, 0.146], [0.034, 0.175], [0.038, 0.18], [0.02, 0.19], [0.014, 0.23], [0.006, 0.26], [0, 0.262]], 30)), { ...GILT, p: [0, 0.072, 0.012], r: [-0.1, 0, 0], s: [0.86, 1, 1.12] });
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add(g, tube(smoothPath([V(s * 0.012, 0.032 + i * 0.003, 0.084), V(s * 0.04, 0.036 + i * 0.002, 0.082), V(s * 0.062, 0.022 - i * 0.004, 0.07), V(s * 0.074, -0.005 - i * 0.01, 0.06)], 10), (t) => 0.0055 * (1 - t * 0.8), 6), GILT);
   for (const s of [-1, 1]) k.add(g, tube(smoothPath([V(s * 0.004, -0.034, 0.104), V(s * 0.03, -0.04, 0.098), V(s * 0.05, -0.065, 0.085), V(s * 0.056, -0.11, 0.07)], 12), (t) => 0.009 * (1 - t * 0.85) + 0.001, 7), GILT);
   const rng = makeRng(77);
@@ -82,25 +81,20 @@ export function modelledMaRuay(opts = {}) {
   // ---- the gilded old man on his lotus seat ------------------------------------------------
   const dz = hz - HD / 2 + 0.75, DAIS = 0.55, SS = 1.3, seatH = 0.5;
   k.push([0, y0 + DAIS, dz], null, SS);
-  k.add(bmat('gilt'), deityBodyGeo(), { ...GILT, p: [0, seatH, -0.02], colorFn: giltFn });
-  // the villagers dress him: a faded saffron robe from the breast over his hands and lap
-  k.add(mat('cloth_static'), G('ruayLapCloth', () => robeOverLap()), {
-    p: [0, seatH, -0.02], uvScale: 5, color: 0xc8980e, w: { grime: 0.35, grimeH: 0.25, ground: y0 + DAIS, dust: 0.3, vary: 0.25 },
-    colorFn: (p, n, c, lp) => { const hem = Math.abs(((lp.y + 0.36) * 24) % 1 - 0.5); if (lp.y < -0.22) c.multiplyScalar(hem < 0.18 ? 0.55 : 0.85); },
-  });
+  // life-size body, wrapped cloth, waist band, sash and staff: tools/blender/buildings/hermit*.py
+  addBuilding(k, 'hermit', { p: [0, seatH, 0] });
   // garlands hung round his neck by winners: fresh marigold and jasmine over an old brown one
   k.details(() => {
-    for (const [w, dy, dz2, rad, color, accent] of [[0.155, -0.07, 0.0, 0.026, 0x8a6a3a, null], [0.13, 0, 0.012, 0.024, PAL.marigold, 0xe8e4dc], [0.095, 0.075, 0.016, 0.016, PAL.jasmine, 0xb01a2a]]) {
-      const L = (s) => [V(s * w * 0.72, 0.63, 0.03), V(s * w * 0.95, 0.53 + dy * 0.2, 0.155 + dz2), V(s * w, 0.44 + dy * 0.4, 0.3 + dz2), V(s * w * 0.72, 0.31 + dy * 0.8, 0.345 + dz2)];
-      flowerString(k, [...L(-1), V(0, 0.235 + dy, 0.362 + dz2), ...L(1).reverse()].map((p) => p.add(V(0, seatH, 0))), { color, accent, rad });
+    for (const [w, drop, lift, rad, color, accent] of [[0.135, 0.30, 0, 0.026, 0x8a6a3a, null], [0.112, 0.365, 0.026, 0.024, PAL.marigold, 0xe8e4dc], [0.082, 0.44, 0.040, 0.017, PAL.jasmine, 0xb01a2a]]) {
+      const L = (s) => [V(s * 0.082, 0.632, 0.045), V(s * 0.106, 0.618, 0.115 + lift * 0.5), V(s * (w * 0.4 + 0.062), 0.56, 0.192 + lift), V(s * w, drop + 0.115, 0.222 + lift), V(s * w * 0.66, drop + 0.028, 0.236 + lift)];
+      flowerString(k, [...L(-1), V(0, drop, 0.244 + lift), ...L(1).reverse()].map((p) => p.add(V(0, seatH, 0))), { color, accent, rad });
     }
   });
-  k.add(bmat('wood'), tube(smoothPath([V(0.2, -seatH + 0.05, 0.44), V(0.17, 0.3, 0.33), V(0.25, 0.9, 0.27), V(0.3, 1.12, 0.24)], 10), 0.015, 8), { p: [0, seatH, 0], uv: 'box', uvScale: 0.6, color: 0x8a6a50, w: false });
   k.pop();
-  const headPos = V(0, seatH + 0.82, 0.005);
-  // a garland over each arm of the throne (his knees are under the robe)
+  const headPos = V(0, seatH + 0.735, 0.163);
+  // a garland over each arm of the throne
   k.details(() => {
-    for (let i = 0; i < 5; i++) (i % 4 ? () => {} : garland)(k, { p: [-0.34 + i * 0.17, y0 + DAIS + 0.98 - Math.abs(i - 2) * 0.05, dz + 0.5], len: 0.3 + rng() * 0.12, color: [PAL.jasmine, PAL.marigold, 0xd8c8a0][i % 3], r: [0.1, (rng() - 0.5) * 0.6, 0] });
+    for (let i = 0; i < 5; i++) (i % 4 ? () => {} : garland)(k, { p: [-0.46 + i * 0.23, y0 + DAIS + 0.70, dz + 0.44], len: 0.3 + rng() * 0.12, color: [PAL.jasmine, PAL.marigold, 0xd8c8a0][i % 3], r: [0.1, (rng() - 0.5) * 0.6, 0] });
   });
 
   // ---- altar ---------------------------------------------------------------------------------
@@ -108,8 +102,8 @@ export function modelledMaRuay(opts = {}) {
   k.details(() => {
     incensePot(k, { p: [0, at, az + 0.05], rad: 0.13, metal: true, color: 0xa88838, legs: true, sticks: 30, seed: seed + 2 });
     for (const s of [-1, 1]) {
-      candle(k, { p: [s * 0.42, at, az + 0.12], h: 0.3, rad: 0.026, color: 0xd8b060 });
-      candle(k, { p: [s * 0.52, at, az + 0.05], h: 0.18, rad: 0.022, color: 0xd8b060, flame: s < 0 });
+      candle(k, { p: [s * 0.42, at, az + 0.12], h: 0.3, rad: 0.026, color: 0xdcb48c });
+      candle(k, { p: [s * 0.52, at, az + 0.05], h: 0.18, rad: 0.022, color: 0xdcb48c, flame: s < 0 });
       fruitPlate(k, { p: [s * 0.85, at, az], kind: s < 0 ? 'orange' : 'pear', seed: seed + 3 + s, s: 1.05 });
       if (!useAsset(k, s < 0 ? 'ceramic_vase_03' : 'ceramic_vase_01', { p: [s * 1.12, at, az - 0.2], r: s }, { fit: { h: 0.3 }, color: 0xc8c8c4, w: false })) k.add(mat('ceramic'), G('mrvase', () => lathe([[0, 0], [0.05, 0], [0.07, 0.08], [0.04, 0.18], [0.05, 0.24], [0.045, 0.24], [0.03, 0.18]], 18)), { p: [s * 1.12, at, az - 0.2], color: 0xb8c0c0, w: false });
       for (let i = 0; i < 9; i++) {
@@ -245,12 +239,12 @@ export function modelledMaRuay(opts = {}) {
   figureHead(hk);
   const head = hk.build({ name: 'deityHead' });
   head.position.copy(hw);
-  head.scale.setScalar(SS * 1.14);
+  head.scale.setScalar(SS);
   head.name = 'statueHead';
   group.add(head);
   out.statueHead = head;
   out.statueAnchor = anchor(group, 'statue', 0, y0 + DAIS, dz);
-  out.statueFaceAnchor = anchor(group, 'statueFace', hw.x, hw.y + 0.01, hw.z + 0.16);
+  out.statueFaceAnchor = anchor(group, 'statueFace', hw.x, hw.y + 0.02, hw.z + 0.18);
   out.altarAnchor = anchor(group, 'altar', 0, at, az + 0.25);
   const pot = anchor(group, 'altarIncense', 0, at + 0.2, az + 0.05);
   out.incenseAnchors.unshift(pot);
