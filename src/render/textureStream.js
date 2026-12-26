@@ -53,7 +53,7 @@ const NEAR = 0.45; // the eye never gets closer to a surface than this
 export const textureStreamStats = {
   pictures: 0, onGPU: 0, gpuMB: 0, fullMB: 0, decodes: 0, uploads: 0, evicted: 0, failed: 0, waiting: 0, late: 0, lateSeen: 0, lateNames: [], held: [], biggestUploadMB: 0, passMs: 0,
   covered: () => false, // set by installRendering: true while the screen is black (a stand-in then counts in late, not in lateSeen)
-  // lateNames: [name, when, camera x, z, covered]; held: [spawned thing, pictures missing, when, seconds until shown]
+  // lateNames: [name, when, camera x, z, covered]; held: [spawned thing, pictures missing, when, metres from the eye, screen covered, seconds until shown]
 };
 
 const BY = new WeakMap(); // THREE.Source -> rec
@@ -185,6 +185,7 @@ function track(rec, t) {
 }
 
 function late(rec, t) {
+  const why = !rec.seenPass ? 'never found' : !rec.size ? (rec.loading ? 'decoding' : rec.gone ? 'was removed' : 'not asked for') : 'another form';
   rec.sticky = !rec.seenPass; // no scan has found it (a screen quad, say): it stays once it is there
   rec.seen = now;
   rec.want = Math.max(rec.want, limitOf(rec));
@@ -193,7 +194,7 @@ function late(rec, t) {
   textureStreamStats.late++;
   const covered = !engine?.time || textureStreamStats.covered();
   if (!covered) textureStreamStats.lateSeen++;
-  if (textureStreamStats.lateNames.length < 300) textureStreamStats.lateNames.push(`${rec.name}@${(engine?.time ?? 0).toFixed(1)} ${eye.x.toFixed(0)},${eye.z.toFixed(0)}${covered ? ' covered' : ''}`);
+  if (textureStreamStats.lateNames.length < 300) textureStreamStats.lateNames.push(`${rec.name}@${(engine?.time ?? 0).toFixed(1)} ${eye.x.toFixed(0)},${eye.z.toFixed(0)}${covered ? ' covered' : ''} (${why}, ${rec.near < 1e8 ? Math.round(rec.near) + ' m' : 'distance unknown'})`);
 }
 
 // What a map does nothing with, by the slot it is worn in. Anything that adds light or lets it through: black.
@@ -226,8 +227,10 @@ function standIn(rec, t) {
 }
 
 /** Longest side this picture may have now. */
+const UNKNOWN = 4096;
 function limitOf(rec) {
   const p = preset(), own = Math.max(rec.width, rec.height);
+  if (!own) return UNKNOWN; // not measured yet: ask for all of it, start() reads the size first
   if (rec.full) return own;
   if (rec.alpha) return Math.min(own, Math.max(2048, CAP[p] ?? 1024));
   if (rec.half && (p === 'low' || p === 'medium') && own > 512) return Math.min(own >> 1, CAP.high);
@@ -236,20 +239,24 @@ function limitOf(rec) {
 /** `px` texels along the longest side -> the size to decode (own size halved a number of times). */
 function levelFor(rec, px) {
   const own = Math.max(rec.width, rec.height), top = limitOf(rec);
+  if (!own) return UNKNOWN;
   let s = own;
   while (s > top || (s / 2 >= px && s / 2 >= FLOOR)) s /= 2;
   return Math.max(1, Math.round(s));
 }
 
+/** Its own size, when the loader did not know it. */
+async function measure(rec) {
+  const blob = typeof rec.blob === 'function' ? await rec.blob() : rec.blob;
+  const h = blob && imageHeader(await blob.slice(0, 262144).arrayBuffer());
+  if (h) Object.assign(rec, h, { alpha: rec.alpha || h.alpha }), (rec.stub.width = h.width), (rec.stub.height = h.height);
+  if (h) rec.want = Math.min(rec.want, limitOf(rec));
+}
+
 async function decode(rec, size) {
+  if (!rec.width) await measure(rec);
   const blob = typeof rec.blob === 'function' ? await rec.blob() : rec.blob;
   if (!blob) throw new Error('no file');
-  if (!rec.width) {
-    const h = imageHeader(await blob.slice(0, 262144).arrayBuffer());
-    if (h) Object.assign(rec, h, { alpha: rec.alpha || h.alpha }), (rec.stub.width = h.width), (rec.stub.height = h.height);
-    if (!size) size = Math.max(rec.width, rec.height);
-    else size = Math.min(size, levelFor(rec, size));
-  }
   const own = Math.max(rec.width, rec.height);
   const opts = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   if (rec.flip) opts.imageOrientation = 'flipY';
@@ -287,8 +294,9 @@ let active = 0, readyBytes = 0;
 function start(rec, size) {
   rec.loading = size;
   active++;
-  decode(rec, size).then((bmp) => {
+  (rec.width ? Promise.resolve() : measure(rec).then(() => rec.width && (size = levelFor(rec, size)))).then(() => decode(rec, size)).then((bmp) => {
     active--;
+    if (!rec.width) (rec.width = rec.stub.width = bmp.width), (rec.height = rec.stub.height = bmp.height), (size = Math.max(bmp.width, bmp.height)), (rec.want = Math.min(rec.want, size));
     rec.fails = 0;
     rec.next = { bmp, size, bytes: bmp.width * bmp.height * 4 };
     readyBytes += rec.next.bytes;
@@ -359,6 +367,7 @@ function gone(rec) {
   textureStreamStats.gpuMB -= rec.bytes / 1048576;
   rec.bytes = 0;
   rec.size = 0;
+  rec.gone = true;
   rec.keys.clear();
 }
 function evict(rec) {
@@ -435,8 +444,34 @@ function picturesOf(m, out = []) {
   };
   from(m.uniforms);
   from(m.userData?.uniforms);
-  if (renderer?.properties.has(m)) from(renderer.properties.get(m).uniforms); // what onBeforeCompile added
+  // what onBeforeCompile adds: from the compiled material, or asked for beforehand
+  const made = renderer?.properties.has(m) && renderer.properties.get(m).uniforms;
+  from(made || uniformsToCome(m));
   return out;
+}
+
+const SHADER_ID = {
+  MeshDepthMaterial: 'depth', MeshDistanceMaterial: 'distanceRGBA', MeshBasicMaterial: 'basic', MeshLambertMaterial: 'lambert', MeshPhongMaterial: 'phong',
+  MeshToonMaterial: 'toon', MeshStandardMaterial: 'physical', MeshPhysicalMaterial: 'physical', PointsMaterial: 'points', SpriteMaterial: 'sprite', LineBasicMaterial: 'basic',
+};
+const toCome = new WeakMap(); // material -> uniforms its onBeforeCompile will add
+/** The pictures of a material that was never drawn must be known too (skin and cloth of a new passenger, say). */
+function uniformsToCome(m) {
+  if (toCome.has(m)) return toCome.get(m);
+  let u = null;
+  const lib = THREE.ShaderLib[SHADER_ID[m.type]];
+  if (lib && renderer && Object.hasOwn(m, 'onBeforeCompile')) {
+    try {
+      const shader = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, defines: {} };
+      m.onBeforeCompile(shader, renderer);
+      u = shader.uniforms;
+    } catch (e) {
+      console.warn('[render] pictures of', m.name || m.type, 'are only known once it is drawn:', e?.message || e);
+    }
+    pass && (pass.asked = true);
+  }
+  toCome.set(m, u);
+  return u;
 }
 
 const density = new WeakMap(); // geometry -> Map(uv attribute -> uv units per local metre, a low estimate)
@@ -628,33 +663,38 @@ function checkNewcomers(dt) {
     root.traverse((o) => {
       if (o.isMesh || o.isPoints || o.isSprite) masks.push([o, o.layers.mask]), (o.layers.mask = 0);
     });
-    hidden.push({ root, recs, masks, left: 3 });
-    if (textureStreamStats.held.length < 200) textureStreamStats.held.push([root.name || root.type, recs.size, +(engine.time ?? 0).toFixed(1), 0]);
+    let entry = null;
+    if (textureStreamStats.held.length < 200) textureStreamStats.held.push((entry = [root.name || root.type, recs.size, +(engine.time ?? 0).toFixed(1), Math.round(local.setFromMatrixPosition(root.matrixWorld).distanceTo(eye)), !engine.time || textureStreamStats.covered(), 0]));
+    hidden.push({ root, recs, masks, entry, t0: now, left: 3 });
   }
   for (let i = hidden.length - 1; i >= 0; i--) {
     const h = hidden[i];
-    let open = null;
-    for (const r of h.recs) if ((!r.size || r.missing) && r.fails < 4) (open = r), (r.seen = now), (r.want ||= limitOf(r));
-    if (open && (h.left -= dt) > 0) continue;
-    if (open) console.error('[render] shown without its pictures after 3 s:', h.root.name || h.root.type, open.name);
+    const open = [];
+    for (const r of h.recs) if ((!r.size || r.missing) && r.fails < 4) open.push(r), (r.seen = now), (r.want ||= limitOf(r)), (r.prio = 0);
+    // behind the loading screen or a full fade nobody sees it missing: that time does not count (20 s at most)
+    if (open.length && ((!engine.time || textureStreamStats.covered()) && (h.dark = (h.dark || 0) + dt) < 20 ? true : (h.left -= dt) > 0)) continue;
+    if (open.length) console.error(`[render] shown without its pictures after 3 s: ${h.root.name || h.root.type}, ${open.length} of ${h.recs.size}:`, open.slice(0, 6).map((r) => `${r.name} ${r.size}/${r.want}${r.loading ? ' decoding' : ''}${r.missing ? ' other form' : ''}`).join(', '));
     for (const [o, mask] of h.masks) if (o.layers.mask === 0) o.layers.mask = mask;
     hidden.splice(i, 1);
-    for (const x of textureStreamStats.held) if (x[0] === (h.root.name || h.root.type) && !x[3]) x[3] = +(3 - h.left).toFixed(2);
+    if (h.entry) h.entry[5] = +Math.max(0.01, now - h.t0).toFixed(2);
   }
 }
 
-let pass = null, rest = 0;
+let pass = null, rest = 0, lastReal = 0;
 /** Once per frame, after everything has moved and before the frame is drawn. */
 export function updateTextureStream(dt = 1 / 60) {
   if (!streamingOn || !renderer || !engine) return;
   now += dt;
-  if (newcomers.length || hidden.length) checkNewcomers(Math.min(dt, 1 / 30));
+  const real = performance.now(), passed = Math.min(dt, 1 / 30, (real - lastReal) / 1000); // (a stalled frame, or a script stepping faster than time, is not waiting)
+  lastReal = real;
+  if (newcomers.length || hidden.length) checkNewcomers(passed);
   if (!pass) {
     if ((rest -= dt) <= 0) pass = newPass();
   } else {
     const st = pass.stack, t0 = performance.now(), ms = t0 < boostUntil ? 8 : SCAN_MS;
     for (let n = 1; st.length; n++) {
-      if (n % 32 === 0 && performance.now() - t0 > ms) break;
+      if ((n % 32 === 0 || pass.asked) && performance.now() - t0 > ms) break;
+      pass.asked = false;
       const shown = st.pop(), o = st.pop(), vis = shown === 2 ? 2 : shown && o.visible;
       visit(o, pass, false, vis);
       for (let i = o.children.length - 1; i >= 0; i--) st.push(o.children[i], vis);

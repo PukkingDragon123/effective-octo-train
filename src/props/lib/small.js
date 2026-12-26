@@ -367,20 +367,30 @@ export function flowerString(k, pts, o = {}) {
   const main = wilted ? { name: 'marigold', tint: 0xffffff } : flowerForColor(color, 'string');
   const acc = o.accent != null ? flowerForColor(o.accent, 'string') : null;
   const rad = o.rad ?? 0.016;
-  k.add(mat('flower'), tube(path, rad * 0.35, 4), { color: wilted ? 0x4a3a24 : 0x3a4a22, w: false });
+  if (main.name === 'jasmine' || main.name === 'chrys_white') { // jasmine: a dense body of threaded buds, crimson bands
+    let len = 0;
+    for (let i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
+    const bands = [], step = Math.max(0.085, rad * 5) / len;
+    for (let t = step; t < 1 - step * 0.4; t += step) bands.push(t);
+    const g = garlandGeo(smoothPath(pts, Math.max(24, Math.round(len / 0.01))), { r: rad, accent: o.accent ?? 0x8a1420, wilted, bands, seed: Math.round(len * 1000) });
+    k.add(flowerMat(), g, { w: false, uv: 'keep' });
+    g.dispose();
+    return;
+  }
+  k.add(mat('flower'), tube(path, rad * 0.16, 4), { color: 0x2a2414, w: false });
   const dense = smoothPath(pts, Math.max(16, pts.length * 24));
   let d = 0;
   let n = 0;
   for (let i = 1; i < dense.length; i++) {
     const p0 = dense[i - 1], p1 = dense[i];
     d += p0.distanceTo(p1);
-    if (d < rad * 1.25) continue;
+    if (d < rad * 0.92) continue;
     d = 0;
     n++;
     const tan = p1.clone().sub(p0).normalize();
     const side = new THREE.Vector3(0, 0, 1).applyAxisAngle(tan, n * 2.2);
     const pick = acc && noise.noise3D(p1.x * 40, p1.y * 40, p1.z * 40) > 0.35 ? acc : main;
-    flowerHead(k, pick.name, { p: p1, dir: side, size: rad * 2.6, wilted, sides: 1, spin: n * 1.3, tint: pick.tint, shade: 0.85 + 0.2 * Math.abs(Math.sin(n * 7.1)) });
+    flowerHead(k, pick.name, { p: p1, dir: side, size: rad * 3, wilted, sides: 1, spin: n * 1.3, tint: pick.tint, shade: 0.85 + 0.2 * Math.abs(Math.sin(n * 7.1)) });
   }
 }
 

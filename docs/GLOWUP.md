@@ -1,0 +1,63 @@
+# The full glow-up: one realistic style (owner, 26 Dec)
+
+Owner's words: remake the humans and clothes, with cloth physics; faces "a lot more detailed", "uncanny"; full gore and
+realistic jumpscares ("crash, show her head on your windshield"), "a lot of realistic blood"; "realistic style ... art style
+consistent like the cars and world"; "car a lot better"; the garage sells oil and fixes cars; a realistic wallet with
+banknotes from customers and cursed banknotes; rice and other goods better; "I better not see a single old ugly stuff";
+"agent be more efficient too". This file overrides "painterly" in CLAUDE.md and GAME_DESIGN §9.
+
+## 1. One look
+- **Realistic, grim, Thai countryside at night.** The bar is the new forest road and cabin (`.shots/veh/yv_garage_high.png`).
+  Everything beside it must look shot by the same camera: people and small goods are the furthest behind today.
+- Scanned / photo PBR materials with real wear: dust, sweat, oil, rust, frayed edges. No flat colour, no plastic sheen,
+  no smooth wax skin, no hard-cut hair edges, no visible polygon corners in a silhouette within 5 m.
+- Texel density: held in the hand or face-filling 2K; within 3 m 1K; roadside 512. Base colour in the real range (skin about
+  0.25-0.55, black cloth never below 0.03). Metals only where there is metal.
+- Neutral moonlight, warm lamps. No green cast, neon, blur, vignette or ornamental patterns. Dark but readable.
+- Never draw 2D art in code: photos, scans, licensed models only (CC0 / CC BY, credited). Text is set in the game fonts.
+
+## 2. People (`humans`)
+- Pores, fine wrinkles, uneven colour, wet eyelids and lips, teeth with gums, ear and nose translucency, sweat; brows and
+  lashes as fine cards; hairline that fades into the scalp, strand cards with flyaways. Iris detail, normal pupil size.
+- Recognisably Thai cast, each person different, natural asymmetry. Uncanny through behaviour: held stares, a smile that
+  comes too late, eyes that move before the head. Never through broken modelling.
+- Faces are ORIGINAL: MakeHuman base, re-sculpted. Licensed anonymous scans may supply skin detail, never a recognisable person.
+- Clothes: real cut (collar, placket, seams, hems, buttons, pockets), scanned weave, folds that suit the pose, dirt. Loose parts
+  (shirt tails, skirts, sabai, scarves, robes, sleeves, long hair) move with cheap verlet physics near the camera and never
+  pass through the body or seat.
+
+## 3. Gore (`gore`)
+- Graphic, physical and rare. Blood is liquid: dark, glossy when fresh, thick runs that follow gravity, wipers and wind,
+  pooling, then drying to brown. Wounds have depth: torn skin edge, fat, muscle, bone, from meat / anatomy scans.
+- Only fictional adult characters. No gore on children, monks or Buddha images, no nudity, no photos of real injured people.
+- `settings.gore = 'reduced'` keeps working (sparser, darker, short), and a content note shows once before the first game.
+- Fairness stays: at most one big scare per ride, none on ride 1, no unfair deaths, no strobing.
+
+## 4. Money and the garage (`economy`)
+- A worn leather wallet in Ton's hands with physical notes and coins. No money counter on screen: you count what you see.
+- Notes are fictional: Thai size, colours and denominations (20 green, 50 blue, 100 red, 500 purple, 1000 brown), engraved
+  look from CC0 / public-domain engravings and old paper scans, a made-up issuing bank, motifs such as elephants, boats, rice.
+  **No royal portrait, no Garuda emblem, no copy of real Thai notes** (law and respect).
+- Ghost fares turn into what they really are: joss paper, leaves, burnt or bloody notes. `passengers.*.clues.payment` has the data.
+- The garage sells engine oil, brake fluid, coolant, a headlight, glass and incense, and repairs damage. Never a dead end:
+  Ah Kong always gives the essentials on credit.
+
+## 5. Working rules (cost matters)
+- Real asset first, then build, then look. One contact sheet per pass instead of many single shots; at most 3 passes.
+- Read only the files you need. No long logs, no status messages. Heavy commands through `tools/heavy.sh`; if every slot is
+  busy, do code or asset work meanwhile.
+- Budgets: driving view about 300 draw calls and 1M triangles; page memory under 1.5 GB on medium; at most 12 new files per
+  person (under 1000 in total); one skinned person at most 35k triangles near, 6k beyond 12 m.
+- Everything replaced is deleted: no old model or texture may still be reachable in the game.
+- Never commit, push, stash or reset. Edit only what you own.
+
+## 6. Ownership for this pass
+| who | owns |
+|---|---|
+| humans | `src/characters/` except hands and rules paper until `hands-paper` hands over; `src/creatures/humans.js`; faces and hair of krasue and nangTani after `monsters-human` hands over |
+| gore | `src/vehicle/Blood.js`, `src/creatures/{gore/*,PhiTaiHong,WindowGhost,Shatter}.js`, `src/game/encounters/list/{windowSmash,phiTaiHong,roadFigure,upsideDownHead}.js`, new `windshieldHead.js` |
+| economy | `src/game/economy/*`, `src/props/economy/*`, `src/vehicle/meter*` |
+| cabin-light | `src/vehicle/` (rest), `tools/blender/taxi_*` |
+| buildings | `src/props/` (rest) |
+| gameplay | `src/game/` (rest), streaming |
+| foliage | `src/world/` |

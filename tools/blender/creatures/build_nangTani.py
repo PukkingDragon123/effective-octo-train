@@ -5,7 +5,7 @@ cfg['morphs'] = {
     'blink': lr('eyeBlink', 1.0),
 }
 cfg['eye'] = {'iris': 1.22}
-cfg['mouth'] = {'rough': .60, 'tongue': 1.35}
+cfg['mouth'] = {'rough': .60, 'tongue': 2.6}
 
 
 cfg['body_dec'] = (1, .66, 1)      # (the hands fill the screen in a grab)

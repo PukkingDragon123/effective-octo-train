@@ -32,7 +32,8 @@ def cloth(d, k):
 def body(d, lo, hi):
     """faces whose weight to the head bone lies in lo..hi (body and head overlap down the neck)"""
     V, F, w = d['V'].astype(float), d['F'].astype(int), d['w_head']
-    m = (w[F].min(1) <= hi) & (w[F].max(1) >= lo)
+    y = V[F][:, :, 1].max(1)
+    m = (w[F].min(1) <= hi) & (w[F].max(1) >= lo) & ~((y > -.29) & (y < -.05))  # the shins end well under the cloth
     u, i = np.unique(F[m], return_inverse=True)
     return V[u], i.reshape(-1, 3)
 

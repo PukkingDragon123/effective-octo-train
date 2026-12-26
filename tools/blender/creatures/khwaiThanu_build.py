@@ -202,13 +202,6 @@ def sd(p):
     return d
 print('strips etc', npiece, 'tris', sum(len(f) for f in P_['F'])); cv, cf = mcubes(sd, V3(-.62, -1.15, -.01), V3(.62, 1.42, 1.62), .0125, 3); print('core', len(cv), len(cf))
 A = adj(cf, len(cv)); cn_ = vnormals(cv, cf); hoof = sstep(.150, .125, cv[:, 2]); lump = fbm(cv, 7, 4, seed=3) * .022 + np.abs(fbm(cv, 16, 4, seed=4)) * .018; cv = cv + cn_ * (lump * (1 - hoof) + hoof * .0035 * np.sin(cv[:, 2] * 260 + 2 * fbm(cv, 6, 2, seed=5)))[:, None]
-# coals in the eye sockets and in the throat
-def coal(c, r, n=3, seed=0):
-    import itertools
-    t = (1 + 5 ** .5) / 2; v = np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)], float); f = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
-    for _ in range(n): v, f = subdiv(v, f)[:2]
-    v = norm(v); v = v * (1 + .30 * fbm(v * 1.0 + seed, 1.6, 4, seed=seed))[:, None]; return c + v * r, f
-COALS = [coal(hd(m * .058, .016, .050), .0265 * SKS, 4, 5 + m) for m in (1, -1)] + [coal(hd(0, .03, -.055), .040 * SKS, 4, 9), coal(hd(0, .10, -.060), .026 * SKS, 4, 12)]
 # horns: a water buffalo's flat, ridged crescent, wide and swept back
 def horn(m, nu, nw, hi):
     s = np.linspace(0, 1, nu); k = np.linspace(0, 1, len(HP)); from scipy.interpolate import CubicSpline
@@ -221,9 +214,34 @@ HORN_HI = [horn(m, 700, 72, True) for m in (1, -1)]; HORN_LO = [horn(m, 34, 9, F
 for m, S_ in ((1, 'R'), (-1, 'L')):
     c = (HP[1] * .55 + HP[2] * .45) * [m, 1, 1]; coil(c, (HP[2] - HP[1]) * [m, 1, 1], .078, 5, 'head', rt=.0095, seg=13, sides=4, ell=(1, .85), side=V3(0, .3, 1)); c = (HP[2] * .8 + HP[3] * .2) * [m, 1, 1]; coil(c, (HP[3] - HP[2]) * [m, 1, 1], .068, 6, 'head', rt=.0036, seg=12, sides=3, ell=(1, .85), side=V3(0, .3, 1), col_=THREAD, vs=.12)
 # the skull: bone only (horn sheath cut off), scaled and turned into place
-SV, SF, bone_, sc = weld(sk['V'], sk['F'], 1e-5, (sk['bone'], sk['c'])); g_ = bone_.astype(float); As = adj(SF, len(SV)); g_ = smooth(As, g_, 6); cutz = SV[:, 2] < .118 - .35 * np.maximum(0, -.02 - SV[:, 1]); far = np.abs(SV[:, 0]) < .125; keep = (g_ > .35) & cutz & far; ff = SF[keep[SF].all(1)]
+SV, SF, bone_, sc = weld(sk['V'], sk['F'], 1e-5, (sk['bone'], sk['c'])); g_ = bone_.astype(float); As = adj(SF, len(SV)); g_ = smooth(As, g_, 6); cutz = SV[:, 2] < .099 - .35 * np.maximum(0, -.02 - SV[:, 1]); far = np.abs(SV[:, 0]) < .125; keep = (g_ > .35) & cutz & far; ff = SF[keep[SF].all(1)]
 import scipy.sparse.csgraph as cg
-lab = cg.connected_components(adj(ff, len(SV)), directed=False)[1]; big = np.bincount(lab[ff[:, 0]]).argmax(); ff = ff[lab[ff[:, 0]] == big]; sv, sf, scol = compact(SV, ff, sc); print('skull', len(sv), len(sf), sv.min(0), sv.max(0)); sv = skull_to(sv)
+lab = cg.connected_components(adj(ff, len(SV)), directed=False)[1]; big = np.bincount(lab[ff[:, 0]]).argmax(); ff = ff[lab[ff[:, 0]] == big]; sv, sf, scol = compact(SV, ff, sc)
+# the scan is torn inside its openings. Follow the real bone rim of each one, clear the scraps and line the hole with a soot-black cavity that has a bed of coals at the bottom
+def cavity(c0, a0, path, rin, rmax, near, E, seed, nth, ns, hi, cut=None):
+    '''c0 = on the opening, a0 = inward, path = centre line, rin = (x, y) half axes inside; returns V, F, depth 0..1, faces of the skull to drop'''
+    a0 = norm(V3(*a0)); u0 = norm(np.cross(V3(0, 0, 1), a0)) if abs(a0[0]) > .3 else V3(1, 0, 0); v0 = np.cross(a0, u0); th = np.linspace(0, 2 * np.pi, nth, endpoint=False); dr = np.cos(th)[:, None] * u0 + np.sin(th)[:, None] * v0; rs_ = np.arange(.004, rmax, .0008); bv = BVH(sv, sf)
+    o = (V3(*c0) - a0 * .10)[None, None] + dr[:, None] * rs_[None, :, None]; t = bv.rays(o.reshape(-1, 3), np.tile(a0, (nth * len(rs_), 1)), 0., .40); dp = np.where(t[1] >= 0, t[0] - .10, 9.).reshape(nth, -1); lim = np.stack([np.interp(rs_, [0, rmax], [near * .4, near])] * nth); ok = dp < lim; first = np.where(ok.any(1), ok.argmax(1), len(rs_) - 1); R = rs_[first]; D = dp[np.arange(nth), first]
+    from scipy.ndimage import median_filter, gaussian_filter1d
+    w_ = max(3, nth // 14) | 1; D = np.where(D > 1, np.nan, D); D = np.where(np.isnan(D), np.nanmedian(D), D); R = gaussian_filter1d(median_filter(R, w_, mode='wrap'), nth / 60, mode='wrap'); D = gaussian_filter1d(median_filter(D, w_, mode='wrap'), nth / 60, mode='wrap')
+    s_ = np.linspace(0, 1, ns); from scipy.interpolate import CubicSpline
+    cs = CubicSpline(np.linspace(0, 1, len(path) + 1), np.array([c0] + [tuple(q) for q in path], float)); c = cs(s_); tg = norm(cs(s_, 1)); tg[0] = a0; uu = norm(u0[None] - tg * (tg @ u0)[:, None]); vv = np.cross(tg, uu); b = sstep(0, .30, s_)[:, None]; cap = np.sqrt(np.clip(1 - np.clip((s_ - .55) / .45, 0, 1) ** 2, 0, 1))[:, None]
+    el = 1 / np.sqrt((np.cos(th) / rin[0]) ** 2 + (np.sin(th) / rin[1]) ** 2); rho = ((R[None] + .0025) * (1 - b) + el[None] * b) * cap; dirs = np.cos(th)[None, :, None] * uu[:, None] + np.sin(th)[None, :, None] * vv[:, None]; V = c[:, None] + dirs * rho[..., None] + a0[None, None] * ((D[None] + .0035) * (1 - b))[..., None]
+    lo_ = (V - c[:, None]).reshape(-1, 3); L_ = np.linalg.norm(lo_, axis=1); ce = sv[sf].mean(1); q = ce - V3(*c0); al = q @ a0; pu, pv = q @ u0, q @ v0; an = np.arctan2(pv, pu) % (2 * np.pi); rr = np.hypot(pu, pv); Rn, Dn = np.interp(an, np.r_[th, 2 * np.pi], np.r_[R, R[0]]), np.interp(an, np.r_[th, 2 * np.pi], np.r_[D, D[0]]); drop = (rr < Rn + .002) & (al > Dn + .0045) & (al < (cut or .05))
+    keep_ = sf[~drop]; bk = BVH(sv, keep_); o = np.repeat(c, nth, 0); hit = bk.rays(o, lo_ / (L_[:, None] + 1e-9), 0., .2); wall = np.where(hit[1] >= 0, hit[0] - .0015, 9.).reshape(ns, nth); wall[s_ < .12] = 9.; f_ = np.minimum(1, np.maximum(wall, .35 * L_.reshape(ns, nth)) / (L_.reshape(ns, nth) + 1e-9)); f_ = gaussian_filter1d(gaussian_filter1d(f_, nth / 50, axis=1, mode='wrap'), ns / 40, axis=0, mode='nearest'); f_ = np.where(s_[:, None] < .12, 1, f_); V = c[:, None] + (V - c[:, None]) * f_[..., None]
+    if hi:      # crust on the wall, a heap of broken coals where the fire is
+        P = V.reshape(-1, 3); w = np.exp(-(np.linalg.norm(P - V3(*E), axis=1) / .022) ** 2); g_ = fbm(P * 1.0, 60, 4, seed=seed) * .0016 + np.abs(fbm(P, 130, 3, seed=seed + 1)) * .0012 + w * (.0045 * (1 - 2 * np.abs(fbm(P, 85, 2, seed=seed + 2)))); g_ = g_.reshape(ns, nth) * sstep(.0, .12, s_)[:, None]; V = V - dirs * np.minimum(g_, .5 * rho)[..., None]
+    I, K = np.meshgrid(np.arange(ns - 1), np.arange(nth), indexing='ij'); I, K = I.ravel(), K.ravel(); K1 = (K + 1) % nth; F = np.concatenate([np.stack([I * nth + K, I * nth + K1, (I + 1) * nth + K1], 1), np.stack([I * nth + K, (I + 1) * nth + K1, (I + 1) * nth + K], 1)]); V = V.reshape(-1, 3); fn_ = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    if (fn_ * (np.repeat(c, nth, 0)[F[:, 0]] - V[F[:, 0]])).sum() < 0: F = F[:, ::-1]
+    return V, F, np.repeat(s_, nth), drop
+CAV = []; drop = np.zeros(len(sf), bool)
+for m, sd_ in ((1, 5), (-1, 9)): CAV.append(((m * .084, .017, .048), (-m * .80, -.58, -.05), [(m * .064, .004, .044), (m * .046, -.012, .038), (m * .034, -.022, .034)], (.023, .023), .040, .030, (m * .057, -.020, .027), sd_))
+CAV.append(((0, .198, .040), (0, -.50, -.86), [(0, .172, .012), (0, .125, .006), (0, .070, .016), (0, .035, .020)], (.031, .020), .062, .034, (0, .110, -.014), 14, .075)); COALS, COALS_LO, FIRE = [], [], []
+for q in CAV:
+    cut_ = q[8] if len(q) > 8 else None; q = q[:8]; hv, hf, hs_, dr_ = cavity(*q, 300, 200, True, cut_); lv, lf, _, _ = cavity(*q, 32, 14, False, cut_); COALS.append((skull_to(hv), hf, hs_)); COALS_LO.append((skull_to(lv), lf)); FIRE.append(skull_to(V3(*q[6]))); drop |= dr_; print('cavity', q[0], 'cleared', int(dr_.sum()))
+ff = sf[~drop]; lab = cg.connected_components(adj(ff, len(sv)), directed=False)[1]; cnt = np.bincount(lab[ff[:, 0]]); ff = ff[cnt[lab[ff[:, 0]]] > 60]; sv, sf, scol = compact(sv, ff, scol); print('skull', len(sv), len(sf), sv.min(0), sv.max(0)); sv = skull_to(sv)
+# the photographed surface with its own UVs, for the colour bake
+_b = sk['bone'][sk['F']].all(1); PV, PF, PUV = compact(sk['V'], sk['F'][_b], sk['UV']); PV = skull_to(PV)
 
 # ------------------------------------------------------------------ pack
 def bones_of(B):
@@ -240,7 +258,7 @@ def bones_of(B):
     return np.array(names), Wt
 tn, tw_ = bones_of(P_['B']); ln_, lw_ = bones_of(L1['B']); print('lod1 trim', sum(len(f) for f in L1['F'])); kn_, cw = bones_of(CL['B']); C_ = lambda d, k: np.concatenate(d[k])
 np.savez(D + '/geo.npz', V=C_(P_, 'V'), F=C_(P_, 'F'), UV=C_(P_, 'UV'), N=C_(P_, 'N'), T=C_(P_, 'T'), K=C_(P_, 'K'), kinds=np.array(KINDS), tn=tn, tw=tw_, **{'l1' + k: C_(L1, k) for k in ('V', 'F', 'UV', 'N', 'T')}, l1n=ln_, l1w=lw_, cV=C_(CL, 'V'), cF=C_(CL, 'F'), cUV=C_(CL, 'UV'), cN=C_(CL, 'N'), cT=C_(CL, 'T'), cn=kn_, cw=cw, coreV=cv, coreF=cf, hoof=hoof, skV=sv, skF=sf, skc=scol,
-    **{f'hh{i}{a}': HORN_HI[i][j] for i in (0, 1) for j, a in enumerate('VFS')}, **{f'hl{i}{a}': HORN_LO[i][j] for i in (0, 1) for j, a in enumerate('VFS')}, **{f'co{i}{a}': COALS[i][j] for i in range(4) for j, a in enumerate('VF')})
+    **{f'hh{i}{a}': HORN_HI[i][j] for i in (0, 1) for j, a in enumerate('VFS')}, **{f'hl{i}{a}': HORN_LO[i][j] for i in (0, 1) for j, a in enumerate('VFS')}, **{f'co{i}{a}': COALS[i][j] for i in range(3) for j, a in enumerate('VFS')}, **{f'cl{i}{a}': COALS_LO[i][j] for i in range(3) for j, a in enumerate('VF')}, fire=np.array(FIRE), phV=PV, phF=PF, phUV=PUV)
 import collections; n_ = collections.Counter(); 
 for f, k in zip(P_['F'], KINDS): n_[k] += len(f)
 print('tris by kind', dict(n_), 'cloth', sum(len(f) for f in CL['F']))

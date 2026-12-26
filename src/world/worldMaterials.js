@@ -63,11 +63,11 @@ const ROAD_ALBEDO = /* glsl */ `
   // ---- tonal variation, worn aggregate, oily centre stripe
   float tone = (nA.r - 0.5) * 0.38 + (nB.g - 0.5) * 0.22 + (nC.a - 0.5) * 0.1;
   col *= 1.0 + tone;
-  float rut = exp(-pow((lat + 2.3) / 0.38, 2.0)) + exp(-pow((lat + 0.8) / 0.38, 2.0))
-            + exp(-pow((lat - 0.8) / 0.38, 2.0)) + exp(-pow((lat - 2.3) / 0.38, 2.0));
+  float rut = exp(-pow(abs((lat + 2.3) / 0.38), 2.0)) + exp(-pow(abs((lat + 0.8) / 0.38), 2.0))
+            + exp(-pow(abs((lat - 0.8) / 0.38), 2.0)) + exp(-pow(abs((lat - 2.3) / 0.38), 2.0));
   col *= 1.0 - rut * 0.1;
-  col = mix(col, col * 0.78, exp(-pow((lat + 1.55) / 0.3, 2.0)) * 0.6); // oil drip line in the lane
-  col = mix(col, col * 0.78, exp(-pow((lat - 1.55) / 0.3, 2.0)) * 0.6);
+  col = mix(col, col * 0.78, exp(-pow(abs((lat + 1.55) / 0.3), 2.0)) * 0.6); // oil drip line in the lane
+  col = mix(col, col * 0.78, exp(-pow(abs((lat - 1.55) / 0.3), 2.0)) * 0.6);
 
   // ---- repair patches (darker newer tar or greyer old concrete fills)
   {

@@ -115,8 +115,8 @@ vec3 glbCrushD(vec3 p) {
   float w = exp(-dot(p - c, p - c) / (2.0 * 0.03 * 0.03));
   vec3 n = normalize(p - vec3(0.0, uLmEyeL.y, uLmEyeL.z - 0.07));
   vec3 d = -n * 0.016 * w;
-  d.z -= 0.006 * exp(-pow(p.x / 0.012, 2.0) - pow((p.y - uLmMouth.y - 0.035) / 0.012, 2.0));
-  d.x += 0.003 * exp(-pow(p.x / 0.012, 2.0) - pow((p.y - uLmMouth.y - 0.035) / 0.014, 2.0));
+  d.z -= 0.006 * exp(-pow(abs(p.x / 0.012), 2.0) - pow(abs((p.y - uLmMouth.y - 0.035) / 0.012), 2.0));
+  d.x += 0.003 * exp(-pow(abs(p.x / 0.012), 2.0) - pow(abs((p.y - uLmMouth.y - 0.035) / 0.014), 2.0));
   return d * uCrush;
 }
 vec3 glbTwist(vec3 p) {

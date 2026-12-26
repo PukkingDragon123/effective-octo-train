@@ -145,12 +145,12 @@ def hand_paw(V, F):
     # forearm goes straight up from the wrist
     Rfore = rotm(X, np.radians(-86)) @ B; M['fore'] = place(Rfore, w0, WR); Rp = rotm((0, 0, 1), np.radians(-7)) @ rotm(X, np.radians(-30)) @ B; M['palm'] = place(Rp, w0, WR)
     # finger pitches: knuckles high, ends pressed into the ground
-    PT = {'i': (12, 58, 52, 13), 'm': (8, 58, 54, 2), 'r': (12, 58, 54, -10), 'p': (16, 52, 48, -25), 't': (44, 44, 34, 48)}
+    PT = {'i': (12, 56, 50, 13), 'm': (8, 56, 52, 2), 'r': (12, 56, 52, -10), 'p': (16, 50, 46, -23), 't': (40, 44, 34, 40)}
     JW = {'wrist': [WR]}
     for f, (a, b, c, yaw) in PT.items():
         par = 'palm'; src_ = J[f][0]; head = ap(M['palm'], src_); JW[f] = [head]
         for k, ang in enumerate((a, b, c)):
-            u = J[f][k + 1] - J[f][k]; L = np.linalg.norm(u); u = u / L; tg = rotm((0, 0, 1), np.radians(-yaw - 7)) @ np.array([0, np.cos(np.radians(ang)), -np.sin(np.radians(ang))])
+            u = J[f][k + 1] - J[f][k]; L = np.linalg.norm(u); u = u / L; tg = rotm((0, 0, 1), np.radians(yaw - 7)) @ np.array([0, np.cos(np.radians(ang)), -np.sin(np.radians(ang))])
             u1 = Rp @ u; ax = np.cross(u1, tg); s = np.linalg.norm(ax); R = (rotm(ax, np.arctan2(s, u1 @ tg)) if s > 1e-6 else np.eye(3)) @ Rp; S = np.eye(3) + (.13 if f != 't' else .05) * np.outer(u, u) + .10 * (np.eye(3) - np.outer(u, u)); m = np.eye(4); m[:3, :3] = R @ S * HSZ; m[:3, 3] = head - R @ S @ J[f][k] * HSZ; M[f + str(k + 1)] = m; head = ap(m, J[f][k + 1]); JW[f].append(head)
     MM = np.stack([M[n] for n in names]); pv = np.einsum('ij,jkl,il->ik', w, MM, np.c_[hv, np.ones(len(hv))])[:, :3]; A = adj(hf, len(hv)); print('hand low z', pv[:, 2].min(), 'tips', {f: v[-1].round(3).tolist() for f, v in JW.items()})
     # bony: sunken between the metacarpals, big joints
@@ -158,16 +158,13 @@ def hand_paw(V, F):
     for f in 'imrp': h += .0035 * nb * np.exp(-(seg(pv, WR + [0, .02, .015], JW[f][0])[0] / .020) ** 2) + .0045 * np.exp(-(np.linalg.norm(pv - JW[f][0] - [0, 0, .012], axis=1) / .012) ** 2) + .0025 * np.exp(-(np.linalg.norm(pv - JW[f][1], axis=1) / .013) ** 2)
     for a, b in ('im', 'mr', 'rp'): h -= .0045 * nb * np.exp(-(seg(pv, WR + [0, .03, .01], (JW[a][0] + JW[b][0]) / 2)[0] / .008) ** 2)
     pv = pv + N * smooth(A, h, 6)[:, None]; NH = vnormals(pv, hf); top = .262
-    # merge with the leg of the cat
-    leg = (V[:, 0] > .04) & (V[:, 1] > .38) & (V[:, 1] < .82) & (V[:, 2] < .42); fk = leg[F].all(1); lv, lf = compact(V, F[fk]); NL = vnormals(lv, lf)
-    def sd(g):
-        a = sdist(pv, hf, g, NH); b = sdist(lv, lf, g, NL); k = sstep(.150, .255, g[:, 2]); s = a * (1 - k) + b * k; return np.maximum(s + .0022 * sstep(top - .008, top + .02, g[:, 2]), g[:, 2] - .292)
-    c = pv[pv[:, 2] < .2]; lo = np.minimum(c.min(0), [.05, .42, 0]) - .012; hi = np.maximum(c.max(0), [.26, .62, 0]) + .012; hi[2] = .296; MV, MF = mcubes(sd, lo, hi, .0024)
-    
-    from scipy.sparse.csgraph import connected_components
-    lb = connected_components(adj(MF, len(MV)), directed=False)[1]; MV, MF = compact(MV, MF[lb[MF[:, 0]] == np.bincount(lb).argmax()]); A = adj(MF, len(MV)); MV = smooth(A, MV, 2, .5); MV = smooth(A, MV, 14, .5, sstep(.12, .14, MV[:, 2]) * sstep(.275, .262, MV[:, 2])); MV = smooth(A, MV, 30, .5, np.exp(-(((MV[:, 2] - .150) / .022) ** 2 + ((MV[:, 1] - .565) / .02) ** 2)))
-    # bring back the sculpt's own creases and nails
-    d_, i_ = cKDTree(pv).query(MV, workers=2); k = sstep(.004, .0015, d_) * sstep(.125, .105, MV[:, 2]) * sstep(.45, .8, (vnormals(MV, MF) * NH[i_]).sum(1)); MV = MV + (pv[i_] - MV) * (k * .85)[:, None]; print('paw', len(MV), len(MF))
+    # the scanned hand keeps its own surface (fingers, creases, nails); only the wrist is drawn out to meet the leg of the cat
+    leg = (V[:, 0] > .04) & (V[:, 1] > .38) & (V[:, 1] < .82) & (V[:, 2] < .42); fk = leg[F].all(1); lv, lf = compact(V, F[fk]); bl = BVH(lv, lf)
+    ks = pv[:, 2] < .292; pv, hf2 = compact(pv, hf[ks[hf].all(1)]); from scipy.sparse.csgraph import connected_components
+    lb = connected_components(adj(hf2, len(pv)), directed=False)[1]; pv, hf2 = compact(pv, hf2[lb[hf2[:, 0]] == np.bincount(lb).argmax()]); A = adj(hf2, len(pv))
+    zz = np.linspace(.14, .30, 33); ca = np.array([pv[np.abs(pv[:, 2] - z) < .012][:, :2].mean(0) for z in np.minimum(zz, .28)]); cl = np.array([(lambda q: (q.min(0) + q.max(0)) / 2)(lv[np.abs(lv[:, 2] - max(z, .20)) < .010][:, :2]) for z in zz]); at_ = lambda c: np.stack([np.interp(pv[:, 2], zz, c[:, 0]), np.interp(pv[:, 2], zz, c[:, 1])], 1)
+    o2 = at_(ca); d2 = pv[:, :2] - o2; d2 /= np.linalg.norm(d2, axis=1, keepdims=True) + 1e-9; oL = np.c_[at_(cl), pv[:, 2]]; t_, _ = bl.rays(oL + np.c_[d2, 0 * d2[:, 0]] * .2, np.c_[-d2, 0 * d2[:, 0]], 0, .2); hit = t_ < .199; tgt = oL + np.c_[d2, 0 * d2[:, 0]] * (.2 - t_)[:, None]; k = sstep(.148, .250, pv[:, 2]); k = np.where(hit | (k <= 0), k, np.minimum(k, .0)); far = (pv[:, 1] > WR[1] + .075) & (pv[:, 2] < .20); k = np.where(far, 0, k); dlt = np.where(hit[:, None], tgt - pv, 0); k3 = sstep(.250, .285, pv[:, 2]); MV = pv + dlt * k[:, None]; MV[:, :2] -= d2 * (.0035 * k3)[:, None]
+    MV = smooth(A, MV, 10, .5, sstep(.142, .165, MV[:, 2]) * sstep(.288, .27, MV[:, 2]) * (~far)); MF = hf2; print('paw', len(MV), len(MF), 'wrist hits', hit[pv[:, 2] > .15].mean().round(3))
     # the leg above keeps the cat's own mesh; everything under the cuff is replaced
     return MV, MF, JW, top
 

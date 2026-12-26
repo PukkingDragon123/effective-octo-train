@@ -411,7 +411,7 @@ class Cabin(ti.Interior):
             nn = np.cross(T, q - path)
             nn *= np.sign((nn * self.E.normals_at(q)).sum(axis=1))[:, None]
             nn /= np.linalg.norm(nn, axis=1)[:, None]
-            nn = vlib.loop_blur(nn, 0.02, path)
+            nn = vlib.loop_blur(nn, 0.045, path)
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             # more sections in the corners: they sit 25 cm from the driver's eye
             turn = np.arccos(np.clip((T * np.roll(T, -1, axis=0)).sum(axis=1), -1, 1))
@@ -425,6 +425,8 @@ class Cabin(ti.Interior):
             path, nn = path[k0] * (1 - f) + path[k1] * f, nn[k0] * (1 - f) + nn[k1] * f
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             c = path.mean(axis=0)
+            if os.environ.get('VDBG'):
+                np.save(os.environ['VDBG'] + nm + '.npy', np.stack([path, nn]))
             # slim soft-edged moulding: 13 mm thick, 23 mm wide
             prof = []
             for k in range(12):

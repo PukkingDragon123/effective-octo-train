@@ -163,7 +163,7 @@ export function convertMaterial(m) {
   const det = DETAIL[m.name];
   const p = paintedMaterial({
     ...tune(m.name),
-    ...(det ? { _patch: detailPatch(det), _key: 'cabinDetail' } : {}),
+    ...(det ? { _patch: detailPatch(det), _key: 'cabinDetail', wet: 0 } : {}), // (the cabin stays dry in the rain)
     color: m.color ? m.color.clone() : 0xffffff,
     map: m.map || null,
     normalMap: m.normalMap || null,

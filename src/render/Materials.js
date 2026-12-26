@@ -177,7 +177,8 @@ vec2 dlbRipples(vec2 p, float t) {
     float r = length(dd);
     float ph = fract(t * (0.8 + h * 0.6) + h * 7.0);
     float rr = ph * 0.48;
-    float ring = exp(-pow((r - rr) * 26.0, 2.0)) * (1.0 - ph) * (1.0 - ph);
+    float w = (r - rr) * 26.0; // (squared by hand: pow() of a negative number is not a number on many cards)
+    float ring = exp(-w * w) * (1.0 - ph) * (1.0 - ph);
     acc += dd / max(r, 1e-3) * ring * sin((r - rr) * 60.0);
   }
   return acc;

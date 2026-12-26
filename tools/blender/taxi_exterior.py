@@ -728,7 +728,7 @@ class Ext:
         NG = self.g.G.shape[0]
         return (NG - 1) - abs(c)
 
-    def round_opening(self, P, sigma=0.016):
+    def round_opening(self, P, sigma=0.022):
         """Even out a window loop: the patch columns are unevenly spaced at the pillars, which left kinks
         in the corners. Blurred along its length, laid back on the skin, points packed in the corners."""
         Q = vlib.loop_blur(resample(np.vstack([P, P[:1]]), 1201)[:-1], sigma)

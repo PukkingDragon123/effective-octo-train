@@ -92,9 +92,9 @@ function crispAlpha(m, key, k = 0.3, thin = true) {
         vec2 ddx = dFdx(vMapUv * tsz), ddy = dFdy(vMapUv * tsz);
         float mipL = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         ${thin ? `if (vThin > 0.5) {
-          vec2 tp = vec2(exp2(mipL) * 0.6) / tsz;
+          vec2 tp = vec2(exp2(mipL) * 0.4) / tsz;
           float ta = max(diffuseColor.a, max(textureLod(map, vMapUv + vec2(tp.x, 0.0), mipL).a, textureLod(map, vMapUv - vec2(tp.x, 0.0), mipL).a));
-          diffuseColor.a = clamp(ta * (1.0 + mipL * 0.55), 0.0, 1.0);
+          diffuseColor.a = clamp(ta * (1.0 + mipL * 0.22), 0.0, 1.0);
         } else` : ''}
         diffuseColor.a = clamp(diffuseColor.a * (1.0 + mipL * ${k.toFixed(3)}), 0.0, 1.0);
       }
@@ -177,8 +177,8 @@ function triplanarDetail(m, key, normalTex, roughTex, scale = 0.45, strength = 1
 const KIND_LOD = {
   big: { lod0: W.lod.big0, m0: 0.5, b0: 1.6, lod1: W.lod.big1, b1: 6, impostor: true, keepMin: 0.7 },
   mid: { lod0: W.lod.small0, m0: 0.5, b0: 1.6, lod1: 66, b1: 5, impostor: true, keepMin: 0.55 },
-  small: { lod0: 20, m0: 0.5, b0: 1.6, lod1: 58, cull: 58, bc: 15, bs: 9, impostor: false, keepMin: 0.4 },
-  ground: { lod0: 13, m0: 0.4, b0: 2, lod1: 44, cull: 44, bc: 14, bs: 6, impostor: false, keepMin: 0.25 },
+  small: { lod0: 18, m0: 0.5, b0: 1.6, lod1: 58, cull: 58, bc: 15, bs: 9, impostor: false, keepMin: 0.4 },
+  ground: { lod0: 11, m0: 0.4, b0: 2, lod1: 44, cull: 44, bc: 14, bs: 6, impostor: false, keepMin: 0.25 },
   mat: { lod0: 11, m0: 0.4, b0: 2, lod1: 60, cull: 60, bc: 15, bs: 6, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
   rock: { lod0: 24, m0: 0.5, b0: 2.5, lod1: 62, cull: 62, bc: 9, bs: 9, impostor: false, keepMin: 0.8 },
   vine: { lod0: 55, b0: 1, lod1: 55, cull: 55, bc: 15, bs: 9, impostor: false, keepMin: 0.6 },
@@ -187,6 +187,33 @@ const KIND_LOD = {
 const FAR_BAND = 24; // trees thin out over this many metres before the draw distance
 const SEL_MARGIN = 4.5; // instances are selected this much beyond their fade range (the player moves between selections)
 const _r = [0, 0, 0, 0];
+
+/**
+ * Far LOD of a scanned mesh: vertices in the same `cell` (m) and the same part of the texture become one
+ * (their first one), triangles that collapse are dropped. Linear time, no seams torn open.
+ */
+function clusterGeometry(geo, cell) {
+  const P = geo.attributes.position, U = geo.attributes.uv, n = P.count, map = new Map(), rep = [], to = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(P.getX(i) / cell)},${Math.round(P.getY(i) / cell)},${Math.round(P.getZ(i) / cell)}` + (U ? `,${Math.floor(U.getX(i) * 10)},${Math.floor(U.getY(i) * 10)}` : '');
+    let r = map.get(k);
+    if (r === undefined) map.set(k, (r = rep.push(i) - 1));
+    to[i] = r;
+  }
+  const g = new THREE.BufferGeometry(), idx = [], I = geo.index;
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const arr = new a.array.constructor(rep.length * a.itemSize);
+    rep.forEach((i, r) => arr.set(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize), r * a.itemSize));
+    g.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+  }
+  for (let t = 0, m = I ? I.count : n; t < m; t += 3) {
+    const x = to[I ? I.getX(t) : t], y = to[I ? I.getX(t + 1) : t + 1], z = to[I ? I.getX(t + 2) : t + 2];
+    if (x !== y && y !== z && x !== z) idx.push(x, y, z);
+  }
+  g.setIndex(rep.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
 
 export class Forest {
   constructor(world, opts = {}) {
@@ -407,7 +434,7 @@ export class Forest {
       for (const kind of ['rocks', 'stumps', 'roots']) {
         WORLD_ASSETS[kind].forEach((a, i) => {
           const name = 'ph_' + kind;
-          const rec = this._addVariant(name, i, { lods: [{ ph: a.geo }], kind: kind === 'roots' ? 'ground' : 'rock', height: a.height, radius: a.radius }, { mat: a.mat, cast: false }); // ground-hugging scans: no shadow-map draws (they barely cast)
+          const rec = this._addVariant(name, i, { lods: kind === 'roots' ? [{ ph: a.geo }, { ph: clusterGeometry(a.geo, 0.05) }] : [{ ph: a.geo }], kind: kind === 'roots' ? 'ground' : 'rock', height: a.height, radius: a.radius }, { mat: a.mat, cast: false }); // ground-hugging scans: no shadow-map draws (they barely cast)
           this.ph[kind].push(rec);
         });
       }
@@ -475,7 +502,7 @@ export class Forest {
         shader.fragmentShader = inject(inject(shader.fragmentShader, '#include <common>', 'varying vec4 vImp;'), '#include <color_fragment>', `
 {
   float il = dot(normalize(vImp.xyz), vec3(0.48, 0.78, 0.40));
-  diffuseColor.rgb *= ${m === basicLeaf ? '(0.32 + 1.25 * smoothstep(-0.25, 0.95, il)) * mix(0.55, 1.2, smoothstep(-0.7, 0.8, vImp.w))' : '(0.6 + 0.7 * smoothstep(-0.8, 0.9, il))'};
+  diffuseColor.rgb *= ${m === basicLeaf ? '(0.42 + 1.1 * smoothstep(-0.35, 0.95, il)) * mix(0.62, 1.15, smoothstep(-0.7, 0.8, vImp.w))' : '(0.6 + 0.7 * smoothstep(-0.8, 0.9, il))'};
 }`);
       });
     }
@@ -573,7 +600,7 @@ export class Forest {
   vec4 ma = textureLod(map, vMapUv, 3.0), mb = textureLod(map, vMapUv, 6.0);
   const vec3 ml = vec3(0.3, 0.6, 0.1);
   float mg = (dot(ma.rgb, ml) / max(ma.a, 0.1)) / max(dot(mb.rgb, ml) / max(mb.a, 0.1), 1e-4);
-  gl_FragColor.rgb *= mix(1.0, clamp(mg, 0.5, 1.7), 0.38);
+  gl_FragColor.rgb *= mg > 1.0 ? mix(1.0, min(mg, 1.7), 0.38) : mix(1.0, max(mg, 0.4), 0.13); // (nothing is much darker than the fog in front of it)
 }`);
     });
     if (this.batched) {
@@ -1397,7 +1424,6 @@ export class Forest {
       rec._l0 = rec.rule.lod0 * scaleD;
       rec._l1 = rec.rule.lod1 * scaleD;
       rec._cull = Math.min(dd, (rec.rule.cull ?? dd) * (rec.rule.cull ? Math.max(0.75, scaleD) : 1));
-      if (rec.name === 'ph_roots') rec._cull *= 0.6; // the scanned root cluster is heavy: near trees only
       if (rec.lods[0].batched) {
         const { m0 = 0.5, b0, b1 = 0 } = rec.rule, l0 = rec._l0, l1 = rec._l1, end = rec._cull, kc = rec.rule.cull ? end / rec.rule.cull : 1, bc = rec.rule.bc * kc, bs = rec.rule.bs * kc;
         const G = (rec._segs = []), two = rec.lodCount > 1, imp = rec.impostor, last = rec.lods[rec.lodCount - 1];

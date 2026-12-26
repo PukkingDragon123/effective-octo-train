@@ -126,7 +126,7 @@ export async function prewarmCreatures(kinds = ['hand', 'dog', 'rat', 'elephant'
   const detail = { dog: ['fur'], elephant: ['hide'], elephantCalf: ['hide'], rat: ['fur', 'ghostSkin'], };
   for (const k of kinds) {
     try {
-      if (k === 'hand' || MONSTER_IDS.includes(k)) await preloadMonsters([k === 'hand' ? 'giantHand' : k]); // modelled ones: just the file
+      if (k === 'hand' || MONSTER_IDS.includes(k)) await preloadMonsters(k === 'hand' ? ['giantHand', 'giantHandGround'] : [k]); // modelled ones: just the file
       for (const d of detail[k] || []) await detailTextureAsync(d);
       if (geo[k]) await prebuildSculpts(geo[k]);
       await nextSlice();

@@ -26,9 +26,9 @@ World placement truth: `src/world/layout.js`.
 - Use `paintedMaterial` / `foliageMaterial` / `skinMaterial` from `src/render` for meshes.
 - Deterministic content: `makeRng(seed)` and `noise` from `src/core/math.js`.
 - Bilingual text `{ th, en }`; Thai must be natural and correct.
-- Art target: **painterly semi-realistic**, hand-painted texture feel, restrained natural
-  colours, rough worn materials, volumetric fog. Not photoreal, not cartoon, not
-  low-poly or plastic.
+- Art target: **realistic**, one consistent style for people, cars, props and world: scanned
+  materials, real wear, restrained natural colours, volumetric fog. See `docs/GLOWUP.md`.
+  Not painterly, not cartoon, not low-poly or plastic.
 - **Never use lazy model shapes** (owner's hard rule): no primitive mash-ups of boxes,
   cylinders and spheres. Model real forms: traced profiles, lathes, extrusions of real
   cross-sections, swept curves, bevels/chamfers, tapered irregular hand-made shapes,

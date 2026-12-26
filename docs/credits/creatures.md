@@ -32,7 +32,7 @@ pipeline (`tools/blender/creatures/`); none of the source files ships with the g
 Our own work: the designs and proportions, sculpt layers, cloth simulation, hair strand cards, jasmine, rigs' extra bones,
 all animation clips, bakes and runtime code.
 
-## The beasts and the great hand: `sueaSaming.glb`, `khwaiThanu.glb`, `kongKoi.glb`, `giantHand.glb`
+## The beasts and the great hand: `sueaSaming.glb`, `khwaiThanu.glb`, `kongKoi.glb`, `giantHand.glb`, `giantHandGround.glb`
 
 ### Required attributions (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
 
@@ -40,8 +40,8 @@ all animation clips, bakes and runtime code.
 |---|---|---|---|---|
 | Free strong lioness - 4k | Pebegou | https://sketchfab.com/3d-models/84d56e6cfcf247cb8fe468312f371677 | body of `sueaSaming` | re-sculpted into a starved old tiger-man (ribs, scapulae, human brow, torn ear), new coat, baked |
 | Tiger head | Pebegou | https://sketchfab.com/3d-models/5b98e6b4e98e4a2bb27bed44887de723 | fur strand detail of `sueaSaming` | sampled as fine detail |
-| Hand | cgspektor | https://sketchfab.com/3d-models/b043f35a952141538c2f8920b8353609 | forepaws of `sueaSaming` | re-proportioned, blended into the forelegs, clawed, baked |
-| Hand ("My hand") | omoideshabou | https://sketchfab.com/3d-models/449d176471b9484fae0f5cf3d72178a4 | `giantHand` | re-sculpted (tendons, folds, new nails), aged, dirtied, baked |
+| Hand | cgspektor | https://sketchfab.com/3d-models/b043f35a952141538c2f8920b8353609 | form of `giantHand`; forepaws of `sueaSaming` | giant hand: straightened, lengthened, tendons, veins, knuckles and joint folds sculpted, new nails, baked. Forepaws: re-proportioned, blended into the forelegs, clawed, baked |
+| Hand ("My hand") | omoideshabou | https://sketchfab.com/3d-models/449d176471b9484fae0f5cf3d72178a4 | skin colour of `giantHand` | photo colour transferred to the new sculpt, aged, dirtied, baked |
 | Cape Buffalo (skull, Carnegie Museum of Natural History) | Innovation Studio | https://sketchfab.com/3d-models/1f09d3c7729245ebb324ef878b8ca419 | skull of `khwaiThanu` | horn sheaths removed, squared up, smoked and resin-stained, baked |
 | Skyfox's Moo Horn | bluebie | https://sketchfab.com/3d-models/cd8ae59a33284b16b91f4f0f46ac6fe2 | horn surface: horns and hooves of `khwaiThanu`, claws and nails of all four | texture sampled |
 | Gorilla Face | Jeffrey Tuhtan | https://sketchfab.com/3d-models/808b2c0c11bf44c983e8b8c787ada844 | skin grain of `kongKoi` | small patch of the texture sampled |
@@ -52,9 +52,9 @@ all animation clips, bakes and runtime code.
 
 | source | author | URL | used for |
 |---|---|---|---|
-| Bamboo001C, Lava004, Rope001, Rope002, Rust009, Fabric030, Leather008, SurfaceImperfections010, Ground054 | ambientCG (Lennart Demes) | https://ambientcg.com | split bamboo, embers, rattan, thread, nails, cloth, hand relief, grime, mud |
+| Bamboo001C, Lava004, Rope001, Rope002, Rust009, Fabric030, Leather008, SurfaceImperfections010, Ground054 | ambientCG (Lennart Demes) | https://ambientcg.com | split bamboo, embers, rattan, thread, nails, cloth, hand relief, grime, mud, relief of the torn ground round `giantHand` |
 | burned_ground_01 | Rob Tuytel | https://polyhaven.com/a/burned_ground_01 | char and ash of `khwaiThanu` |
 | brown_leather | Rob Tuytel | https://polyhaven.com/a/brown_leather | skin creases: `skin_grain.webp` (giant hand), hide of `kongKoi` |
-| MakeHuman base mesh, targets, eyes, old asian male skin | MakeHuman team | https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | body of `kongKoi`, human brow of `sueaSaming`, eyes, skin tone |
+| MakeHuman base mesh, targets, eyes, old asian male skin | MakeHuman team | https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | body of `kongKoi`, human brow of `sueaSaming`, eyes, skin tone; skin pores and blotches of `giantHand` and of the hands of `sueaSaming` |
 
 Fur and hair cards use our own strand picture (`tools/blender/creatures/hhairtex.py`).

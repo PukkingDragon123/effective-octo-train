@@ -38,7 +38,8 @@ def fix(Dm, names):
 A = adj(wf, len(wv)); SKN, w = skin(wv, wf, R, 14, 4.5, 60, fix); ix = {k: i for i, k in enumerate(SKN)}
 # the jaw follows its own mask (same rule as the texture step), blended through the cheeks
 import re
-tj = np.load(D + '/jaw.npz'); jw = tj['j'][cKDTree(tj['p']).query(wv)[1]]; jw = smooth(A, jw, 3); skinp = np.isin(wg, ['head', 'body', 'handL', 'handR']); jw = np.where(skinp, jw, 0); w = w * (1 - jw[:, None]); w[:, ix['jaw']] += jw; w = trim(w)
+tj = np.load(D + '/jaw.npz'); jw = tj['j'][cKDTree(tj['p']).query(wv)[1]]; jw = smooth(A, jw, 3); skinp = np.isin(wg, ['head', 'body', 'handL', 'handR']); jw = np.where(skinp, jw, 0); w = w * (1 - jw[:, None]); w[:, ix['jaw']] += jw
+fl = np.exp(-(((ax - .10) / .07) ** 2 + ((y + .36) / .10) ** 2 + ((z - .66) / .12) ** 2)); w = smooth(A, w, 26, .6, np.clip(1.6 * fl, 0, 1)); w = trim(w)      # the flank fold slides instead of tearing when the hip opens
 def rigid(m, bone): w[m] = 0; w[m, ix[bone]] = 1
 for gg in np.unique(wg):
     m = wg == gg
@@ -59,10 +60,10 @@ from PIL import Image
 hv, hf = b['V'], b['F']; sel = (hv[:, 1] > -5); N = vnormals(hv, hf); X_, Y_, Z_ = hv.T; AX = np.abs(X_); lowm = lambda *a: np.clip(np.sum(a, 0), 0, 1); G = lambda c, r: np.exp(-(((np.stack([AX, Y_, Z_], 1) - c) / r) ** 2).sum(1))
 mask_mouth = sstep(1.10, 1.13, Y_)
 reg = {  # density mask, count, length, width, direction field
-    'ruff': (np.clip(G([.125, .93, .99], [.06, .06, .11]) + G([.05, .97, .90], [.07, .06, .05]), 0, 1) * (Y_ < 1.02) * (Y_ > .80), 400, (.06, .13), .025, lambda p: np.array([0, -.8, -.75])),
+    'ruff': (np.clip(G([.125, .93, .99], [.06, .06, .11]) + G([.05, .97, .90], [.07, .06, .05]), 0, 1) * (Y_ < 1.02) * (Y_ > .80), 520, (.05, .11), .025, lambda p: np.array([0, -.8, -.75])),
     'chin': (G([.0, 1.15, .82], [.05, .06, .03]) * sstep(0, -.5, N[:, 2]), 60, (.03, .065), .015, lambda p: np.array([0, -.45, -1.])),
-    'belly': (np.exp(-(X_ / .05) ** 2) * sstep(-.3, -.8, N[:, 2]) * sstep(-.42, -.36, Y_) * sstep(.42, .36, Y_), 220, (.045, .10), .021, lambda p: np.array([0, -.55, -1.])),
-    'chest': (np.exp(-(AX / .09) ** 2) * sstep(.1, .5, N[:, 1] - N[:, 2]) * sstep(.52, .60, Y_) * sstep(.95, .85, Y_) * (Z_ > .58), 170, (.045, .095), .022, lambda p: np.array([0, -.2, -1.])),
+    'belly': (np.exp(-(X_ / .05) ** 2) * sstep(-.3, -.8, N[:, 2]) * sstep(-.42, -.36, Y_) * sstep(.42, .36, Y_), 330, (.035, .080), .021, lambda p: np.array([0, -.55, -1.])),
+    'chest': (np.exp(-(AX / .09) ** 2) * sstep(.1, .5, N[:, 1] - N[:, 2]) * sstep(.52, .60, Y_) * sstep(.95, .85, Y_) * (Z_ > .58), 420, (.030, .062), .021, lambda p: np.array([0, -.2, -1.])),
     'elbow': (G([.16, .47, .60], [.05, .035, .13]) * sstep(.1, -.4, N[:, 1]), 90, (.035, .08), .018, lambda p: np.array([0, -.6, -1.])),
     'thigh': (G([.14, -.72, .66], [.06, .07, .16]) * sstep(0, -.5, N[:, 1]), 100, (.035, .08), .019, lambda p: np.array([0, -.5, -1.])),
     'crest': (np.exp(-(X_ / .035) ** 2) * sstep(.4, .8, N[:, 2]) * sstep(.28, .40, Y_) * sstep(.98, .9, Y_), 150, (.035, .080), .018, lambda p: np.array([0, -1., .10])),
@@ -70,20 +71,20 @@ reg = {  # density mask, count, length, width, direction field
     'tip': (sstep(-1.38, -1.44, Y_), 70, (.05, .11), .020, lambda p: np.array([0, -1., -.12])),
     'ear': ((AX > .10) * (Z_ > 1.16) * (Z_ < 1.24) * (Y_ > .97) * sstep(.2, .6, N[:, 1]) * sstep(.19, .12, AX), 50, (.03, .055), .013, lambda p: np.array([0, .5, 1.])),
     'wrist': (np.zeros(len(hv)), 0, (.02, .03), .02, None),
-    'coat': (sstep(.34, .5, Z_) * (Y_ < .92) * (Y_ > -.8) * (1 - .8 * np.exp(-(((Y_ - .1) / .25) ** 2 + ((Z_ - .88) / .10) ** 2))), 0, (.022, .042), .015, lambda p: np.array([0, -1., -.45]))}
+    'coat': (sstep(.30, .36, Z_) * (Y_ < .95) * (Y_ > .30) * (1 - .9 * sstep(.4, .9, N[:, 2]) * (Y_ < .5)), 1700, (.017, .034), .017, lambda p: mix(np.tile([0, -1., -.45], (len(p), 1)), np.tile([0, -.2, -1.], (len(p), 1)), sstep(.74, .58, p[:, 2])))}
 S_ = np.load(D + '/surf.npz'); kd = cKDTree(S_['p']); CV, CF, CU, CN, CC, CP, CL = [], [], [], [], [], [], []; o = 0; nl = 0
 def add(P, Nn, L_, Wd, d, **kw):
     global o, nl
-    vv, ff, uu, rr = cards(P, Nn, d, L_, Wd, rng=rng, cells=[.3, .25, .25, .2], **kw); col = S_['c'][kd.query(P, k=5)[1]].mean(1); jit = rng.uniform(.75, 1.25, len(P))[:, None]; CV.append(vv); CF.append(ff + o); CU.append(uu); CN.append(Nn[rr] * .8 + [0, 0, .25]); CC.append(np.clip(col * jit * 1.25, 0, 1)[rr]); CP.append(P[rr]); CL.append(rr + nl); nl += len(P); o += len(vv)
+    vv, ff, uu, rr = cards(P, Nn, d, L_, Wd, rng=rng, cells=[.3, .25, .25, .2], **kw); col = S_['c'][kd.query(P, k=5)[1]].mean(1); jit = rng.uniform(.75, 1.25, len(P))[:, None]; CV.append(vv); CF.append(ff + o); CU.append(uu); CN.append(Nn[rr] * .8 + [0, 0, .25]); CC.append(np.clip(col * jit * 1.75, 0, 1)[rr]); CP.append(P[rr]); CL.append(rr + nl); nl += len(P); o += len(vv)
 for k, (d, cnt, le, wd, dr) in reg.items():
     if not cnt: continue
     P, fi, bb = scatter(hv, hf, d, cnt, rng); Nn = (N[hf[fi]] * bb[:, :, None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); dd = dr(P); dd = np.broadcast_to(dd, P.shape) + rng.normal(0, .22, P.shape); add(P, Nn, rng.uniform(*le, cnt), np.full(cnt, wd) * rng.uniform(.7, 1.3, cnt), dd, seg=2 if k == 'coat' else 3, lift=.22 if k == 'coat' else .55 if k == 'crest' else .42, droop=.15 if k in ('crest', 'coat', 'ear') else .5)
 # the cuff where the coat ends and the bare hand begins
 hN = vnormals(b['hv'], b['hf'])
 for m in (1, -1):
-    d = sstep(.150, .175, b['hv'][:, 2]) * sstep(.285, .25, b['hv'][:, 2]); P, fi, bb = scatter(b['hv'], b['hf'], d, 120, rng); Nn = (hN[b['hf'][fi]] * bb[:, :, None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); add(P * [m, 1, 1], Nn * [m, 1, 1], rng.uniform(.030, .058, 120), rng.uniform(.018, .028, 120), np.tile([0, .1, -1.], (120, 1)) + rng.normal(0, .15, (120, 3)), seg=2, lift=.25, droop=.1)
+    d = sstep(.150, .175, b['hv'][:, 2]) * sstep(.285, .25, b['hv'][:, 2]); P, fi, bb = scatter(b['hv'], b['hf'], d, 260, rng); Nn = (hN[b['hf'][fi]] * bb[:, :, None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); add(P * [m, 1, 1], Nn * [m, 1, 1], rng.uniform(.022, .045, 260), rng.uniform(.014, .022, 260), np.tile([0, .1, -1.], (260, 1)) + rng.normal(0, .15, (260, 3)), seg=2, lift=.20, droop=.1)
 cv, cf, cu, cn, cc, cp = [np.concatenate(a) for a in (CV, CF, CU, CN, CC, CP)]; cn /= np.linalg.norm(cn, axis=1, keepdims=True); cl = np.concatenate(CL); cw = W_[np.nonzero(np.isin(g, ['head', 'body', 'handL', 'handR']))[0]][cKDTree(v[np.isin(g, ['head', 'body', 'handL', 'handR'])]).query(cp)[1]]; print('cards tris', len(cf))
-import subprocess; os.path.exists(W + '/strand/f.png') or subprocess.run([sys.executable, 'beast_furtex.py', W + '/strand/f.png', '1024'], cwd=os.path.dirname(os.path.abspath(__file__)), check=True); Image.open(W + '/strand/f.png').save(D + '/fur_base.png')     # our own ray-cast strands
+import subprocess; os.path.exists(W + '/strand/f.png') or subprocess.run([sys.executable, 'beast_furtex.py', W + '/strand/f.png', '1024'], cwd=os.path.dirname(os.path.abspath(__file__)), check=True); _f = np.asarray(Image.open(W + '/strand/f.png').convert('RGBA'), np.float32); _f = np.concatenate([np.clip(_f[..., :3] * 1.28, 0, 255), _f[..., 3:]], -1); Image.fromarray(_f.astype(np.uint8)).save(D + '/fur_base.png')     # our own ray-cast strands
 
 # ---- eyes: MakeHuman eyeball (CC0) with its photographed iris, amber
 d = np.load(W + '/kk/sueaFace_gen.npz'); ev, ef, eu = d['p_eyes_co'], d['p_eyes_F'], d['p_eyes_UV']; EV, EF, EU, EG = [], [], [], []; o = 0

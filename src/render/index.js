@@ -35,7 +35,7 @@ import { RENDER_CAPS, captureCaps, crispTexture, crispMaterialTextures } from '.
 import { installShadowBudget } from './Shadows.js';
 import { setHeadlightBeam } from './ShaderPatches.js';
 import { streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, updateTextureStream, bindTextureStream, textureStreamStats, textureStreamList } from './textureStream.js';
-import { slimScenery, slimStats } from './slimGeometry.js';
+import { slimScenery, slimStats, dropShaderSources } from './slimGeometry.js';
 import { clamp } from '../core/math.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
@@ -92,6 +92,7 @@ export function installRendering(engine) {
   installFogChunks();
   installMaterialInjection();
   const { renderer, scene } = engine;
+  dropShaderSources(renderer.getContext());
   bindTextureStream(renderer, engine); // pictures are decoded when something that wears them comes near
   hideUntilReady(scene);
   captureCaps(renderer); // max anisotropy for every material texture (see caps.js)

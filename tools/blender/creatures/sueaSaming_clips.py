@@ -114,11 +114,11 @@ def flinch(P, t, s):
 
 
 def rear_pose(P, k, w=0., arms=0.):
-    """k 0: on all fours ... 1: upright like a man"""
-    th = rad(76) * k; P.rot('spine1', X, rad(4) * k); P.rot('spine2', X, rad(-3) * k); P.rot('chest', X, rad(-8) * k)
-    hip = P.head['pelvis']; body = Vector((0, -.10, -.05)).lerp(Vector((0, -.30, .10)), k); P.move('pelvis', body); P.rot('pelvis', X, th)
+    """k 0: on all fours ... 1: upright, hunched over bent knees (a straighter hip would drag the belly skin between the thighs)"""
+    th = rad(60) * k; P.rot('spine1', X, rad(4) * k); P.rot('spine2', X, rad(-3) * k); P.rot('chest', X, rad(-8) * k)
+    hip = P.head['pelvis']; body = Vector((0, -.10, -.05)).lerp(Vector((0, -.16, -.10)), k); P.move('pelvis', body); P.rot('pelvis', X, th)
     for s, S_ in ((1, 'R'), (-1, 'L')):
-        an = P.tail['meta' + S_]; hk = P.head['meta' + S_]; a = rad(24) * k; f = an + Vector((s * .05 * k, (.10 if S_ == 'R' else -.14) * k, 0)); q = qx(-a); P.aim2('thigh' + S_, 'shin' + S_, hk, f + q @ (hk - an), (s * .3, 1, .1)); P.orient('meta' + S_, q); P.orient('toe' + S_, qx(0))
+        an = P.tail['meta' + S_]; hk = P.head['meta' + S_]; a = rad(24) * k; f = an + Vector((s * .06 * k, (.36 if S_ == 'R' else .12) * k, 0)); q = qx(-a); P.aim2('thigh' + S_, 'shin' + S_, hk, f + q @ (hk - an), (s * (.3 + .25 * k), 1, .1)); P.orient('meta' + S_, q); P.orient('toe' + S_, qx(0))
     return th
 
 
@@ -135,14 +135,14 @@ def rear(P, t, s):
     else:
         rear_pose(P, k)
         for sd, S_ in ((1, 'R'), (-1, 'L')): u = seg(t, .06 if S_ == 'R' else .10, .7); arms_free(P, sd, S_, rad(-6 - 26 * u + (6 if S_ == 'R' else 0)), rad(34 * u + 26 * sin(pi * u)), rad(-62 * u), .10 * u, .35 * u)
-    head_level(P, -.30 * (1 - k) - rad(64) * k, .0, .06 * k); face(P, keys(t, [(0, .15), (.4, .7), (.8, .35), (1, .22)]), (0, 0), -.3 * k); tail(P, t, .15, -.05)
+    head_level(P, -.30 * (1 - k) - rad(48) * k, .0, .06 * k); face(P, keys(t, [(0, .15), (.4, .7), (.8, .35), (1, .22)]), (0, 0), -.3 * k); tail(P, t, .15, -.05)
 
 
 def stand(P, t, s):
     """upright, arms hanging, almost a man; loops from the end of `rear`"""
     w = 2 * pi * t; kb = breathe(P, t, 2, .05); rear_pose(P, 1 + .012 * sin(w))
     for sd, S_ in ((1, 'R'), (-1, 'L')): arms_free(P, sd, S_, rad(-32 + (6 if S_ == 'R' else 0) + 2.5 * sin(w + sd)), rad(34 + 3 * sin(w)), rad(-62), .10, .35 + .12 * sin(2 * w + sd))
-    head_level(P, -rad(64), .10 * sin(w), .06 + .16 * sin(w) ** 3); face(P, .22 + .08 * kb, (.08 * sin(w), 0), -.3); tail(P, t, .15, -.05)
+    head_level(P, -rad(48), .10 * sin(w), .06 + .16 * sin(w) ** 3); face(P, .22 + .08 * kb, (.08 * sin(w), 0), -.3); tail(P, t, .15, -.05)
 
 
 def roar(P, t, s):
@@ -170,7 +170,7 @@ def grab(P, t, s):
     """phase = how far the grab has gone: both hands come up around the lens, the mouth opens over it"""
     k = seg(t, 0, .7); m = seg(t, .25, 1.); w = sin(t * 40) * .01 * k; rear_pose(P, .62 * k)
     for sd, S_ in ((1, 'R'), (-1, 'L')): arms_free(P, sd, S_, rad(52) * k + w, rad(26) * k, rad(-58) * k, .22 * k, 1.0 * k)
-    head_level(P, -.30 * (1 - k) - rad(38) * k + w, 0, .10 * k, .10 * m); face(P, .15 + 1.45 * m, (0, 0), -.8 * k, 1.4 * m); tail(P, t, .05)
+    head_level(P, -.30 * (1 - k) - rad(29) * k + w, 0, .10 * k, .10 * m); face(P, .15 + 1.45 * m, (0, 0), -.8 * k, 1.4 * m); tail(P, t, .05)
 
 
 # name: (seconds, loop, function, metres per cycle)

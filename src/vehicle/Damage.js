@@ -9,9 +9,61 @@
 import * as THREE from 'three';
 import { audio } from '../audio/index.js';
 import { particles } from '../render/index.js';
-import { makeRng } from '../core/math.js';
+import { makeRng, noise } from '../core/math.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+
+const CABIN = /dash|headliner|vinyl|carpet|cloth|seat/i;
+const SKIN_GAP = 0.06; // air between a door skin and its card (m)
+
+/**
+ * Move vertices and tilt their normals by as much as the surface around them turned. The normals of the
+ * other vertices stay as exported. (computeVertexNormals() must not be used here: the GLB stores normals
+ * as 8 bit integers, in which the sum of small triangles rounds to zero and the part renders black.)
+ */
+export function deform(geo, moved) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal, index = geo.index;
+  if (nor) {
+    // copies of a vertex along UV seams share a normal: welded by position and normal
+    const slot = new Map(), slotOf = new Map();
+    for (const i of moved.keys()) {
+      const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1e5)).join() + '|' + [nor.getX(i), nor.getY(i), nor.getZ(i)].map((v) => Math.round(v * 32)).join();
+      if (!slot.has(key)) slot.set(key, slot.size);
+      slotOf.set(i, slot.get(key));
+    }
+    const before = new Float64Array(slot.size * 3), after = new Float64Array(slot.size * 3);
+    const at = (i, now, out) => ((now && moved.has(i)) ? out.copy(moved.get(i)) : out.fromBufferAttribute(pos, i));
+    const n = index ? index.count : pos.count;
+    for (let f = 0; f + 2 < n; f += 3) {
+      const tri = index ? [index.getX(f), index.getX(f + 1), index.getX(f + 2)] : [f, f + 1, f + 2];
+      if (!moved.has(tri[0]) && !moved.has(tri[1]) && !moved.has(tri[2])) continue;
+      for (const now of [false, true]) {
+        const sum = now ? after : before;
+        at(tri[0], now, _a), at(tri[1], now, _b), at(tri[2], now, _d);
+        _b.sub(_a);
+        _d.sub(_a);
+        _b.cross(_d);
+        for (const i of tri) {
+          const s = slotOf.get(i);
+          if (s !== undefined) (sum[s * 3] += _b.x), (sum[s * 3 + 1] += _b.y), (sum[s * 3 + 2] += _b.z);
+        }
+      }
+    }
+    for (const [i, s] of slotOf) {
+      _a.fromArray(before, s * 3);
+      _b.fromArray(after, s * 3);
+      const la = _a.length(), lb = _b.length();
+      if (!(la > 1e-14) || !(lb > 1e-14)) continue;
+      _d.fromBufferAttribute(nor, i).addScaledVector(_b, 1 / lb).addScaledVector(_a, -1 / la);
+      const l = _d.length();
+      if (l > 0.05) nor.setXYZ(i, _d.x / l, _d.y / l, _d.z / l);
+    }
+    nor.needsUpdate = true;
+  }
+  for (const [i, p] of moved) pos.setXYZ(i, p.x, p.y, p.z);
+  pos.needsUpdate = true;
+}
 
 export class TaxiDamage {
   constructor(taxi) {
@@ -19,7 +71,7 @@ export class TaxiDamage {
     this.level = 0; // 0..1, worse handling
     this.pull = 0; // steering pull (a bent wheel)
     this.lights = { L: 0, R: 0 };
-    this.orig = new Map(); // geometry -> original positions
+    this.orig = new Map(); // dented geometry -> { mesh, src: the shared original }
     this.cracks = [];
     this.broken = []; // { obj, vis, mirror? } restored by repair()
     this.bumper = null;
@@ -65,40 +117,39 @@ export class TaxiDamage {
     const skip = new Set();
     for (const id of t.glass?.ids || []) skip.add(t.glass.panes[id].mesh);
     t.bodyInner.getWorldPosition(_c);
+    const push = _c.clone().sub(worldPoint).setY(0).normalize(); // from the hit toward the car's middle, flattened
     const root = t.ext?.shell || t.bodyInner;
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       if (!o.isMesh || skip.has(o) || !o.geometry?.attributes?.position || /wheel|tyre|tire|glass|lens|mirror/i.test(o.name)) return;
+      // the cabin lining sits behind the sheet metal: only what a deep dent pushes on from behind gives
+      const deep = CABIN.test(Array.isArray(o.material) ? '' : o.material?.name || '') ? depth - SKIN_GAP : depth;
+      if (deep <= 0.001) return;
       const geo = o.geometry;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       _w.copy(geo.boundingSphere.center).applyMatrix4(o.matrixWorld);
       const sc = o.matrixWorld.getMaxScaleOnAxis();
       if (_w.distanceTo(worldPoint) > geo.boundingSphere.radius * sc + radius) return;
-      // own the geometry before deforming it (shared GLB data), remember the original
-      if (!geo.userData._dentOwned) {
-        o.geometry = o.geometry.clone();
-        o.geometry.userData._dentOwned = true;
-        this.orig.set(o.geometry, { mesh: o, src: geo, pos: Float32Array.from(geo.attributes.position.array) });
-      }
-      const g2 = o.geometry;
-      const pa = g2.attributes.position;
+      const pos = geo.attributes.position;
       _m.copy(o.matrixWorld).invert();
-      let any = false;
-      for (let i = 0; i < pa.count; i++) {
-        _v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
-        const d = _v.distanceTo(worldPoint);
-        if (d > radius) continue;
+      const moved = new Map(); // vertex -> new local position
+      for (let i = 0; i < pos.count; i++) {
+        const d = _v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).distanceTo(worldPoint);
+        if (d > radius * 0.995) continue;
         const k = 1 - d / radius;
-        // inward: from the hit toward the car's middle, flattened
-        _w.copy(_c).sub(worldPoint).setY(0).normalize().multiplyScalar(depth * k * k * (0.8 + 0.4 * this.rng()));
-        _v.add(_w).applyMatrix4(_m);
-        pa.setXYZ(i, _v.x, _v.y, _v.z);
-        any = true;
+        // crumpled in folds a hand wide. Smooth in space, so neighbours, panels and the copies of a vertex
+        // along UV seams move together (random per vertex tore the sheet open and spiked it)
+        const x = _v.x - worldPoint.x, y = _v.y - worldPoint.y, z = _v.z - worldPoint.z;
+        const rough = 0.9 + 0.3 * noise.noise3D(x * 8, y * 8, z * 8) + 0.1 * noise.noise3D(x * 24, y * 24, z * 24);
+        moved.set(i, _v.addScaledVector(push, deep * k * k * rough).applyMatrix4(_m).clone());
       }
-      if (any) {
-        pa.needsUpdate = true;
-        g2.computeVertexNormals();
+      if (!moved.size) return;
+      // own the geometry before deforming it (shared GLB data), remember the original
+      if (!this.orig.has(geo)) {
+        o.geometry = geo.clone();
+        this.orig.set(o.geometry, { mesh: o, src: geo });
       }
+      deform(o.geometry, moved);
     });
   }
 

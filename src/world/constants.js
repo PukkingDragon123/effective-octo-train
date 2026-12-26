@@ -17,7 +17,7 @@ export const W = {
   forestUpdateTurn: 0.35, // ... or after this many seconds
   // LOD distances (scaled by settings.drawDistance / 150)
   lod: {
-    big0: 30, // full-detail big trees
+    big0: 28, // full-detail big trees
     big1: 80, // mid-detail big trees, impostors beyond
     small0: 23, // understory full detail
     smallCull: 62, // understory culled

@@ -4,13 +4,14 @@
 // casts (blood) and bounding boxes read them.
 //
 //   slimScenery(root, engine)    call once `root` is completely built; spreads the work over frames
+//   dropShaderSources(gl)        call once, before the first material is compiled
 //
 // Left alone: anything that moves its vertices (an attribute with a dynamic usage, such as cloth), instanced,
 // batched and skinned meshes, and whatever is merged again later (userData.cls, world/Batch.js).
 import * as THREE from 'three';
 import { measureUV } from './textureStream.js';
 
-export const slimStats = { geometries: 0, freedMB: 0, packedMB: 0 };
+export const slimStats = { geometries: 0, freedMB: 0, packedMB: 0, shaders: 0, shaderMB: 0 };
 
 const EMPTY = new Map(); // array type -> its empty array
 const emptyOf = (a) => {
@@ -81,4 +82,24 @@ export function slimScenery(root, engine) {
     }
     if (!list.length) off();
   }, 96, { always: true });
+}
+
+/**
+ * three.js deletes a shader after the first use of its program but leaves it attached, so the browser keeps its
+ * source text (100 to 300 KB each) as long as the program lives. Detached first, it goes.
+ */
+export function dropShaderSources(gl) {
+  const owner = new WeakMap(), size = new WeakMap();
+  const { attachShader, deleteShader, shaderSource } = gl;
+  gl.shaderSource = (s, text) => (size.set(s, text.length * (/[^\u0000-\u00ff]/.test(text) ? 2 : 1)), shaderSource.call(gl, s, text));
+  gl.attachShader = (p, s) => (owner.set(s, p), attachShader.call(gl, p, s));
+  gl.deleteShader = (s) => {
+    const p = owner.get(s);
+    if (p && gl.isProgram(p)) {
+      gl.detachShader(p, s);
+      slimStats.shaders++;
+      slimStats.shaderMB += (size.get(s) || 0) / 1048576;
+    }
+    deleteShader.call(gl, s);
+  };
 }

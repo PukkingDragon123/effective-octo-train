@@ -206,8 +206,8 @@ export class HandRig {
 const _d = new THREE.Quaternion(), _d2 = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
 
 /**
- * Same controls as HandRig (setCurl, spreadT, wristBend, twitch) on the scanned and re-sculpted hand
- * `public/assets/creatures/giantHand.glb` (tools/blender/creatures/giantHand_build.py). Same axes and unit: palm
+ * Same controls as HandRig (setCurl, spreadT, wristBend, twitch) on the sculpted, starved hand
+ * `public/assets/creatures/giantHand.glb` (tools/blender/creatures/giantHand_sculpt.py). Same axes and unit: palm
  * length 1, wrist at the origin, fingers +Y, palm +Z, thumb +X. `mesh` is the object to place and scale;
  * `anchor` follows the wrist bone (attach what the hand holds to it); both are valid before the file has loaded.
  */
@@ -222,7 +222,7 @@ function skinGrain() {
 }
 export class GlbHandRig {
   constructor(opts = {}) {
-    this.m = new MonsterGLB(opts.id || 'giantHand', { lodDist: opts.lodDist ?? 45, boundScale: 2, materials: { skin: { sss: 0.35, wet: 0.35, atmoRim: 0.5, detailMap: skinGrain(), detailRepeat: 7, detailStrength: 0.55, ...(opts.skin || {}) } } });
+    this.m = new MonsterGLB(opts.id || 'giantHand', { lodDist: opts.lodDist ?? 45, boundScale: 2, materials: { skin: { sss: 0.16, wet: 0.2, atmoRim: 0.35, detailMap: skinGrain(), detailRepeat: 9, detailStrength: 0.5, ...(opts.skin || {}) } } });
     this.mesh = this.m.root;
     this.anchor = new THREE.Group();
     this.mesh.add(this.anchor);

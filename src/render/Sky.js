@@ -173,7 +173,7 @@ void main() {
   float clearSky = smoothstep(0.02, 0.25, y);
   float st = starLayer(rd, 260.0, 0.986, dlbTime) * 0.7 + starLayer(rd, 120.0, 0.993, dlbTime * 0.7) * 1.6;
   vec3 mwAxis = normalize(vec3(0.35, 0.55, -0.76));
-  float mw = exp(-pow(dot(rd, mwAxis) * 3.2, 2.0)) * (0.4 + 0.6 * dlbFbm2(rd.xz / (abs(y) + 0.6) * 3.0));
+  float mw = exp(-pow(abs(dot(rd, mwAxis) * 3.2), 2.0)) * (0.4 + 0.6 * dlbFbm2(rd.xz / (abs(y) + 0.6) * 3.0));
   vec3 stars = vec3(0.85, 0.9, 1.0) * st * 0.9 + vec3(0.06, 0.07, 0.1) * mw * 0.18;
   // moon disc with phase + halo
   float cm = dot(rd, uMoonDirS);

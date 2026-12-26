@@ -65,7 +65,7 @@ export class GeoBuilder {
 
 /**
  * Tube along pts [{x,y,z,r}] with parallel-transport frames.
- * o: { radial, uMeters=1.1 (bark tile width), vMeters=1.6, color(i, t, y) -> [r,g,b], rFn(i, ang, r) -> r, cap }
+ * o: { radial, uMeters=1.1 (bark tile width), vMeters=1.6, color(i, t, y) -> [r,g,b], rFn(i, ang, r) -> r, yFn(t, ang) -> height offset, cap }
  */
 export function addTube(B, pts, o = {}) {
   const n = pts.length;
@@ -95,7 +95,7 @@ export function addTube(B, pts, o = {}) {
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const dx = N.x * ca + Bn.x * sa, dy = N.y * ca + Bn.y * sa, dz = N.z * ca + Bn.z * sa;
       const r = o.rFn ? o.rFn(i, ang, p.r, p) : p.r;
-      B.v(p.x + dx * r, p.y + dy * r, p.z + dz * r, dx, dy, dz, (j / radial) * uRep, vAcc, col[0], col[1], col[2]);
+      B.v(p.x + dx * r, p.y + dy * r + (o.yFn ? o.yFn(t, ang) : 0), p.z + dz * r, dx, dy, dz, (j / radial) * uRep, vAcc, col[0], col[1], col[2]);
     }
   }
   const row = radial + 1;
@@ -361,10 +361,10 @@ export function meshSkeleton(skel, lod = 0, single = false) {
     if (br.radial) radial = br.radial;
     if (lod >= 1) radial = Math.max(3, Math.round(radial * 0.5));
     let pts = br.pts;
-    if (lod >= 1 && (pts.length > 4 || br0.level === 3)) pts = pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1);
+    if (lod >= 1 && (pts.length > 4 || br0.far)) pts = pts.filter((_, i) => i % (br0.far ? 3 : 2) === 0 || i === pts.length - 1);
     // thin stalks stay about a pixel wide in the distance instead of breaking into dashes
     if (lod >= 1 && br.mat === 'stem' && r0 < 0.03) pts = pts.map((q) => ({ ...q, r: Math.max(q.r, 0.017) }));
-    addTube(builders[br.mat || 'bark'], pts, { radial, color: br.color, rFn: br.rFn, uMeters: br.uMeters, vMeters: br.vMeters, cap: br.cap });
+    addTube(builders[br.mat || 'bark'], pts, { radial, color: br.color, rFn: br.rFn, yFn: br.yFn, uMeters: br.uMeters, vMeters: br.vMeters, cap: br.cap });
   }
   const shade = skel._shade === undefined ? (skel._shade = skel.noShade ? null : crownShade(skel)) : skel._shade;
   const crownC = skel.crownC || V(0, 1, 0);
@@ -380,7 +380,7 @@ export function meshSkeleton(skel, lod = 0, single = false) {
     else addCard(builders.leaves, lod >= 1 && thin ? { ...lf, s: (lf.s ?? 1) * LOD1_GROW } : lf, crownC, lod >= 1, lf.free ? null : shade, w);
   }
   for (const bl of skel.blossoms || []) addBlossom(builders.stem, bl, lod);
-  (skel.flaps || []).forEach((rows, i) => (!lod || i % 2) && addFlap(builders.stem, lod ? rows.filter((_, j) => j % 2) : rows));
+  if (!lod) for (const rows of skel.flaps || []) addFlap(builders.stem, rows);
   return {
     bark: builders.bark.build(),
     banyanBark: builders.banyanBark.build(),
@@ -570,7 +570,8 @@ function liana(rng, skel, q, gx, gz, r) {
 function hangFrom(rng, skel, q, card, s = 1, floor = 5.2) {
   const h = CARDS[card][5], room = q.y - q.r - floor;
   if (room < h * 0.35) return;
-  const k = Math.min(s * (0.8 + rng() * 0.4), room / h), a = rng() * TAU;
+  // the curtain hangs along its limb (random on upright stems)
+  const k = Math.min(s * (0.8 + rng() * 0.4), room / h), a0 = rng() * TAU, a = q.dir && Math.hypot(q.dir.x, q.dir.z) > 0.35 ? Math.atan2(q.dir.z, q.dir.x) + Math.PI / 2 + (a0 / TAU - 0.5) * 0.4 : a0;
   skel.leaves.push({ p: V(q.x, q.y - q.r * 0.6, q.z), d: V(0, 1, 0), n: horiz(a), card, s: k, tint: shadeTint(rng, 0.95, 0.25), fold: 0.12, bend: 0.25, ny: 1, near: true, free: true });
 }
 /** Bird's-nest / basket ferns sitting on a limb. */
@@ -942,9 +943,10 @@ function banana(rng, opts) {
       const q = atHeight(core, -0.25 + (top + 0.25) * (i / m));
       pts.push({ x: q.x, y: q.y, z: q.z, r: q.r * rk * (1 + 0.3 * Math.exp(-Math.max(0, q.y) / 0.2)) });
     }
-    const lip = k < nSh - 1 ? 0.1 + 0.16 * dry : 0;
+    const lip = k < nSh - 1 ? 0.06 + 0.1 * dry : 0, slant = Math.min(0.42, (1.5 * (top + 0.25)) / m);
     skel.branches.push({
       pts, level: 0, mat: 'stem', radial: 10, vMeters: 0.55, uMeters: 0.3, noCollar: true,
+      yFn: lip ? (t, ang) => -slant * t * t * t * (0.5 + 0.5 * Math.cos(ang - seam)) : null, // the rim runs obliquely round the stem
       rFn: (i, ang, r, q) => {
         const f = (((ang - seam) / TAU) % 1 + 1) % 1, t = i / m;
         return r * (1 + 0.13 * f + 0.02 * Math.sin(ang * 5 + q.y * 4 + k) + (dry > 0.3 ? 0.035 * Math.sin(ang * 11 + q.y * 9) : 0) + lip * Math.pow(t, 8) * (0.4 + f));
@@ -979,7 +981,7 @@ function banana(rng, opts) {
       const e = 1.42 + (el1 - 1.42) * (deadL ? smooth(0.25, 0.6, f) : smooth(0, 1, f));
       if (i < n) p.addScaledVector(V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e)), L / n);
     }
-    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 4, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
+    skel.branches.push({ pts, level: 2, far: true, mat: 'stem', radial: 4, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
     if (deadL) {
       const len = Math.min(p.y - 0.12, range(rng, 1.3, 1.9) * sc), spine = [], sides = [], tw = (rng() - 0.5) * 1.4;
       for (let i = 0; i <= 6; i++) {
@@ -1018,7 +1020,7 @@ function banana(rng, opts) {
           const rr = 0.035 * sc + t * L * 0.75;
           pts.push({ x: q.x + radial.x * rr, y: q.y - 0.02 + t * t * L * 0.9, z: q.z + radial.z * rr, r: (0.016 + 0.006 * Math.sin(t * Math.PI)) * sc * (t > 0.85 ? 0.6 : 1) });
         }
-        skel.branches.push({ pts, level: 3, mat: 'stem', radial: 4, noCollar: true, color: () => [0.17 + rng() * 0.04, 0.24, 0.07] });
+        skel.branches.push({ pts, level: 3, far: true, mat: 'stem', radial: 4, noCollar: true, color: () => [0.17 + rng() * 0.04, 0.24, 0.07] });
       }
     }
   }
@@ -1039,11 +1041,15 @@ function fernPlant(rng, opts) {
       tr.push({ x: q.x, y: q.y, z: q.z, r: q.r * (1 + 0.8 * Math.exp(-Math.max(0, q.y) / 0.35)) });
     }
     const top = tr[m], ph = rng() * TAU;
-    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 12, uMeters: 0.12, vMeters: 0.3, color: (i, t, y) => { const k = (0.5 + 0.5 * clamp01(y / 0.7)) * (0.75 + 0.5 * Math.abs(Math.sin(i * 2.4 + ph))); return [0.1 * k, 0.062 * k, 0.035 * k]; }, rFn: (i, a, r) => r * (1 + 0.1 * Math.sin(a * 5 + i * 2.1) + 0.09 * Math.sin(a * 7 - i * 1.3 + ph) + 0.08 * Math.sin(i * 2.7 + a * 2)) });
-    for (let i = 0, k = Math.round(H * 26); i < k; i++) { // frond bases, broken off short
-      const t = (i + 0.5) / k, q = atHeight(tr, 0.06 + (H - 0.1) * t), a = i * GOLDEN + ph, o = horiz(a), l = range(rng, 0.035, 0.095) * (0.6 + 0.6 * t) * sc, r = range(rng, 0.011, 0.018) * sc, c = range(rng, 0.7, 1.3), z = q.r * 0.86;
-      const e = range(rng, 0.7, 1.15), b = V(q.x + o.x * z, q.y, q.z + o.z * z), d = V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e));
-      skel.branches.push({ pts: [{ x: b.x, y: b.y, z: b.z, r: r * 1.5 }, { x: b.x + d.x * l * 0.6, y: b.y + d.y * l * 0.6, z: b.z + d.z * l * 0.6, r }, { x: b.x + d.x * l, y: b.y + d.y * l * 1.1, z: b.z + d.z * l, r: r * 0.55 }], level: 9, mat: 'stem', radial: 4, noCollar: true, cap: true, color: (j) => (j === 2 ? [0.2 * c, 0.135 * c, 0.075 * c] : [0.085 * c, 0.055 * c, 0.032 * c]) });
+    skel.branches.push({ pts: tr, level: 0, mat: 'bark', radial: 12, uMeters: 0.2, vMeters: 0.42, color: (i, t, y) => { const k = (0.45 + 0.55 * clamp01(y / 0.7)) * (0.7 + 0.5 * Math.abs(Math.sin(i * 2.4 + ph))); return [0.36 * k, 0.25 * k, 0.17 * k]; }, rFn: (i, a, r) => r * (1 + 0.13 * Math.sin(a * 5 + i * 2.1) + 0.12 * Math.sin(a * 7 - i * 1.3 + ph) + 0.1 * Math.sin(i * 2.7 + a * 2)) });
+    for (let i = 0, k = Math.round(H * 40); i < k; i++) { // frond bases, broken off short
+      const t = (i + 0.5) / k, q = atHeight(tr, 0.04 + (H - 0.06) * t), a = i * GOLDEN + ph, o = horiz(a), l = range(rng, 0.05, 0.12) * (0.7 + 0.5 * t) * sc, r = range(rng, 0.013, 0.024) * sc, c = range(rng, 0.6, 1.3), z = q.r * 0.8;
+      const e = range(rng, 0.75, 1.2), b = V(q.x + o.x * z, q.y, q.z + o.z * z), d = V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e));
+      skel.branches.push({ pts: [{ x: b.x, y: b.y, z: b.z, r: r * 1.6 }, { x: b.x + d.x * l, y: b.y + d.y * l, z: b.z + d.z * l, r: r * 0.7 }], level: 9, mat: 'stem', radial: 4, noCollar: true, cap: true, uMeters: 0.06, vMeters: 0.2, color: (j) => (j ? [0.15 * c, 0.1 * c, 0.055 * c] : [0.06 * c, 0.038 * c, 0.022 * c]) });
+    }
+    for (let i = 0, k = Math.round(H * 7); i < k; i++) { // the mantle of root fibres (scanned roots), over and between them
+      const y = Math.max(0.3, H * ((i + 0.6) / k)), q = atHeight(tr, y), o = horiz(i * GOLDEN * 1.7 + ph), s2 = range(rng, 0.24, 0.34) * sc, z = q.r * 1.08 + 0.012;
+      skel.leaves.push({ p: V(q.x + o.x * z, y, q.z + o.z * z), d: V((rng() - 0.5) * 0.16, 1, (rng() - 0.5) * 0.16), n: o.clone(), card: 'roots', s: Math.min(s2, (y + 0.05) / CARDS.roots[5]), wrapR: q.r + 0.03, tint: shadeTint(rng, 0.42, 0.4), bend: 0.2, free: true, near: true });
     }
     for (let i = 0; i < n + 8; i++) {
       const dead = i >= n, t = i / n, dt = (i - n) / 8;

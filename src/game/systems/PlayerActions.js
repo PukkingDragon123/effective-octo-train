@@ -546,14 +546,15 @@ export class PlayerActions {
     const G = this._paperGroup;
     // the path: shirt pocket (low right, folded) -> lifted -> unfolded -> the reading hold
     const lift = smoothstep(0.25, 0.6, a), hold = smoothstep(0.75, 1, a);
-    const f = 0.15 + 0.15 * lift + 0.03 * hold, u = -0.4 + 0.22 * lift + 0.16 * hold, r = 0.11 - 0.05 * lift - 0.054 * hold;
+    const T = this.inTaxi ? hold : 0; // behind the wheel it is held closer and higher: the rim (0.25 m away) would cover the last rule
+    const f = 0.15 + 0.15 * lift + 0.03 * hold - 0.105 * T, u = -0.4 + 0.22 * lift + 0.16 * hold + 0.05 * T, r = 0.11 - 0.05 * lift - 0.054 * hold;
     // breathing sway and a tremble (worse while a new line writes itself)
     this._shiver = Math.max(0, (this._shiver || 0) - dt * 0.25);
     const tr = (0.0006 + this._shiver * 0.004) * hold;
     const breath = Math.sin(t * 1.6) * 0.0035 * (0.3 + 0.7 * hold);
     G.position.copy(cam.position).addScaledVector(fwd, f).addScaledVector(up, u + breath + Math.sin(t * 37) * tr).addScaledVector(right, r + Math.sin(t * 0.7) * 0.0015 * hold + Math.sin(t * 41 + 1) * tr);
     G.quaternion.copy(cam.quaternion);
-    _e.set(-1.25 + 1.15 * smoothstep(0.2, 0.95, a) + Math.sin(t * 0.9) * 0.008 * hold, -0.35 * (1 - lift) + Math.sin(t * 0.53) * 0.01 * hold, 0.3 * (1 - hold) + 0.025 + Math.sin(t * 0.61) * 0.006 * hold);
+    _e.set(-1.25 + 1.15 * smoothstep(0.2, 0.95, a) + Math.sin(t * 0.9) * 0.008 * hold - 0.12 * T, -0.35 * (1 - lift) + Math.sin(t * 0.53) * 0.01 * hold, 0.3 * (1 - hold) + 0.025 + Math.sin(t * 0.61) * 0.006 * hold);
     G.quaternion.multiply(_q.setFromEuler(_e));
     // the folds open: the horizontal crease first, then the vertical one (closing in reverse)
     this._setFold(smoothstep(0.62, 0.86, a), smoothstep(0.5, 0.7, a));

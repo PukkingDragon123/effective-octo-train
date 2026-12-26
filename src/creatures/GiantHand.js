@@ -1,6 +1,7 @@
-// The gigantic ghostly hand at ศาลเจ้ามารวย: a real scanned hand, starved, elongated and re-sculpted
-// (public/assets/creatures/giantHand.glb, ×2.5–4.5), that rises out of the ground mist with twitching, hyper-extended fingers, then closes around a person
-// (or the taxi) and drags it down into the fog. Also used by A's menu incident.
+// The gigantic ghostly hand at ศาลเจ้ามารวย: a sculpted human hand, starved, elongated and drawn out
+// (public/assets/creatures/giantHand.glb, ×2.5–4.5), that breaks up through the ground with twitching, hyper-extended fingers, then closes around a
+// person (or the taxi) and drags it down. The torn ground around the wrist (giantHandGround.glb) is dressed with the game's own road and soil
+// photographs, so it matches the road it broke. Also used by A's menu incident.
 //   const h = createGiantHand({ scale: 3.2 }); scene.add(h.root); h.root.position.copy(ground);
 //   await h.rise(4); await h.grab(person.root, { height: 1.7 }); // grab sinks back by default
 import * as THREE from 'three';
@@ -8,6 +9,8 @@ import { audio } from '../audio/index.js';
 import { lightPool, particles, postfx } from '../render/index.js';
 import { cameraRig } from '../core/CameraRig.js';
 import { engine } from '../core/Engine.js';
+import { tex } from '../textures/index.js';
+import { MonsterGLB } from './MonsterGLB.js';
 import { GlbHandRig } from './hand.js';
 import { Entity, animate, sleep, easeOut, easeIn, easeInOut, noise, worldPos, clamp } from './util.js';
 
@@ -26,6 +29,7 @@ export class GiantHand extends Entity {
     this.hand.mesh.scale.setScalar(this.S);
     this.wristHeight = opts.wristHeight ?? 0.35 * this.S;
     this.sunkY = -(this.forearm + 1.7) * this.S;
+    this.torn = opts.torn === false ? null : this._tornGround();
     this.pivot.position.y = this.sunkY;
     this.hand.setCurl(1, 100);
     this.risen = 0;
@@ -41,8 +45,36 @@ export class GiantHand extends Entity {
     this.hand.mesh.visible = false;
   }
 
+  /** Slabs of road crust and heaved earth around the arm: they lift as the hand comes up and stay broken. */
+  _tornGround() {
+    const g = new MonsterGLB('giantHandGround', {
+      lodDist: 40,
+      materials: {
+        crust: { map: tex('asphalt'), normalMap: tex('asphalt_normal'), roughness: 0.8, wet: 0.35, puddles: 0, vertexColors: true },
+        soil: { map: tex('soil'), normalMap: tex('soil_normal'), color: 0x9a8a78, roughness: 0.95, wet: 0.45, puddles: 0, vertexColors: true },
+      },
+    });
+    g.root.name = 'tornGround';
+    g.root.visible = false;
+    this.root.add(g.root);
+    this._broke = 0;
+    return g;
+  }
+  _break(k) {
+    if (!this.torn) return;
+    // the crust gives way first, then heaves to its full height with the arm
+    this._broke = Math.max(this._broke, k);
+    const b = this._broke, r = this.torn.root, w = Math.min(1, 0.55 + b * 0.6), h = 0.05 + 0.95 * b * b * (3 - 2 * b);
+    r.visible = b > 0.02;
+    r.scale.set(this.S * w, this.S * h, this.S * w);
+  }
+
   step(dt) {
     this.hand.update(dt);
+    if (this.torn) {
+      this.torn.step(dt);
+      this._break(clamp(this.risen * 1.6, 0, 1));
+    }
     // slow living sway + tremor (bigger while closing / lifting)
     const t = this.time;
     const a = this.risen;
@@ -141,6 +173,7 @@ export class GiantHand extends Entity {
     const local = parent.worldToLocal(spot.clone());
     this.root.position.set(local.x, parent.worldToLocal(tp.clone()).y, local.z);
     this.root.rotation.set(0, Math.atan2(n.x, n.z), 0);
+    this._broke = 0; // (it comes up in a new place)
     const wristY = height + 0.06 * S - 0.98 * S;
     // burst up with the fingers flung open
     this.hand.setCurl({ i: -0.22, m: -0.25, r: -0.2, p: -0.15, t: -0.1 }, 6);
@@ -217,6 +250,7 @@ export class GiantHand extends Entity {
     this._stopFx();
     this.light?.remove();
     this.hand.dispose();
+    this.torn?.dispose();
     super.dispose();
   }
 }
