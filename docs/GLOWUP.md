@@ -13,6 +13,11 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
   no smooth wax skin, no hard-cut hair edges, no visible polygon corners in a silhouette within 5 m.
 - Texel density: held in the hand or face-filling 2K; within 3 m 1K; roadside 512. Base colour in the real range (skin about
   0.25-0.55, black cloth never below 0.03). Metals only where there is metal.
+- **Matte** (owner: "I hate the weird shiny surface"): opaque surfaces have a roughness floor in the renderer (0.62, metal 0.42,
+  skin 0.44). Only glass, liquids, eyes, mirrors, puddles and wet blood may shine (`gloss: 0..1` in paintedMaterial).
+- **Crisp, and more texture**: detail comes from sharp photo textures, worn and dirty like a good indie horror game. Motion
+  blur is on for real movement only; the cabin stays sharp and nothing else blurs.
+- **No brand on any item**: no names, logos or label text on goods, tools or tins. A plain photo or bare material.
 - Neutral moonlight, warm lamps. No green cast, neon, blur, vignette or ornamental patterns. Dark but readable.
 - Never draw 2D art in code: photos, scans, licensed models only (CC0 / CC BY, credited). Text is set in the game fonts.
 
@@ -86,8 +91,8 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): gore = `a02bd05ca53a124af`, goods = `af0b6aedde9c28740`,
-cabin (inside of the taxi), coop (docs/COOP.md). **Message nobody else:** a message restarts a stopped agent.
+Running now, four people at most (owner: save tokens): gore = `a02bd05ca53a124af`, motion = `a0cc6e84ab4ccb526`,
+cabin (inside of the taxi, more texture on the whole car) = `aee90f59297eb2558`, coop (docs/COOP.md) = `a3453c4a159872d84`. **Message nobody else:** a message restarts a stopped agent.
 humans, car, gameplay, economy and congee are done. If you need something of theirs, use what is in the repo now.
 
 ## 7. Queue (one at a time, when one of the four places is free)

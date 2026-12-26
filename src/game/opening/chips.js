@@ -1,5 +1,5 @@
 // A bag of crisps on Ah Kong's table (first night, waiting for him): a crinkled foil pillow bag
-// (crimped seals, wrinkles, an original label: กรุบกรอบ รสสาหร่าย), picked up with interact and held
+// (crimped seals, wrinkles, a photo print without any brand), picked up with interact and held
 // low in view (Ton's right hand reaches for it and stays on it); each further interact eats one:
 // the bag comes up to the mouth, a crisp goes in, a crunch (synthesised: dry cracks + the jaw) and
 // a few crumbs fall to the floor.
@@ -12,7 +12,6 @@ import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { clamp, smoothstep, easeInOut, makeRng, noise } from '../../core/math.js';
 import { paintedMaterial } from '../../render/index.js';
-import { FONTS } from '../../ui/fonts.js';
 import { sfx, ground } from './common.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -55,113 +54,14 @@ function bagGeometry() {
   return geo;
 }
 
-/** Label art: an original fictional brand on green foil (front) and the small print (back). */
+/** The bag is only a photo of what is in it (no name, no words), the same on both sides. */
 function bagTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 360;
-  const x = c.getContext('2d');
-  const rng = makeRng(2468);
-  for (const ox of [0, 256]) {
-    const gr = x.createLinearGradient(ox, 0, ox + 256, 360);
-    gr.addColorStop(0, ox ? '#2c6a3e' : '#1d5a32');
-    gr.addColorStop(0.5, ox ? '#3c8450' : '#2f7d45');
-    gr.addColorStop(1, '#174a2a');
-    x.fillStyle = gr;
-    x.fillRect(ox, 0, 256, 360);
-    // foil crinkle glints
-    for (let i = 0; i < 70; i++) {
-      x.strokeStyle = `rgba(230,255,235,${0.04 + rng() * 0.1})`;
-      x.lineWidth = 0.6 + rng() * 1.6;
-      const px = ox + rng() * 256, py = rng() * 360;
-      x.beginPath();
-      x.moveTo(px, py);
-      x.lineTo(px + (rng() - 0.5) * 50, py + (rng() - 0.5) * 30);
-      x.stroke();
-    }
-    // silver seal bands
-    for (const y0 of [0, 324]) {
-      x.fillStyle = '#b9bdb4';
-      x.fillRect(ox, y0, 256, 36);
-      x.fillStyle = 'rgba(60,60,60,0.35)';
-      for (let k = 0; k < 64; k++) x.fillRect(ox + k * 4, y0, 1.5, 36);
-    }
-  }
-  // front: a painted heap of crisps, the name, the flavour ribbon
-  for (let i = 0; i < 16; i++) {
-    const cx = 128 + (rng() - 0.5) * 150, cy = 222 + (rng() - 0.3) * 50;
-    x.save();
-    x.translate(cx, cy);
-    x.rotate(rng() * 3);
-    const gg = x.createRadialGradient(-6, -4, 2, 0, 0, 30);
-    gg.addColorStop(0, '#f6d27a');
-    gg.addColorStop(1, '#b97c2a');
-    x.fillStyle = gg;
-    x.beginPath();
-    x.ellipse(0, 0, 26 + rng() * 10, 15 + rng() * 6, 0, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = 'rgba(40,70,30,0.55)';
-    for (let k = 0; k < 5; k++) x.fillRect((rng() - 0.5) * 30, (rng() - 0.5) * 14, 3, 2); // seaweed flecks
-    x.restore();
-  }
-  x.textAlign = 'center';
-  x.lineJoin = 'round';
-  x.font = `700 58px ${FONTS.sign}`;
-  x.lineWidth = 9;
-  x.strokeStyle = '#3a1a08';
-  x.strokeText('กรุบกรอบ', 128, 108);
-  x.fillStyle = '#ffd23a';
-  x.fillText('กรุบกรอบ', 128, 108);
-  x.fillStyle = '#c42a1e';
-  x.beginPath();
-  x.moveTo(36, 128);
-  x.lineTo(220, 128);
-  x.lineTo(208, 150);
-  x.lineTo(220, 172);
-  x.lineTo(36, 172);
-  x.lineTo(48, 150);
-  x.closePath();
-  x.fill();
-  x.font = `700 30px ${FONTS.sign}`;
-  x.fillStyle = '#fff6e0';
-  x.fillText('รสสาหร่าย', 128, 162);
-  x.font = `700 20px ${FONTS.sign}`;
-  x.fillStyle = '#f2ead2';
-  x.fillText('๓๕ กรัม', 206, 310);
-  // back: small print
-  x.textAlign = 'left';
-  x.fillStyle = 'rgba(240,240,225,0.85)';
-  x.font = `700 18px ${FONTS.sign}`;
-  x.fillText('ส่วนประกอบ', 276, 66);
-  for (let r = 0; r < 11; r++) {
-    x.fillStyle = 'rgba(235,240,225,0.55)';
-    x.fillRect(276, 84 + r * 16, 120 + rng() * 90, 5);
-  }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.TextureLoader().load('assets/textures/printed/snack_bag__corn.webp');
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(2, 0.96); // one photo per side, inside its torn edge
+  tex.offset.y = 0.02;
   tex.anisotropy = 8;
-  // owner: the pack shows a REAL photo (the CC0 stock snack-bag print), not a painted one.
-  // Front and back panels get the photo between the crimped silver seals; the painted
-  // version above only shows until the image arrives.
-  const img = new Image();
-  img.onload = () => {
-    for (const ox of [0, 256]) {
-      x.save();
-      x.beginPath();
-      x.rect(ox, 36, 256, 288);
-      x.clip();
-      const s = Math.max(256 / img.width, 288 / img.height);
-      const w = img.width * s, h = img.height * s;
-      x.drawImage(img, ox + (256 - w) / 2, 36 + (288 - h) / 2, w, h);
-      if (ox) {
-        x.fillStyle = 'rgba(10,10,10,0.35)'; // the back panel sits a little darker
-        x.fillRect(ox, 36, 256, 288);
-      }
-      x.restore();
-    }
-    tex.needsUpdate = true;
-  };
-  img.src = 'assets/textures/printed/snack_bag__corn.webp';
   return tex;
 }
 
@@ -232,7 +132,7 @@ function crunch(volume) {
 // ------------------------------------------------------------------------------ the bag
 export function createChips(stage, opts = {}) {
   const geo = bagGeometry();
-  const mat = paintedMaterial({ map: bagTexture(), roughness: 0.3, metalness: 0.35, brush: 0.15, side: THREE.DoubleSide, name: 'chips_bag' });
+  const mat = paintedMaterial({ map: bagTexture(), roughness: 0.62, metalness: 0, brush: 0.15, side: THREE.DoubleSide, name: 'chips_bag' });
   const bag = new THREE.Mesh(geo, mat);
   bag.castShadow = bag.receiveShadow = true;
   const root = new THREE.Group();

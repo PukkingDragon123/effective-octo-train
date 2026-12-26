@@ -52,7 +52,6 @@ required; credited anyway), packed by `tools/assets/pack_polyhaven.mjs`. Only th
 | tree_stump_02 | Tree Stump 02 | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/tree_stump_02 |
 | wall_clock | Wall Clock | PierreB3D | CC0 1.0 | https://polyhaven.com/a/wall_clock |
 | portable_cassette_player | Portable Cassette Player | Mateusz Sadek | CC0 1.0 | https://polyhaven.com/a/portable_cassette_player |
-| long_life_food | Long Life Food | Mia Pecina Zorko | CC0 1.0 | https://polyhaven.com/a/long_life_food |
 | multi_cleaner_bottle | Multi Cleaner Bottle | James Ray Cock | CC0 1.0 | https://polyhaven.com/a/multi_cleaner_bottle |
 | plastic_crate_03 | Plastic Crate 03 | Pacific Penguin | CC0 1.0 | https://polyhaven.com/a/plastic_crate_03 |
 | plastic_container | Plastic Container | PierreB3D | CC0 1.0 | https://polyhaven.com/a/plastic_container |

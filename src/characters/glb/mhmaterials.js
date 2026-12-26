@@ -628,6 +628,7 @@ const FRAG_MAP = /* glsl */ `
 const FRAG_ROUGH = /* glsl */ `
   roughnessFactor = mhRough;
   roughnessFactor = mix(roughnessFactor, 0.14, glbBloodWet);
+  dlbGloss = glbBloodWet;
 `;
 
 // bump from a bind-space height (Mikkelsen's surface gradient, no tangents needed)

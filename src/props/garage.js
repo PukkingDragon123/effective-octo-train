@@ -74,10 +74,10 @@ export function fillShelf(k, x0, y, z0, w, d, rng, theme = 'mixed') {
     // real (CC0) tins / cleaner bottles / rusty cans when the models are loaded
     const ra = rng();
     if (ra < 0.3 && x < x0 + w - 0.24) {
-      let pick = ['can_rusted', 'oil_tin', 'cleaner_tin_01', 'multi_cleaner_5_litre', 'jug_01', 'multi_cleaner_bottle', 'long_life_food'][Math.floor(rng() * (theme === 'parts' ? 3 : 7))];
-      if (pick === 'long_life_food' && x > x0 + w - 0.5) pick = 'multi_cleaner_bottle';
-      const fit = { can_rusted: { h: 0.12 + rng() * 0.05 }, oil_tin: { h: 0.2 }, cleaner_tin_01: { h: 0.13 }, multi_cleaner_5_litre: { h: 0.26 }, jug_01: { h: 0.17 }, multi_cleaner_bottle: { h: 0.26 }, long_life_food: { w: 0.42 } }[pick];
-      const wid = { can_rusted: 0.12, oil_tin: 0.13, cleaner_tin_01: 0.1, multi_cleaner_5_litre: 0.21, jug_01: 0.24, multi_cleaner_bottle: 0.1, long_life_food: 0.44 }[pick];
+      let pick = ['can_rusted', 'oil_tin', 'cleaner_tin_01', 'multi_cleaner_5_litre', 'jug_01', 'multi_cleaner_bottle', 'plastic_bottle_gallon'][Math.floor(rng() * (theme === 'parts' ? 3 : 7))];
+      if (pick === 'plastic_bottle_gallon' && x > x0 + w - 0.3) pick = 'multi_cleaner_bottle';
+      const fit = { can_rusted: { h: 0.12 + rng() * 0.05 }, oil_tin: { h: 0.2 }, cleaner_tin_01: { h: 0.13 }, multi_cleaner_5_litre: { h: 0.26 }, jug_01: { h: 0.17 }, multi_cleaner_bottle: { h: 0.26 }, plastic_bottle_gallon: { h: 0.28 } }[pick];
+      const wid = { can_rusted: 0.12, oil_tin: 0.13, cleaner_tin_01: 0.1, multi_cleaner_5_litre: 0.21, jug_01: 0.24, multi_cleaner_bottle: 0.1, plastic_bottle_gallon: 0.18 }[pick];
       if (useAsset(k, pick, { p: [x + wid / 2, y, zj], r: [(rng() - 0.5) * 0.05, (rng() - 0.5) * 1.6, (rng() - 0.5) * 0.05] }, { fit, w: { dust: 0.5, grime: 0.15 } })) {
         x += wid * (0.75 + rng() * 0.35); // hand-placed: things crowd and overlap
         continue;
@@ -409,7 +409,7 @@ function proceduralGarage(opts = {}) {
     useAsset(k, 'small_plastic_torch', { p: [bx + 1.15, 0.93, bz + 0.12], r: 1.2 }, { w: { dust: 0.3 } });
     layTool(k, 'tongue_groove_pliers', [bx - 0.62, 0.93, bz - 0.22], 2.6, { w: { grime: 0.2 } });
     // groceries Ah Kong keeps by the radio + a storage bin under the bench (CC0 Poly Haven)
-    useAsset(k, 'long_life_food', { p: [bx - 0.72, 0.93, bz + 0.15], r: 0.1 }, { fit: { w: 0.4 }, w: { dust: 0.3, grime: 0.1 } });
+    useAsset(k, 'oil_tin', { p: [bx - 0.72, 0.93, bz + 0.15], r: 0.1 }, { fit: { h: 0.2 }, w: { dust: 0.3, grime: 0.1 } });
     useAsset(k, 'plastic_container', { p: [bx + 0.35, 0, bz + 0.02], r: 0.04 }, { fit: { w: 0.7 }, w: { dust: 0.6, grime: 0.3 } });
   });
   // calendar (signTex) + framed painting + family photo on the back wall

@@ -11,9 +11,7 @@ export const PRINTED_CATALOGUE = {
    "missing",
    "temple_fair",
    "election",
-   "lottery",
-   "drink",
-   "balm"
+   "lottery"
   ],
   "decal": true,
   "size": [
@@ -62,18 +60,6 @@ export const PRINTED_CATALOGUE = {
     {
      "variant": "drink"
     }
-   ],
-   "drink": [
-    "poster",
-    {
-     "variant": "drink"
-    }
-   ],
-   "balm": [
-    "poster",
-    {
-     "variant": "balm"
-    }
    ]
   },
   "sizes": {
@@ -102,14 +88,6 @@ export const PRINTED_CATALOGUE = {
     0.7
    ],
    "lottery": [
-    0.5,
-    0.7
-   ],
-   "drink": [
-    0.5,
-    0.7
-   ],
-   "balm": [
     0.5,
     0.7
    ]

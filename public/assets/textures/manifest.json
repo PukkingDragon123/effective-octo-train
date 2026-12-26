@@ -34,12 +34,12 @@
   },
   "betel_pack:nokkaew": {
    "aspect": 1.0,
-   "bytes": 65524,
+   "bytes": 132670,
    "decal": false,
    "file": "printed/betel_pack__nokkaew.webp",
    "px": [
-    384,
-    384
+    940,
+    940
    ],
    "shape": "rect",
    "size": [
@@ -81,12 +81,12 @@
   },
   "candle_pack:dokbua": {
    "aspect": 1.4,
-   "bytes": 90162,
+   "bytes": 61778,
    "decal": false,
    "file": "printed/candle_pack__dokbua.webp",
    "px": [
-    448,
-    320
+    1024,
+    731
    ],
    "shape": "rect",
    "size": [
@@ -96,12 +96,12 @@
   },
   "cigarette_pack:khwanthian": {
    "aspect": 0.7143,
-   "bytes": 51932,
+   "bytes": 37376,
    "decal": false,
    "file": "printed/cigarette_pack__khwanthian.webp",
    "px": [
-    320,
-    448
+    731,
+    1024
    ],
    "shape": "rect",
    "size": [
@@ -111,12 +111,12 @@
   },
   "cigarette_pack:plaifah": {
    "aspect": 0.7143,
-   "bytes": 66122,
+   "bytes": 36430,
    "decal": false,
    "file": "printed/cigarette_pack__plaifah.webp",
    "px": [
-    320,
-    448
+    530,
+    742
    ],
    "shape": "rect",
    "size": [
@@ -126,12 +126,12 @@
   },
   "drink_label:energy": {
    "aspect": 2.6667,
-   "bytes": 131274,
+   "bytes": 116346,
    "decal": false,
    "file": "printed/drink_label__energy.webp",
    "px": [
-    768,
-    288
+    1024,
+    384
    ],
    "shape": "rect",
    "size": [
@@ -141,12 +141,12 @@
   },
   "drink_label:energy_red": {
    "aspect": 2.6667,
-   "bytes": 117920,
+   "bytes": 88170,
    "decal": false,
    "file": "printed/drink_label__energy_red.webp",
    "px": [
-    768,
-    288
+    1024,
+    384
    ],
    "shape": "rect",
    "size": [
@@ -156,12 +156,12 @@
   },
   "drink_label:soda_green": {
    "aspect": 2.6667,
-   "bytes": 119384,
+   "bytes": 87950,
    "decal": false,
    "file": "printed/drink_label__soda_green.webp",
    "px": [
-    768,
-    288
+    960,
+    360
    ],
    "shape": "rect",
    "size": [
@@ -171,12 +171,12 @@
   },
   "drink_label:soda_red": {
    "aspect": 2.6667,
-   "bytes": 126270,
+   "bytes": 128142,
    "decal": false,
    "file": "printed/drink_label__soda_red.webp",
    "px": [
-    768,
-    288
+    1024,
+    384
    ],
    "shape": "rect",
    "size": [
@@ -202,12 +202,12 @@
   },
   "incense_box:jetdao": {
    "aspect": 1.6,
-   "bytes": 77260,
+   "bytes": 183634,
    "decal": false,
    "file": "printed/incense_box__jetdao.webp",
    "px": [
-    512,
-    320
+    1024,
+    640
    ],
    "shape": "rect",
    "size": [
@@ -492,12 +492,12 @@
   },
   "noodle_cup:pork": {
    "aspect": 3.0,
-   "bytes": 117842,
+   "bytes": 25704,
    "decal": false,
    "file": "printed/noodle_cup__pork.webp",
    "px": [
-    768,
-    256
+    1024,
+    341
    ],
    "shape": "rect",
    "size": [
@@ -507,12 +507,12 @@
   },
   "noodle_cup:tomyum": {
    "aspect": 3.0,
-   "bytes": 117642,
+   "bytes": 32546,
    "decal": false,
    "file": "printed/noodle_cup__tomyum.webp",
    "px": [
-    768,
-    256
+    984,
+    328
    ],
    "shape": "rect",
    "size": [
@@ -657,44 +657,12 @@
     0.664
    ]
   },
-  "poster:balm": {
-   "alpha": true,
-   "aspect": 0.7143,
-   "bytes": 322102,
-   "decal": true,
-   "file": "printed/poster__balm.webp",
-   "px": [
-    640,
-    896
-   ],
-   "shape": "rect",
-   "size": [
-    0.5,
-    0.7
-   ]
-  },
   "poster:concert": {
    "alpha": true,
    "aspect": 0.7143,
    "bytes": 353186,
    "decal": true,
    "file": "printed/poster__concert.webp",
-   "px": [
-    640,
-    896
-   ],
-   "shape": "rect",
-   "size": [
-    0.5,
-    0.7
-   ]
-  },
-  "poster:drink": {
-   "alpha": true,
-   "aspect": 0.7143,
-   "bytes": 313846,
-   "decal": true,
-   "file": "printed/poster__drink.webp",
    "px": [
     640,
     896
@@ -948,12 +916,12 @@
   "snack_bag:corn": {
    "alpha": true,
    "aspect": 0.7,
-   "bytes": 198424,
+   "bytes": 51168,
    "decal": true,
    "file": "printed/snack_bag__corn.webp",
    "px": [
-    448,
-    640
+    442,
+    632
    ],
    "shape": "rect",
    "size": [
@@ -964,12 +932,12 @@
   "snack_bag:prawn": {
    "alpha": true,
    "aspect": 0.7,
-   "bytes": 191586,
+   "bytes": 84934,
    "decal": true,
    "file": "printed/snack_bag__prawn.webp",
    "px": [
-    448,
-    640
+    606,
+    866
    ],
    "shape": "rect",
    "size": [
@@ -980,12 +948,12 @@
   "snack_bag:squid": {
    "alpha": true,
    "aspect": 0.7,
-   "bytes": 183212,
+   "bytes": 100980,
    "decal": true,
    "file": "printed/snack_bag__squid.webp",
    "px": [
-    448,
-    640
+    538,
+    768
    ],
    "shape": "rect",
    "size": [

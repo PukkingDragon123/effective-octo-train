@@ -549,7 +549,7 @@ def _cat():
     P = (0.5, 0.7)
     for v, fn in (('movie', S.poster_movie), ('movie_2', S.poster_movie2), ('concert', S.poster_concert),
                   ('missing', S.poster_missing), ('temple_fair', S.poster_temple_fair), ('election', S.poster_election),
-                  ('lottery', S.poster_lottery), ('drink', S.poster_drink), ('balm', S.poster_balm)):
+                  ('lottery', S.poster_lottery)):
         fb = ['poster', {'variant': {'movie_2': 'movie', 'missing': 'movie', 'lottery': 'drink'}.get(v, v)}]
         add('poster', v, fn, P, decal=True, fallback=fb)
     add('calendar', 'buddha', lambda s: S.calendar(s, 'buddha_hall', 9, 2526, (0.5, 0.4)), (0.34, 0.51), fallback=['calendar', {}])

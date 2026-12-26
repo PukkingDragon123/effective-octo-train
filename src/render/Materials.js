@@ -255,9 +255,10 @@ const FRAG_ALBEDO = /* glsl */ `
 const FRAG_ROUGHNESS = /* glsl */ `
   roughnessFactor = clamp(roughnessFactor * (1.0 + (dlbB.r - 0.5) * 0.45 * dlbBrushAmt) , 0.03, 1.0);
   roughnessFactor = mix(roughnessFactor, 1.0, dlbDirt * 0.6);
-  roughnessFactor = mix(roughnessFactor, max(roughnessFactor * 0.38, 0.12), dlbWet * 0.85);
+  roughnessFactor = mix(roughnessFactor, max(roughnessFactor * 0.7, 0.45), dlbWet * 0.85);
   roughnessFactor = mix(roughnessFactor, 0.85, dlbMoss * 0.8);
   roughnessFactor = mix(roughnessFactor, 0.035, dlbPuddle);
+  dlbGloss = dlbPuddle;
 `;
 
 const FRAG_NORMAL = /* glsl */ `
@@ -516,6 +517,7 @@ export function paintedMaterial(opts = {}) {
   if (triKey) defines.push('#define DLB_TRIPLANAR');
   if (translucency > 0) defines.push('#define DLB_TRANSLUCENT');
   if (skin) defines.push('#define DLB_SKIN');
+  if (opts.gloss > 0) defines.push(`#define DLB_GLOSS ${Number(opts.gloss).toFixed(2)}`);
   if (pale > 0 || opts.paleCapable) defines.push('#define DLB_PALE');
   if ((opts.headlightBoost ?? 0) > 0) defines.push('#define DLB_HLBOOST');
   if (opts.leafPivot && windMode > 0) defines.push('#define DLB_LEAF_PIVOT');

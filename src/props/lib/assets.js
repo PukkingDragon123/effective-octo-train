@@ -84,7 +84,6 @@ export const PROP_ASSETS = {
   wall_clock: { path: 'polyhaven/wall_clock.glb', shadows: false, dropGlass: true },
   portable_cassette_player: { path: 'polyhaven/portable_cassette_player.glb', shadows: false },
   // food, drink and clutter (polyhaven.com, CC0; fictional labels only): see docs/credits/polyhaven.md
-  long_life_food: { path: 'polyhaven/long_life_food.glb', shadows: false },
   multi_cleaner_bottle: { path: 'polyhaven/multi_cleaner_bottle.glb', shadows: false },
   plastic_crate_03: { path: 'polyhaven/plastic_crate_03.glb', alpha: true },
   plastic_container: { path: 'polyhaven/plastic_container.glb' },

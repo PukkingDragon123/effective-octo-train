@@ -44,7 +44,7 @@ const DECODES = 4; // at the same time
 const READY_MAX = 48 << 20; // decoded bytes that may wait for their upload
 const RANGE = 300; // metres: pictures of things nearer than this are kept, hidden or not; further off only what is drawn
 const KEEP_S = 45; // seconds without need before a picture may leave the GPU
-const BUDGET = { low: 160, medium: 260, high: 620, ultra: 1100 }; // MB of streamed textures on the GPU
+const BUDGET = { low: 160, medium: 340, high: 620, ultra: 1100 }; // MB of streamed textures on the GPU
 const CAP = { low: 512, medium: 1024, high: 2048, ultra: 4096 }; // longest side unless opts.full
 const FULL_NEAR = 12; // metres: opts.full pictures are at full size from here on
 const SCAN_MS = 0.7; // per frame, looking for who needs what
@@ -234,6 +234,8 @@ function limitOf(rec) {
   if (rec.full) return own;
   if (rec.alpha) return Math.min(own, Math.max(2048, CAP[p] ?? 1024));
   if (rec.half && (p === 'low' || p === 'medium') && own > 512) return Math.min(own >> 1, CAP.high);
+  // medium: a surface right in front of the eye may use its 2K picture while there is room for it (crisp up close)
+  if (p === 'medium' && rec.near < 3 && textureStreamStats.gpuMB < BUDGET.medium * 0.8) return Math.min(own, 2048);
   return Math.min(own, CAP[p] ?? 1024);
 }
 /** `px` texels along the longest side -> the size to decode (own size halved a number of times). */

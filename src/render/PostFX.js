@@ -223,8 +223,8 @@ class PostFX {
     const samples = MSAA_BY_PRESET[preset] ?? 2;
     // AO stays in the code but is OFF unless explicitly enabled (owner: no dark contact halos)
     const ao = settings.get('ambientOcclusion') === true;
-    // camera motion blur: on unless the low preset / the player turns it off
-    const mb = settings.get('motionBlur') === true; // opt-in only (owner: no random blur)
+    // camera motion blur: on from the medium preset up (owner); only real movement blurs, the cabin stays sharp
+    const mb = settings.get('motionBlur') === true;
     if (samples !== this._samples || ao !== this._ao || mb !== this._mb) {
       this._samples = samples;
       this._ao = ao;

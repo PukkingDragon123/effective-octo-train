@@ -49,6 +49,45 @@ export function installLightingPatches() {
   src = src.replace(DIR_SHADOW, DIR_SHADOW_GATED);
   SC.lights_fragment_begin = src;
   installBeam(SC);
+  installMatte(SC);
+}
+
+/**
+ * Owner: "I hate the weird shiny surface". Opaque things are matte: roughness never under 0.62 (bare metal
+ * 0.42), whatever a texture or the rain says. Really polished things keep their gloss: anything see-through,
+ * a constant roughness under 0.2 without a map (mirrors, eyes, lenses, liquids), and shaders that raise
+ * `dlbGloss` (0..1: puddles, wet blood on a body) or ask for it with paintedMaterial({ gloss: 0..1 }) (raw flesh).
+ */
+function installMatte(SC) {
+  const R = 'material.roughness = max( roughnessFactor, 0.0525 );';
+  if (!SC.lights_physical_fragment.includes(R)) {
+    console.warn('[render] lights_physical_fragment changed; matte floor disabled');
+    return;
+  }
+  SC.common += '\nfloat dlbGloss = 0.0;\n';
+  // crisp colour maps: read them half a step sharper than the default (cut-out leaves keep theirs, they would sparkle)
+  SC.map_fragment = SC.map_fragment.replace(
+    'texture2D( map, vMapUv )',
+    '\n#ifdef USE_ALPHATEST\ntexture2D( map, vMapUv )\n#else\ntexture2D( map, vMapUv, -0.5 )\n#endif\n',
+  );
+  SC.lights_physical_fragment = SC.lights_physical_fragment.replace(
+    R,
+    /* glsl */ `float dlbFloor = 0.0525;
+#ifdef OPAQUE
+	dlbFloor = mix( 0.62, 0.42, metalnessFactor );
+	#ifndef USE_ROUGHNESSMAP
+	dlbFloor *= step( 0.2, roughness );
+	#endif
+	#ifdef DLB_SKIN
+	dlbFloor = min( dlbFloor, 0.44 );
+	#endif
+	#ifdef DLB_GLOSS
+	dlbGloss = max( dlbGloss, DLB_GLOSS );
+	#endif
+	dlbFloor = max( dlbFloor * ( 1.0 - clamp( dlbGloss, 0.0, 1.0 ) ), 0.0525 );
+#endif
+material.roughness = max( roughnessFactor, dlbFloor );`,
+  );
 }
 
 function installBeam(SC) {

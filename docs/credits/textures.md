@@ -28,6 +28,10 @@ CC0 photos listed here and the two CC BY photos named above; photos showing bran
 Brand names on packs are fictional; text is set in Srisakdi (SIL OFL 1.1, Cadson Demak, bundled via
 @fontsource/srisakdi).
 
+Product packets, tins and bottle labels carry no brand and no words: they are only the photo, made by
+`python3 tools/photobash/products.py --raw <dir>` (run it after any `--only printed` build). Brand names on the CC0
+Poly Haven props were removed with `tools/photobash/debrand.py` (masked and filled from the same scan).
+
 Rebuild: `python3 -I tools/photobash/fetch.py --raw <dir>` then
 `python3 -I tools/photobash/build.py --raw <dir>` (see docs/ARCHITECTURE.md, textures).
 `*` in "used by" = the key and its `_normal` / `_rough` / `_height` companions.
