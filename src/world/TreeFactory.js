@@ -875,78 +875,81 @@ function reachTree(rng, opts) {
 function banana(rng, opts) {
   const skel = { branches: [], leaves: [], lod1MaxLevel: 9, noShade: true };
   const sc = opts.scale ?? 1;
-  const H = (2.1 + rng() * 1.5) * sc, R = (0.12 + rng() * 0.05) * sc;
-  const lean = new THREE.Vector3((rng() - 0.5) * 0.18, 1, (rng() - 0.5) * 0.18).normalize();
-  const nSh = 5;
-  const blot = rng() * 100;
-  const sheathTops = [];
-  // pseudostem: concentric leaf sheaths, outer ones shorter, drier and split open
+  const H = (2.1 + rng() * 1.5) * sc, R = (0.115 + rng() * 0.045) * sc;
+  const lean = V((rng() - 0.5) * 0.18, 1, (rng() - 0.5) * 0.18).normalize();
+  const core = growPath(rng, { x: 0, y: -0.25, z: 0 }, lean, H + 0.25, R, R * 0.6, 14, { wobble: 0.025 });
+  const blot = rng() * 100, nSh = 6, tops = [];
+  // pseudostem: leaf sheaths wrapped round each other. Each one is a sleeve on the same axis, a little wider than
+  // the next, with an overlapping edge running up it (a step in the radius) and a loose, curling upper lip; the
+  // outer ones are short, papery and brown, the inner ones green with purple-black blotches.
   for (let k = 0; k < nSh; k++) {
-    const top = H * (0.42 + 0.58 * ((k + 1) / nSh));
-    const rk = R * (1.32 - k * 0.075);
-    const pts = growPath(makeRng(Math.floor(blot * 1000) + 7), { x: 0, y: -0.25, z: 0 }, lean, top + 0.25, rk, rk * (0.72 - k * 0.02), 6, { wobble: 0.02 });
-    const seam = rng() * TAU;
-    const dry = Math.max(0, 0.75 - k * 0.22);
+    const top = k === nSh - 1 ? H : H * Math.min(0.93, 0.2 + 0.72 * (k / (nSh - 1)) + (rng() - 0.5) * 0.1), rk = 1.3 - k * 0.06, seam = rng() * TAU, dry = clamp01(1.08 - k * 0.27), m = k < 2 ? 5 : 7, pts = [];
+    for (let i = 0; i <= m; i++) {
+      const q = atHeight(core, -0.25 + (top + 0.25) * (i / m));
+      pts.push({ x: q.x, y: q.y, z: q.z, r: q.r * rk * (1 + 0.3 * Math.exp(-Math.max(0, q.y) / 0.2)) });
+    }
+    const lip = k < nSh - 1 ? 0.1 + 0.16 * dry : 0;
     skel.branches.push({
-      pts, level: 0, mat: 'stem', radial: 10, vMeters: 1.0, noCollar: true,
-      rFn: (i, ang, r, p) => {
-        const da = Math.abs(((ang - seam + Math.PI) % TAU + TAU) % TAU - Math.PI);
-        return r * (1 - 0.09 * Math.exp(-da * da * 30) + 0.025 * Math.sin(ang * 9 + p.y * 2.0));
+      pts, level: 0, mat: 'stem', radial: 14, vMeters: 0.55, uMeters: 0.3, noCollar: true,
+      rFn: (i, ang, r, q) => {
+        const f = (((ang - seam) / TAU) % 1 + 1) % 1, t = i / m;
+        return r * (1 + 0.13 * f + 0.02 * Math.sin(ang * 5 + q.y * 4 + k) + (dry > 0.3 ? 0.035 * Math.sin(ang * 11 + q.y * 9) : 0) + lip * Math.pow(t, 8) * (0.4 + f));
       },
       color: (i, t, y) => {
-        const nb = Math.sin(y * 5.1 + blot) * Math.sin(y * 2.3 + k * 1.7 + blot * 0.3);
-        const blotch = nb > 0.55 ? 0.55 : 1;
-        const g = [0.44 + t * 0.12, 0.5 + t * 0.16, 0.27 + t * 0.04];
-        const b = [0.52, 0.4, 0.26];
-        const m = Math.min(1, dry * (0.6 + 0.4 * (1 - t)));
-        const sh = 0.75 + 0.25 * t;
-        return [(g[0] + (b[0] - g[0]) * m) * blotch * sh, (g[1] + (b[1] - g[1]) * m) * blotch * sh, (g[2] + (b[2] - g[2]) * m) * blotch * sh];
+        const nb = Math.sin(y * 7.1 + blot + k) * Math.sin(y * 3.3 + k * 1.7 + blot * 0.3), sh = (0.62 + 0.38 * t) * (0.5 + 0.5 * clamp01(y / 0.5));
+        const g = [0.13 + 0.03 * t, 0.15 + 0.05 * t, 0.05], b = [0.17, 0.105, 0.055], d = clamp01(dry * (0.75 + 0.5 * Math.abs(nb)) + (t > 0.9 && lip ? 0.6 : 0)), z = nb > 0.35 ? 0.45 : 1;
+        return [0, 1, 2].map((c) => (g[c] * (1 - d) + b[c] * d) * z * sh);
       },
     });
-    sheathTops.push({ p: pts[pts.length - 1], r: rk * 0.72 });
+    tops.push({ y: top, r: rk });
   }
-  const top = sheathTops[nSh - 1].p;
-  const nL = 7 + Math.floor(rng() * 4);
-  for (let l = 0; l < nL; l++) {
-    const az = l * 2.4 + rng() * 0.5;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const young = l === nL - 1;
-    const old = !young && l < 3;
-    const elev = young ? 1.3 : old ? 0.05 + rng() * 0.3 : 0.45 + rng() * 0.6;
-    const blade = (1.9 + rng() * 0.8) * sc;
-    const st = sheathTops[Math.max(0, nSh - 1 - (l % 3))].p;
-    const p = new THREE.Vector3(st.x, st.y - rng() * 0.15, st.z);
-    const d = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0));
-    const pet = 0.45 + rng() * 0.35;
-    const petPts = [{ x: p.x, y: p.y, z: p.z, r: 0.05 * sc }];
-    p.addScaledVector(d, pet * 0.5);
-    petPts.push({ x: p.x, y: p.y, z: p.z, r: 0.04 * sc });
-    p.addScaledVector(d, pet * 0.5);
-    petPts.push({ x: p.x, y: p.y, z: p.z, r: 0.03 * sc });
-    skel.branches.push({ pts: petPts, level: 2, mat: 'stem', radial: 5, color: () => [0.48, 0.55, 0.3] });
-    const pd = d.clone(), bs = blade / 2.35;
-    frond(rng, skel, p, az, old && rng() < 0.35 ? 'bananaDead' : pick(rng, ['bananaA', 'bananaB']), bs, Math.asin(Math.max(-1, Math.min(1, pd.y))), young ? 0.35 : old ? 1.7 : 1.35, { segs: 9, fold: young ? 0.5 : old ? -0.35 : 0.18, twist: 0.9, kink: old && rng() < 0.6 ? 4 + Math.floor(rng() * 3) : 0, lum: old ? 0.8 : 0.9, shadeFn: (t) => 0.75 + 0.25 * Math.min(1, t * 3), lod1: 'keep' });
-  }
-  // dead brown leaves hanging down the stem like old skirts
-  for (let k = 0; k < 3 + Math.floor(rng() * 3); k++) {
-    const az = rng() * TAU;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const y0 = H * (0.55 + rng() * 0.4);
-    const len = Math.min(y0 - 0.1, 1.2 + rng() * 0.8);
-    const spine = [], sides = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6;
-      spine.push(new THREE.Vector3(out.x * (R * 1.3 + 0.04 + t * 0.16 + Math.sin(t * 5) * 0.03), y0 - t * len, out.z * (R * 1.3 + 0.04 + t * 0.16)));
-      sides.push(new THREE.Vector3(-out.z, 0, out.x).applyAxisAngle(new THREE.Vector3(0, 1, 0), t * 0.6));
+  // papery strips of old sheath peeling off all the way up, overlapping like shingles
+  const strip = (az, y0, len, w, out0, curl, tint) => {
+    const spine = [], sides = [], o = horiz(az), n = 4;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, q = atHeight(core, Math.max(0.03, y0 - len * t)), r = q.r * 1.42 + out0 + curl * t * t;
+      spine.push(V(q.x + o.x * r, Math.max(0.03, y0 - len * t), q.z + o.z * r));
+      sides.push(V(-o.z, 0, o.x).applyAxisAngle(UP, (rng() - 0.5) * 0.25));
     }
-    skel.leaves.push({ spine, sides, card: 'bananaDead', s: len / CARDS.bananaDead[5], tint: shadeTint(rng, 0.85, 0.3), fold: 0.25, keepNormal: true, lod1: 'keep' });
+    skel.leaves.push({ spine, sides, card: 'bananaDead', s: w / CARDS.bananaDead[4], tint, fold: -0.35, keepNormal: true, lod1: 'keep' });
+  };
+  for (let k = 0, n = 8 + Math.floor(rng() * 4); k < n; k++) {
+    const t = k / n, y0 = H * (0.3 + 0.62 * t) + (rng() - 0.5) * 0.15;
+    strip(k * GOLDEN + rng() * 0.6, y0, Math.min(y0 - 0.05, range(rng, 0.5, 0.95)), range(rng, 0.17, 0.27) * sc, 0.005, range(rng, 0.02, 0.13), shadeTint(rng, 0.62, 0.4));
+  }
+  const top = core[core.length - 1], nL = 7 + Math.floor(rng() * 3), nD = 2 + Math.floor(rng() * 2);
+  for (let l = 0; l < nL + nD; l++) {
+    const deadL = l < nD, young = l === nL + nD - 1, t = (l - nD) / (nL - 1), az = l * GOLDEN + rng() * 0.5, o = horiz(az);
+    // the stalk leaves the stem as a sheath, climbs with it, then arches over into the blade's midrib;
+    // on a dead leaf it has buckled and the brown blade hangs down along the stem
+    const el1 = deadL ? -1.3 : young ? 1.35 : 0.25 + 0.75 * t, L = (deadL ? 0.34 : 0.5 + rng() * 0.25) * sc, y0 = H * (deadL ? 0.72 + rng() * 0.16 : 0.9 + 0.08 * t), q = atHeight(core, y0), n = 6;
+    const p = V(q.x + o.x * q.r * 0.7, q.y, q.z + o.z * q.r * 0.7), pts = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n;
+      pts.push({ x: p.x, y: p.y, z: p.z, r: sc * (0.05 * (1 - f) ** 1.5 + (deadL ? 0.011 : 0.017)) });
+      const e = 1.42 + (el1 - 1.42) * (deadL ? smooth(0.25, 0.6, f) : smooth(0, 1, f));
+      if (i < n) p.addScaledVector(V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e)), L / n);
+    }
+    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 6, noCollar: true, vMeters: 0.5, color: (i, f) => (deadL ? [0.15, 0.095, 0.05] : [0.15 + 0.03 * f, 0.18 + 0.06 * f, 0.06]) });
+    if (deadL) {
+      const len = Math.min(p.y - 0.12, range(rng, 1.3, 1.9) * sc), spine = [], sides = [], tw = (rng() - 0.5) * 1.4;
+      for (let i = 0; i <= 6; i++) {
+        const f = i / 6, k = q.r * 1.6 + 0.05 + (Math.hypot(p.x - q.x, p.z - q.z) - q.r * 1.6 - 0.05) * (1 - f) + 0.05 * Math.sin(f * 5 + az);
+        spine.push(V(q.x + o.x * k, p.y - len * f, q.z + o.z * k));
+        sides.push(V(-o.z, 0, o.x).applyAxisAngle(UP, tw * f));
+      }
+      skel.leaves.push({ spine, sides, card: 'bananaDead', s: range(rng, 0.75, 1) * sc, tint: shadeTint(rng, 0.75, 0.35), fold: 0.4, keepNormal: true, lod1: 'keep' });
+      continue;
+    }
+    const old = t < 0.3;
+    frond(rng, skel, p, az, pick(rng, ['bananaA', 'bananaB']), ((1.9 + rng() * 0.8) * sc) / 2.35, el1, young ? 0.35 : old ? 1.8 : 1.4, { segs: 9, fold: young ? 0.5 : old ? -0.35 : 0.18, twist: 0.9, kink: old && rng() < 0.5 ? 5 + Math.floor(rng() * 3) : 0, lum: old ? 0.8 : 0.9, shadeFn: (f) => 0.75 + 0.25 * Math.min(1, f * 3), lod1: 'keep' });
   }
   // the blossom (หัวปลี) on a drooping peduncle, a few hands of green fingers above it
   if (opts.flower ?? opts.look === 1) {
     const az = rng() * TAU;
     const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
     const ped = growPath(rng, { x: top.x, y: top.y - 0.1, z: top.z }, out.clone().add(new THREE.Vector3(0, 0.9, 0)).normalize(), (1.3 + rng() * 0.4) * sc, 0.035 * sc, 0.028 * sc, 8, { gravity: 1.9, wobble: 0.04 });
-    skel.branches.push({ pts: ped, level: 2, mat: 'stem', radial: 6, color: (i, t) => [0.42 - t * 0.08, 0.44 - t * 0.12, 0.26 - t * 0.06] });
+    skel.branches.push({ pts: ped, level: 2, mat: 'stem', radial: 6, color: (i, t) => [0.17 - t * 0.03, 0.19 - t * 0.06, 0.07 - t * 0.02] });
     const tip = ped[ped.length - 1];
     const prev = ped[ped.length - 2];
     const axis = new THREE.Vector3(tip.x - prev.x, tip.y - prev.y, tip.z - prev.z).normalize();
@@ -966,7 +969,7 @@ function banana(rng, opts) {
           const rr = 0.035 * sc + t * L * 0.75;
           pts.push({ x: q.x + radial.x * rr, y: q.y - 0.02 + t * t * L * 0.9, z: q.z + radial.z * rr, r: (0.016 + 0.006 * Math.sin(t * Math.PI)) * sc * (t > 0.85 ? 0.6 : 1) });
         }
-        skel.branches.push({ pts, level: 3, mat: 'stem', radial: 5, cap: true, noCollar: true, color: () => [0.4 + rng() * 0.06, 0.52, 0.22] });
+        skel.branches.push({ pts, level: 3, mat: 'stem', radial: 5, cap: true, noCollar: true, color: () => [0.17 + rng() * 0.04, 0.24, 0.07] });
       }
     }
   }
@@ -979,11 +982,27 @@ function fernPlant(rng, opts) {
   const skel = { branches: [], leaves: [], lod1MaxLevel: 9, noShade: true };
   const tree = opts.look === 1, sc = opts.scale ?? 1;
   if (tree) {
-    const H = range(rng, 1.1, 2.7) * sc, tr = trunkPath(rng, H, 0.1 * sc, 0.075 * sc, { n: 9, lean: 0.08, sweep: 0.03 }), top = tr[tr.length - 1], n = 11;
-    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 9, vMeters: 0.35, color: aoColor([0.3, 0.24, 0.17], 0.5, 0, 1), rFn: (i, a, r, p) => r * (1 + 0.7 * Math.exp(-Math.max(0, p.y) / 0.25) + 0.12 * Math.sin(a * 5 + p.y * 9) + 0.08 * Math.sin(a * 9 - p.y * 15)) });
-    for (let i = 0; i < n + 3; i++) {
-      const dead = i >= n, t = i / n;
-      frond(rng, skel, V(top.x, top.y - 0.06, top.z), i * GOLDEN, 'treefern', range(rng, 0.8, 1.05) * sc, dead ? -1.0 : 0.25 + 0.85 * t, dead ? 0.3 : 1.15, { segs: 6, fold: -0.12, lum: dead ? 0.6 : 0.85 + 0.2 * t });
+    // fibrous trunk: a shaggy mantle of matted roots that swells at the foot, studded with the broken bases of old
+    // fronds in a spiral, a skirt of dead fronds under the crown
+    const H = range(rng, 1.1, 2.7) * sc, core = trunkPath(rng, H, 0.085 * sc, 0.07 * sc, { n: 9, lean: 0.08, sweep: 0.03 }), m = Math.round(H / 0.085), tr = [], n = 11;
+    for (let i = 0; i <= m; i++) {
+      const q = atHeight(core, -0.3 + (H + 0.3) * (i / m));
+      tr.push({ x: q.x, y: q.y, z: q.z, r: q.r * (1 + 0.8 * Math.exp(-Math.max(0, q.y) / 0.35)) });
+    }
+    const top = tr[m], ph = rng() * TAU;
+    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 14, uMeters: 0.12, vMeters: 0.3, color: (i, t, y) => { const k = (0.5 + 0.5 * clamp01(y / 0.7)) * (0.75 + 0.5 * Math.abs(Math.sin(i * 2.4 + ph))); return [0.1 * k, 0.062 * k, 0.035 * k]; }, rFn: (i, a, r) => r * (1 + 0.1 * Math.sin(a * 5 + i * 2.1) + 0.09 * Math.sin(a * 7 - i * 1.3 + ph) + 0.08 * Math.sin(i * 2.7 + a * 2)) });
+    for (let i = 0, k = Math.round(H * 26); i < k; i++) { // frond bases, broken off short
+      const t = (i + 0.5) / k, q = atHeight(tr, 0.06 + (H - 0.1) * t), a = i * GOLDEN + ph, o = horiz(a), l = range(rng, 0.035, 0.095) * (0.6 + 0.6 * t) * sc, r = range(rng, 0.011, 0.018) * sc, c = range(rng, 0.7, 1.3), z = q.r * 0.86;
+      const e = range(rng, 0.7, 1.15), b = V(q.x + o.x * z, q.y, q.z + o.z * z), d = V(o.x * Math.cos(e), Math.sin(e), o.z * Math.cos(e));
+      skel.branches.push({ pts: [{ x: b.x, y: b.y, z: b.z, r: r * 1.5 }, { x: b.x + d.x * l * 0.6, y: b.y + d.y * l * 0.6, z: b.z + d.z * l * 0.6, r }, { x: b.x + d.x * l, y: b.y + d.y * l * 1.1, z: b.z + d.z * l, r: r * 0.55 }], level: 9, mat: 'stem', radial: 4, noCollar: true, cap: true, color: (j) => (j === 2 ? [0.2 * c, 0.135 * c, 0.075 * c] : [0.085 * c, 0.055 * c, 0.032 * c]) });
+    }
+    for (let i = 0; i < n + 8; i++) {
+      const dead = i >= n, t = i / n, dt = (i - n) / 8;
+      if (dead) {
+        const b = 0.8 + rng() * 0.5;
+        const lf = frond(rng, skel, V(top.x, top.y - 0.08 - 0.2 * dt, top.z), i * GOLDEN + rng() * 0.4, 'treefern', range(rng, 0.45, 0.75) * Math.min(1, H / 1.7) * sc, -0.75 - 0.35 * rng(), 0.75, { segs: 5, fold: -0.5, twist: 1.6 });
+        lf.tint = [2.5 * b, 0.86 * b, 1.1 * b]; // the green scan turned to dead brown
+      } else frond(rng, skel, V(top.x, top.y - 0.04, top.z), i * GOLDEN, 'treefern', range(rng, 0.8, 1.05) * sc, 0.25 + 0.85 * t, 1.15, { segs: 6, fold: -0.12, lum: 0.85 + 0.2 * t });
     }
     return { skel, height: H + 1.2, radius: 1.8 * sc, crownY: H, trunkR: 0.13, kind: 'small' };
   }

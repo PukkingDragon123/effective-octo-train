@@ -141,7 +141,7 @@ class Parts:
                 hz = abs(((t - 7.0) * 9.0) % 1.0 - 0.5) * 2.0
                 return -0.0006 * tri - 0.00025 * hz
             lens = self.wgrid(f'light_head_{sfx}', W, s0, s1, 0, 0, 64, 10, 0.004, disp=flute,
-                              t0f=lambda s: tb_f(s) - 0.12, t1f=lambda s: tt_f(s) + 0.10)
+                              t0f=lambda s: tb_f(s) - 0.25, t1f=lambda s: min(tt_f(s) + 0.30, 8.95))
             orient_out(lens, np.array([0, 1, 0]))
             assign_mat(lens, 'lens_clear')
             self.objs[lens.name] = lens
@@ -1023,7 +1023,9 @@ class Parts:
         parts.append(tube('xpipe', [(0.15, 1.5, 0.3), (0.12, 0.8, 0.16), (0.1, -0.6, 0.16), (0.30, -1.3, 0.2),
                                     (0.42, -1.55, 0.205)], 0.024, 12))
         # engine bay tub + trunk tub (dark volumes behind gaps)
-        tub = extrude_outline('ebay', rounded_rect_2d(-0.70, 1.0, 0.70, 2.0, 0.12, 6), 0.32, 0.70, plane='XY')
+        # (the front corners follow the nose and stay behind the lamp housings)
+        bay = [(-0.70, 1.0), (0.70, 1.0), (0.70, 1.56), (0.50, 1.85), (-0.50, 1.85), (-0.70, 1.56)]
+        tub = extrude_outline('ebay', rounded_poly_2d(bay, [0.1] * 6, 5), 0.32, 0.70, plane='XY')
         bm = bmesh.new()
         bm.from_mesh(tub.data)
         top = [f for f in bm.faces if f.normal.z > 0.9]

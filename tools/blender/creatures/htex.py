@@ -213,6 +213,22 @@ def nz(T, f, oct=3, seed=0, gain=.5, ridged=False, scale=(1, 1, 1)):
     return fbm((T['P'] * np.array(scale, f32)).reshape(-1, 3), f, oct, gain, seed, ridged).reshape(sh)
 
 
+def strands(T, axis, seed=0, f=1500):
+    """noise drawn out along combed hair: every hair runs over the skull toward the same pole (`axis`, given for the right side)"""
+    k = UNIT / .033
+    c = np.array([0, L_('noseTip')[1] - .105 * k, L_('noseTip')[2] + .045 * k])
+    q = (T['P'] - c).reshape(-1, 3)
+    sd = np.where(q[:, :1] < 0, -1., 1.)
+    q = q * np.concatenate([sd, np.ones_like(sd), np.ones_like(sd)], 1)
+    a = np.array(axis, float) / np.linalg.norm(axis)
+    u = np.cross(a, [0, 0, 1.]); u /= np.linalg.norm(u)
+    w = np.cross(a, u)
+    az = np.arctan2(q @ u, q @ w) * .095 * k
+    pol = np.arccos(np.clip(q @ a / np.maximum(np.linalg.norm(q, axis=1), 1e-9), -1, 1)) * .095 * k
+    pts = np.stack([az, pol * .035, sd[:, 0] * .01], 1).astype(f32)
+    return (fbm(pts, f, 2, .5, seed, False) + .6 * fbm(pts, f * .33, 2, .5, seed + 5, False)).reshape(T['mask'].shape)
+
+
 def cells(T, f, seed=0):
     a, b_, c_ = worley(T['P'].reshape(-1, 3), f, 1.0, seed)
     return a.reshape(T['mask'].shape), b_.reshape(T['mask'].shape), c_.reshape(T['mask'].shape)

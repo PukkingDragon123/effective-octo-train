@@ -244,6 +244,13 @@ class Cabin(ti.Interior):
         backs, cush = cut_parts(foam)
         lean = Matrix.Translation((0, -0.20, 0.18)) @ Matrix.Rotation(math.radians(6.5), 4, 'X') @ Matrix.Translation((0, 0.20, -0.18))
         backs.data.transform(lean)
+        # headrest: the sculpt's is a plain ellipse; square its shoulders off like a stuffed vinyl pad
+        for v in backs.data.vertices:
+            u = max(-0.97, min(0.97, (v.co.z - 0.825) / 0.070))
+            if v.co.z > 0.765:
+                f = (1 - u ** 4) ** 0.25 / math.sqrt(1 - u * u)
+                v.co.x *= 1.05 * min(f, 1.75 if u > 0 else 1.12)
+        backs.data.update()
         oz, oy = 0.288, -0.135
         self.anchor['driverSeat'] = (0.372, -0.14, 0.50)
         self.anchor['frontPassengerSeat'] = (-0.372, -0.14, 0.50)
@@ -393,8 +400,19 @@ class Cabin(ti.Interior):
         self.quarter_trims()
         # moulded garnish around both glass openings: hides the pinch weld and the painted flange
         for nm, (P, Nn) in (('garnish_ws', self.E.ws_loop), ('garnish_rw', self.E.rw_loop)):
-            path = smooth_loop(resample(np.vstack([P, P[:1]]), 401)[:-1], 4)
-            nn = smooth_loop(self.E.normals_at(path), 14, 3)
+            path = smooth_loop(resample(np.vstack([P, P[:1]]), 401)[:-1], 6, 3)
+            # frame from the glass itself: the nearest body normal flips between the screen and the pillar
+            # along the edge and twisted the moulding
+            inn = path.mean(axis=0) - path
+            inn /= np.linalg.norm(inn, axis=1)[:, None]
+            q = np.array([self.E.nearest(p)[0] for p in path + inn * 0.08])
+            T = np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0)
+            T /= np.linalg.norm(T, axis=1)[:, None]
+            nn = np.cross(T, q - path)
+            nn *= np.sign((nn * self.E.normals_at(q)).sum(axis=1))[:, None]
+            nn /= np.linalg.norm(nn, axis=1)[:, None]
+            nn = smooth_loop(nn, 8, 3)
+            nn /= np.linalg.norm(nn, axis=1)[:, None]
             path, nn = path[::3], nn[::3]
             nn /= np.linalg.norm(nn, axis=1)[:, None]
             c = path.mean(axis=0)
@@ -418,34 +436,32 @@ class Cabin(ti.Interior):
         """Side trim beside the rear bench: a moulded panel up to the belt line that swells over the
         wheelhouse, carpeted low down. Without it the bare (culled) quarter panel shows the road."""
         for side in (1, -1):
-            nu, nv = 48, 32
-            verts, zs = [], []
+            nu, nv = 30, 30
+            verts = []
             for i in range(nu + 1):
-                y = lerp(-0.72, -1.80, i / nu)
+                y = lerp(-0.985, -1.80, i / nu)
                 for j in range(nv + 1):
                     z = lerp(0.235, 0.915, j / nv)
                     h = self.E.bvh.ray_cast(Vector((0, y, z)), Vector((side, 0, 0)))
-                    bx = abs(h[0].x) if h[0] is not None else 0.80
-                    x = min(bx, 0.80) - 0.028
-                    d = math.hypot(y + 1.155, z - 0.292)
-                    house = 1 - smoothstep(0.345, 0.43, d)
-                    x = lerp(x, min(x, 0.645), house)
+                    x = min(abs(h[0].x) if h[0] is not None else 0.80, 0.80) - 0.028
                     x += 0.006 * smoothstep(0.012, 0.0, abs(z - 0.735))      # pressed style line
                     verts.append((side * x, y, z))
-                    zs.append(z)
-            o = new_mesh_obj('quarter_trim_' + ('r' if side > 0 else 'l'), verts, grid_faces(nu + 1, nv + 1), smooth=True)
-            # ahead of the door shut line only the wheelhouse belongs to the body (the rear door opens here)
-            bm = bmesh.new()
-            bm.from_mesh(o.data)
-            dead = [f for f in bm.faces if f.calc_center_median().y > -0.985 and
-                    math.hypot(f.calc_center_median().y + 1.155, f.calc_center_median().z - 0.292) > 0.43]
-            bmesh.ops.delete(bm, geom=dead, context='FACES')
-            bm.to_mesh(o.data)
-            bm.free()
-            ti.orient(o, (-side, 0, 0))
-            vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
-            idx = [1 if p.center.z < 0.60 else 0 for p in o.data.polygons]
-            vlib.set_mats(o, ['plastic_dash', 'carpet'], idx)
+            pan = new_mesh_obj('quarter_panel', verts, grid_faces(nu + 1, nv + 1), smooth=True)
+            assign_mat(pan, 'plastic_dash')
+            # carpeted wheelhouse with a rolled shoulder and a flange against the door aperture
+            prof = [(0.640, 0.0), (0.640, 0.20), (0.641, 0.318), (0.646, 0.340), (0.658, 0.357), (0.676, 0.368),
+                    (0.700, 0.375), (0.735, 0.380), (0.768, 0.386), (0.776, 0.398), (0.778, 0.425), (0.779, 0.462)]
+            na, verts = 44, []
+            for i in range(na + 1):
+                a = math.radians(lerp(-9, 189, i / na))
+                for x, r in prof:
+                    verts.append((side * x, -1.155 + r * math.cos(a), max(0.232, 0.292 + r * math.sin(a))))
+            house = new_mesh_obj('wheelhouse', verts, grid_faces(na + 1, len(prof)), smooth=True)
+            assign_mat(house, 'carpet')
+            for o in (pan, house):
+                ti.orient(o, (-side, 0, 0))
+                vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
+            o = join([pan, house], name='quarter_trim_' + ('r' if side > 0 else 'l'))
             self.objs[o.name] = o
 
     # ---------------------------------------------------------------------------------

@@ -109,14 +109,14 @@ DECIMATE = {
     'roof_sign_base': 0.42, 'bumper_inserts': 0.45, 'underbody': 0.3, 'exhaust': 0.45, 'wiper_l': 0.5,
     'wiper_r': 0.5, 'seal_ws': 0.75, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
     'floor': 0.5, 'centre_stack': 0.8, 'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75,
-    'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 0.7,
-    'light_head_r': 0.7, 'headlamp_unit_l': 0.55, 'headlamp_unit_r': 0.55, 'tail_unit_l': 0.55,
+    'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 1,
+    'light_head_r': 1, 'headlamp_unit_l': 0.75, 'headlamp_unit_r': 0.75, 'tail_unit_l': 0.55,
     'tail_unit_r': 0.55, 'body': 0.76, 'roof_trim': 0.45,
 }
 KEEP = {'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'dash', 'cluster', 'meter_box',
         'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display', 'cluster_glass',
         'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver', 'seatframe_pass',
-        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw'}
+        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw', 'quarter_trim_l', 'quarter_trim_r'}
 
 
 def decimate_part(o, ratio):

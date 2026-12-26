@@ -39,8 +39,8 @@ def eyeball(name, sclera, iris, pupil, blood, limb=.5, milk=0.0, milkc='b8bcb4',
 
 eyeball('yaiSpeed', 'cbb58c', '4a3826', '0c0908', 1.6, .4, .42, '97948c')
 eyeball('pret', 'b39a6e', '5e4a2e', '060404', 2.0, .6, .10, '9c9078', .85)
-eyeball('krasue', 'e6ddd2', '3a2114', '050303', .9, .55)
-eyeball('nangTani', 'dcd8cc', '120c09', '020202', .35, .7, 0, 'ffffff', 1.5)
+eyeball('krasue', 'e6ddd2', '6e4528', '050303', .9, .5, 0, 'ffffff', .85)
+eyeball('nangTani', 'dcd8cc', '64401f', '020202', .35, .6, 0, 'ffffff', 1.15)
 
 T = rd(A + 'teeth/teeth_base/teeth.png', 'RGBA')
 K = rd(A + 'tongue/tongue01/tongue01_diffuse.png')

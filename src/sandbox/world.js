@@ -101,6 +101,26 @@ export default async function (ctx) {
       GLOBAL_UNIFORMS.uHeadlightCone.value.set(Math.cos(high ? 0.36 : 0.48), Math.cos(high ? 0.12 : 0.2), high ? 70 : 46, 8);
     }
     world.update(0.016, eye.position);
+    drive = { sp, s, lat: get('lat', lane), h: get('h', 1.15), ahead: get('ahead', 22), look: get('look', 0), spot: spots[0] || null };
+  };
+  // roll the car forward by some metres without re-placing anything (motion checks): window.__worldStep(m)
+  let drive = null;
+  window.__worldStep = (m) => {
+    const d = drive;
+    d.s = Math.min(d.sp.length - 1, d.s + m);
+    d.sp.pointAt(d.s, d.lat, eye.position);
+    eye.position.y = world.getHeight(eye.position.x, eye.position.z) + d.h;
+    const a = d.sp.pointAt(Math.min(d.sp.length, d.s + d.ahead), d.lat);
+    const dy = world.getHeight(a.x, a.z) + d.h * 0.8 - eye.position.y, dx = a.x - eye.position.x, dz = a.z - eye.position.z;
+    const yaw = Math.atan2(-dx, -dz) + THREE.MathUtils.degToRad(d.look);
+    cameraRig.attach(eye, null, { yaw, pitch: Math.atan2(dy, Math.hypot(dx, dz)) });
+    if (!d.spot) return;
+    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    d.spot.position.copy(eye.position).addScaledVector(fwd, 2.1).addScaledVector(new THREE.Vector3(-fwd.z, 0, fwd.x), -0.36);
+    d.spot.position.y -= 0.5;
+    d.spot.target.position.copy(d.spot.position).addScaledVector(fwd, 16);
+    GLOBAL_UNIFORMS.uHeadlightPos.value.copy(d.spot.position);
+    GLOBAL_UNIFORMS.uHeadlightDir.value.copy(fwd);
   };
   const initial = Object.fromEntries(params.entries());
   initial.hour = hour;

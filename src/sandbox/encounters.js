@@ -52,7 +52,7 @@ function monsterBot(id, answer, t, { rig, qte }) {
         if (held !== c) (held && key(held, false), key(c), (held = c));
       } else if (q.kind === 'mash') (mash += dt) > 0.12 && ((mash = 0), key('KeyE'), setTimeout(() => key('KeyE', false), 40));
       else {
-        const c = { pray: 'KeyR', amulet: 'Space', highBeam: 'KeyB' }[q.action];
+        const c = { pray: 'KeyR', amulet: 'KeyG', highBeam: 'KeyB' }[q.action];
         if (held !== c) (key(c), (held = c));
       }
       return;

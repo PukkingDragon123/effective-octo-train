@@ -63,7 +63,7 @@ export function releaseAfterUpload(texture, reload, opts = {}) {
   let rec = REC.get(img);
   if (!rec) {
     // uploaded: texture -> its key on the GPU
-    rec = { image: img, stub: null, plain: null, reload, onFree: new Set(), textures: new Set(), uploaded: new Map(), sources: new Set(), loading: false, timer: 0, tries: 0, name: texture.name };
+    rec = { image: img, stub: null, plain: null, reload, onFree: new Set(), textures: new Set(), uploaded: new Map(), sources: new Set(), loading: false, timer: 0, back: 0, fails: 0, name: texture.name };
     REC.set(img, rec);
     imageReleaseStats.waiting++;
   }
@@ -133,7 +133,7 @@ function settle(rec) {
       else if (!rec.uploaded.has(t) && !onGPU(rec, keyWhenDrawn(t))) return;
     }
     if (rec.uploaded.size) free(rec);
-  }, rec.tries ? 3000 : 250);
+  }, rec.back ? 3000 : 250); // (one that was wanted again stays a little longer)
 }
 
 function free(rec) {
@@ -160,9 +160,9 @@ function free(rec) {
 }
 
 function restore(rec) {
-  if (rec.loading || !rec.stub || rec.tries > 5) return;
+  if (rec.loading || !rec.stub || rec.fails > 5) return;
   rec.loading = true;
-  rec.tries++;
+  rec.back++;
   Promise.resolve()
     .then(() => rec.reload())
     .then((img) => {
@@ -171,6 +171,7 @@ function restore(rec) {
       rec.stub = rec.plain = null;
       rec.image = img;
       rec.loading = false;
+      rec.fails = 0;
       REC.delete(stub);
       REC.set(img, rec);
       for (const s of rec.sources) {
@@ -185,8 +186,9 @@ function restore(rec) {
     })
     .catch((e) => {
       imageReleaseStats.failed++;
+      rec.fails++;
       console.warn('[render] could not load a freed image again:', rec.name, e?.message || e);
-      setTimeout(() => (rec.loading = false), 1500 * rec.tries);
+      setTimeout(() => (rec.loading = false), 1500 * rec.fails);
     });
 }
 

@@ -67,13 +67,14 @@ def sniff(P, t, s):
     e = seg(t, 0, .15) * (1 - seg(t, .88, 1)); n = sin(2 * pi * t * 7) * e; body(P, .235 - .05 * e, .95 - .25 * e, .55, y=-.06 + .03 * e, fp=.1 + .2 * e); neck(P, 1.05 + .30 * e + .03 * n, .55 * sin(2 * pi * t * 1.5) * e, .20 * sin(2 * pi * t) * e); tube(P, .55 * e + .22 * n, .5 * sin(2 * pi * t * 2) * e); arm(P, 'R', (.185, .30 - .02 * e, .172 + .01 * e), (.15, .35, -1), (-.1, -1, -.35), shrug=.2); arm(P, 'L', (.17 + .02 * e, .24 + .06 * e, .178 + .30 * e), (.05, .9 * e + .2, -1 + .6 * e), (-.2, -1 + .6 * e, -.2 - .6 * e), shrug=.25)
     curl(P, 'R', .42); curl(P, 'L', .55 + .2 * e, wig=.12 * e, t=t * 3)
 def prone(P, b=0.):
-    """on its belly on the roof, leg folded out behind, chest and head hung over the front edge"""
-    P.move('pelvis', (0, -.33, -.505)); P.rot('pelvis', X, -1.50)
+    """on its belly on the roof, leg folded out behind, chest and head hung over the front edge. KongKoi.js tilts the whole pose 35 degrees
+    forward to lie along the windscreen, so what rests on the roof (hip, foot, left hand) is raised here by as much"""
+    P.move('pelvis', (0, -.33, -.455)); P.rot('pelvis', X, -1.50)
     for x_, k in (('spine1', .16), ('spine2', .34), ('chest', .48)): P.rot(x_, X, -k - .02 * b)
-    P.aim2('thigh', 'shin', P.head['foot'], (.17, -.66, .085), (.9, .2, .35)); P.orient('foot', Quaternion(Z, -.9) @ qx(-1.35))
+    P.aim2('thigh', 'shin', P.head['foot'], (.17, -.522, .470), (.9, .2, .35)); P.orient('foot', qx(-.61) @ Quaternion(Z, -.9) @ qx(-1.35))
 def peek(P, t, s):
     """hangs its head down over the windscreen, upside-down, and looks in; one hand feels along the glass"""
-    w = 2 * pi * t; b = sin(w); d = .5 + .5 * sin(w - .6); prone(P, b); neck(P, -.62 - .12 * d, .20 * sin(w * 2 + .5), .26 * sin(w)); tube(P, .15 + .35 * sin(w * 3), .35 * sin(w * 2)); arm(P, 'L', (.300, -.400, .055), (.35, 1, -.05), (0, 0, -1), pole=(1, .5, .9), shrug=.1); arm(P, 'R', (.235 + .03 * b, -.185, -.215 + .03 * b), (.05 + .15 * b, .41, -.91), (0, -.91, -.41), pole=(1, .7, .4), shrug=.1); curl(P, 'L', .06, .18, spread=.45); curl(P, 'R', .02, .05, spread=.6, wig=.10, t=t * 2)
+    w = 2 * pi * t; b = sin(w); d = .5 + .5 * sin(w - .6); prone(P, b); neck(P, -.62 - .12 * d, .20 * sin(w * 2 + .5), .26 * sin(w)); tube(P, .15 + .35 * sin(w * 3), .35 * sin(w * 2)); arm(P, 'L', (.300, -.505, .264), (.35, .82, -.57), (0, -.574, -.819), pole=(1, .5, .9), shrug=.1); arm(P, 'R', (.235 + .03 * b, -.143, -.190 + .03 * b), (.05 + .15 * b, .41, -.91), (0, -.91, -.41), pole=(1, .7, .4), shrug=.1); curl(P, 'L', .06, .18, spread=.45); curl(P, 'R', .02, .05, spread=.6, wig=.10, t=t * 2)
 def cling_(P, b=0., pull=0., x=0., dy=0.):
     """flat against a pane: knee up beside it, sole on the door"""
     body(P, .245 + .10 * pull, .16 - .10 * pull, .10, y=-.035 - .05 * pull + dy, x=x, foot=(.05, -.02, .125), fp=1.05, toe=-.2, knee=(1, .55, .2))

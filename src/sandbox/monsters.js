@@ -147,11 +147,11 @@ export default async function ({ engine, cameraRig, params }) {
     look = head.clone();
     fov = 34;
   } else if (view === 'grab') {
-    cam = new THREE.Vector3(0, first === 'pret' ? 1.35 : Math.min(1.5, head.y + 0.02), 1.4);
+    cam = new THREE.Vector3(0, first === 'pret' ? 1.35 : Math.min(1.5, head.y + 0.02), Number(P('dist', 1.4)));
     look = head.clone().setX(0);
     fov = 60;
   } else {
-    const cy = first === 'krasue' ? 1.2 : h * 0.5;
+    const cy = first === 'krasue' ? 1.2 : h * 0.5 + Math.max(0, head.y - h * 0.95); // (one that hangs in the air is framed higher)
     const d = Number(P('dist', Math.max(h * 1.75, 2.6) * (view === 'lod' ? 1.25 : 1)));
     cam = new THREE.Vector3(d * 0.12, first === 'pret' ? 1.6 : cy + 0.15, d);
     look = new THREE.Vector3(0, cy, 0);

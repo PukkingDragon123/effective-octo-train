@@ -26,6 +26,7 @@ export function setHeadlightBeam(spot, high = 0, single = false) {
   spot.decay = 10 + THREE.MathUtils.clamp(high, 0, 1) + (single ? 2 : 0);
   spot.angle = 0.74; // only the shadow frustum still uses the cone
   spot.penumbra = 0;
+  if (!single) spot.distance = THREE.MathUtils.lerp(130, 170, THREE.MathUtils.clamp(high, 0, 1)); // reach (m)
   return spot;
 }
 

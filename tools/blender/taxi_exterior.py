@@ -679,6 +679,9 @@ class Ext:
                 log('face_out', nm, len(bad), 'of', len(bm.faces))
             bm.to_mesh(ob.data)
             bm.free()
+            if bad and ob.vertex_groups.get('skin'):
+                # the stored custom normals belong to the old winding: take them from the master again
+                transfer_normals(ob, self.master, vgroup='skin')
 
     def _clear_inside(self, ob, P, tag, inset=0.004, sheet_d=0.012):
         c = P.mean(axis=0)

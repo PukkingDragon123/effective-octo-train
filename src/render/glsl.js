@@ -59,25 +59,29 @@ export const DLB_BEAM_FN = /* glsl */ `
 #ifndef DLB_BEAM_FN_INCLUDED
 #define DLB_BEAM_FN_INCLUDED
 float dlbLampBeam(float ax, float ay, float hi) {
-  float ax1 = ax + 0.035; // aimed a little toward the kerb
-  float cut = -0.012 + clamp(-ax - 0.01, 0.0, 0.26) * 0.27;
-  float t = cut - ay; // > 0 below the cutoff
-  float b = max(t, 0.0);
-  float spread = 1.0 / (1.0 + pow(abs(ax) * 1.45, 4.0));
-  float foot = 1.0 - smoothstep(0.26, 0.66, b); // fades out toward the bumper, no pool edge
-  float low = 0.0;
-  if (hi < 0.999) {
-    float below = 2.7 * exp(-ax1 * ax1 * 20.0 - b * 30.0) + 0.55 * exp(-ax1 * ax1 * 4.5 - b * 8.5) + 0.10 * spread * exp(-b * 3.0);
-    // glare above the cutoff: just enough to find trunks and low leaves
-    float glare = 0.058 * exp(-max(-t, 0.0) * 4.5 - ax * ax * 1.6);
-    low = smoothstep(-0.005, 0.012, t) * below * foot + glare;
-  }
+  float dn = max(-ay, 0.0);       // below the lamp's horizon: dn = lamp height / distance on a flat road
+  float wide = 1.0 / (1.0 + dn * 8.0); // the foreground is spread wide, so the two lamps blend into one
+  float cut = -0.004 + clamp(-ax - 0.01, 0.0, 0.26) * 0.20; // level ahead, rising toward the kerb
+  float t = cut - ay;             // > 0 below the cutoff
+  float b = max(t, 0.0), up = max(-t, 0.0);
+  float q = (ax + 0.035) * wide;  // aimed a little toward the kerb
+  q *= q;
+  // crisp only straight ahead (far away), a broad penumbra where it falls on the banks
+  float soft = 0.010 + 0.10 * smoothstep(0.05, 0.45, abs(ax));
+  // each term serves one stretch of road: 30-60 m, 12-30 m, 5-12 m, the verges
+  float below = 12.0 * exp(-q * 30.0 - b * 62.0) + 2.5 * exp(-q * 11.0 - b * 26.0)
+              + 0.68 * exp(-q * 3.5 - b * 7.0) + 0.11 * exp(-q * 1.2 - b * 2.0);
+  // stray light above the cutoff: banks, trunks and low leaves
+  float spill = (0.15 * exp(-up * 13.0) + 0.06 * exp(-up * 3.0)) * exp(-ax * ax);
+  // fades out toward the bumper as fast as the light would pile up there
+  float low = (smoothstep(-soft, soft * 1.2, t) * below + spill) * exp(-dn * dn * 36.0);
   float high = 0.0;
   if (hi > 0.001) {
-    float y = ay - 0.004;
-    high = 2.5 * exp(-ax * ax * 48.0 - y * y * 170.0) + 0.70 * exp(-ax * ax * 7.0 - (ay - 0.03) * (ay - 0.03) * 22.0)
-         + 0.12 * spread * exp(-max(-ay, 0.0) * 3.5 - max(ay, 0.0) * 5.0);
-    high *= 1.0 - smoothstep(0.26, 0.66, -ay);
+    float y = ay - 0.002, qh = ax * wide;
+    qh *= qh;
+    high = 3.8 * exp(-qh * 60.0 - y * y * 420.0) + 1.4 * exp(-qh * 15.0 - (ay - 0.01) * (ay - 0.01) * 60.0)
+         + 0.60 * exp(-qh * 4.0 - (ay - 0.03) * (ay - 0.03) * 16.0) + 0.12 * exp(-qh * 1.2 - max(ay, 0.0) * 4.0);
+    high = high * exp(-dn * dn * 178.0) + 0.4 * low;
   }
   // fluted lens: faint vertical bands in the light
   float flute = 1.0 + 0.045 * sin(ax * 83.0) * sin(ax * 31.0 + 0.8);

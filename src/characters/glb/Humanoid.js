@@ -1115,6 +1115,16 @@ export class HumanoidGLB {
       rig.addEuler(I.neck_01, 0.15, 0, 0); rig.addEuler(I.Head, -0.42, 0, 0);
       if (!seated) for (const s of ['l', 'r']) { rig.addEuler(I['thigh_' + s], -0.18, 0, 0); rig.addEuler(I['calf_' + s], 0.32, 0, 0); rig.addEuler(I['foot_' + s], -0.12, 0, 0); }
     }
+    // riding: he leans from the hips until both wrists reach the bars with a little bend left in the elbows
+    // (measured by _armIK last frame), eyes stay level
+    if (mode === 'ride' && this._rideGap > -1) this._rideLean = clamp((this._rideLean || 0) + this._rideGap * Math.min(0.9, 25 * dt), 0, 0.5);
+    else this._rideLean = damp(this._rideLean || 0, 0, 4, dt);
+    this._rideGap = -9;
+    if (this._rideLean > 1e-4) {
+      const k = this._rideLean;
+      rig.addEuler(I.spine_01, k * 0.45, 0, 0); rig.addEuler(I.spine_02, k * 0.35, 0, 0); rig.addEuler(I.spine_03, k * 0.2, 0, 0);
+      rig.addEuler(I.neck_01, -k * 0.35, 0, 0); rig.addEuler(I.Head, -k * 0.65, 0, 0);
+    }
     // sitting down / standing up / ducking into a car: the torso leads (hips back, chest over the knees)
     const R = this._rise;
     if (R) {
@@ -1487,6 +1497,11 @@ export class HumanoidGLB {
         }
         this._clearTorso(_v);
         rig.worldPos(ch.ia, _v2);
+        if (ext && slot.tube && this.anim.mode === 'ride') {
+          const G = this.t.Gp, ie = I[s === 'L' ? 'lowerarm_l' : 'lowerarm_r'], iw = I[s === 'L' ? 'hand_l' : 'hand_r'];
+          const len = (this._armLen ||= G[ch.ia].distanceTo(G[ie]) + G[ie].distanceTo(G[iw])) * this.scale;
+          this._rideGap = Math.max(this._rideGap ?? -9, _v2.distanceTo(_v) - 0.95 * len);
+        }
         if (!pole) {
           // elbows down, out and a little back
           this.boneFrame(I.spine_03, _q);

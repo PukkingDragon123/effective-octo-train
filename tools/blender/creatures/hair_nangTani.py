@@ -39,7 +39,7 @@ for lay, (n, lift, tile, wd, L0, L1) in enumerate(((56, .005, 0, .058, .70, .84)
         P = P + np.array([0, -.016, 0]) * body_
         card(P, wd * R.uniform(.85, 1.15), tile, segs=12, taper=R.uniform(.5, .8), flip=R.rand() < .5, twist=R.normal(0, .15), wroot=.8, dense=1.7)
 parting(0, comb, 13, (.70, .88), .046, 0, .006, gravity=.11, wander=.006, field=back)
-for k, i in enumerate(roots(56, top * (hl > .02) * (scalp < .97), seed=21)):
+for k, i in enumerate(roots(46, top * (hl > .02) * (scalp < .97), seed=21)):
     p, nn = v[i], vn[i]
     P = grow(p - nn * .001, comb(p, nn), R.uniform(.18, .30), .0048, gravity=.09, wander=.01, seed=900 + k, field=back)
     card(P, R.uniform(.014, .024), 2 if k % 3 else 3, segs=9, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
@@ -55,6 +55,11 @@ for k, i in enumerate(roots(13, top * (v[:, 0] > .055) * (np.abs(v[:, 1] - ear[1
     P = grow(v[i], np.array([.3, .1, -1.]), R.uniform(.52, .66), .007 + .003 * (k % 3), gravity=.13, wander=.008, seed=500 + k, field=front)
     P = P + np.array([0, .012, 0]) * sstep(sh, sh - .06, P[:, 2])[:, None]
     card(P, R.uniform(.034, .046), k % 2, segs=11, taper=.55, wroot=.8)
+# single strands along the front of the lock: the edge beside the face is hair, not a cut line
+for k, i in enumerate(roots(16, top * (v[:, 0] > .045) * (v[:, 1] - ear[1] > .018) * (v[:, 1] - ear[1] < .060), seed=37)):
+    P = grow(v[i], np.array([.3, -.2, -1.]), R.uniform(.22, .58), .006 + .003 * (k % 4), gravity=.12, wander=.014, seed=700 + k, field=front)
+    P = P + np.array([0, .012, 0]) * sstep(sh, sh - .06, P[:, 2])[:, None]
+    card(P, R.uniform(.007, .013), 1, segs=10, taper=.3, wroot=.7, span=((k % 5) * .13 + .2, (k % 5) * .13 + .36))
 for k, i in enumerate(roots(8, top * (hl < .02), seed=77)):
     p, nn = v[i], vn[i]
     P = grow(p, comb(p, nn) + nn * .15, R.uniform(.5, .9), .016, gravity=.09, wander=.025, seed=300 + k, field=back)

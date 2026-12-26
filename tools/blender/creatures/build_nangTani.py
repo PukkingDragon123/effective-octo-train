@@ -7,7 +7,7 @@ cfg['morphs'] = {
 cfg['eye'] = {'iris': 1.22}
 
 
-cfg['body_dec'] = (1, .60, 1)
+cfg['body_dec'] = (1, .46, 1)
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
 _hc = cloaked(S_['bhead'][src.index('foot.R')][2] + .20, S_['bhead'][src.index('upperarm01.R')][2] - .105, ['skirt', 'breast'])
 # the pleats of the sabai sink between shoulder and neck: the skin right under it is left out, away from its two edges
@@ -43,7 +43,7 @@ def jasmine():
         d = un(d)
         u = un(np.cross(d, [.2, .9, .4]))
         w = np.cross(d, u)
-        prof = [(0, .20), (.28, .22), (.42, .62), (.62, 1.0), (.82, .74), (1.0, .06)]
+        prof = [(0, .20), (.26, .22), (.36, .50), (.50, .88), (.64, 1.0), (.80, .80), (.92, .42), (1.0, .05)] if seg > 6 else [(0, .20), (.34, .40), (.62, 1.0), (.84, .70), (1.0, .06)]
         P = []
         for z, q in prof:
             for k in range(seg):
@@ -94,7 +94,7 @@ def jasmine():
             p = top[i] + nn * (.017 + .003 * R.rand()) + t * R.normal(0, .001) + np.array([0, 0, R.normal(0, .001)])
             dd = un(nn * .55 + np.array([0, 0, .75 if row == 0 else -.75]) + t * R.normal(0, .18))
             w = R.rand()
-            lathe(p - dd * .006, dd, R.uniform(.0150, .0185), R.uniform(.0036, .0044), col=np.array([.90, .87, .77]) * (1 - .12 * w), tip=np.array([.86, .80, .66]) * (1 - .30 * w))
+            lathe(p - dd * .006, dd, R.uniform(.0150, .0185), R.uniform(.0036, .0044), seg=8 if k < 5 else 5, col=np.array([.90, .87, .77]) * (1 - .12 * w), tip=np.array([.86, .80, .66]) * (1 - .30 * w))
     nh = nv[0]
     # the hanging end, falling in front of the shoulder with the lock of hair
     a = np.radians(-62)
@@ -108,8 +108,8 @@ def jasmine():
             p = p + tn_[i_] * (.018 - h)
         for q in range(2):
             b_ = k * 2.4 + q * np.pi
-            dd = un([np.cos(b_), np.sin(b_), -.9])
-            lathe(p, dd, .0155, .0038, col=(.88, .85, .75), tip=(.84, .76, .60))
+            dd = un([np.cos(b_) + R.normal(0, .12), np.sin(b_) + R.normal(0, .12), -.9 + R.normal(0, .15)])
+            lathe(p, dd, .0155 * R.uniform(.88, 1.1), .0040 * R.uniform(.9, 1.1), seg=8, col=(.88, .85, .75), tip=(.84, .76, .60))
     end = p
     for q in range(3):
         b_ = q * 2.1
@@ -123,7 +123,7 @@ def jasmine():
         W[nh:, names.index('hairF_1')] = f
         W[nh:, names.index('head')] = 1 - f
     m = material('cloth_jasmine', rough=.62, double=True)
-    mesh(who + '_jasmine', V_, F_, np.zeros((len(F_), 4, 2)), m, W=W, N=N_, col=np.clip(C_, 0, 1), lod=.10, err=.9, dec=.45)
+    mesh(who + '_jasmine', V_, F_, np.zeros((len(F_), 4, 2)), m, W=W, N=N_, col=np.clip(C_, 0, 1), lod=.10, err=.9, dec=.74)
 
 
 def build():

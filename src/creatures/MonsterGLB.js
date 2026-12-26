@@ -253,7 +253,10 @@ export class MonsterGLB {
         const s = new THREE.Sphere();
         o.geometry.computeBoundingSphere();
         s.copy(o.geometry.boundingSphere);
-        s.radius = Math.max(s.radius, lib.box.getSize(_v).length() * 0.5) * (this.opts.boundScale ?? 1.8);
+        // (quantized geometry: its units are not metres, the mesh's own matrix scales them back)
+        o.updateWorldMatrix(true, false);
+        const unit = o.matrixWorld.getMaxScaleOnAxis() || 1;
+        s.radius = Math.max(s.radius, (lib.box.getSize(_v).length() * 0.5) / unit) * (this.opts.boundScale ?? 1.8);
         o.boundingSphere = s;
       }
       if (this.opts.layer !== undefined) o.layers.set(this.opts.layer);

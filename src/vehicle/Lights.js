@@ -217,9 +217,8 @@ export class TaxiLights {
     this.highLevel = damp(this.highLevel, high ? 1 : 0, 26, dt);
     const hi = this.highLevel < 0.004 ? 0 : this.highLevel > 0.996 ? 1 : this.highLevel;
     this.spot.intensity = hl * lerp(LOW_CD, HIGH_CD, hi); // low: road + verges to ~45 m; high: trunks and canopy to ~120 m
-    this.spot.distance = lerp(90, 150, hi);
     R.setHeadlightBeam(this.spot, hi);
-    L.head.emissiveIntensity = hl * (high ? 5 : 3.2) + (mode !== 'off' ? 0.12 : 0);
+    L.head.emissiveIntensity = hl * (high ? 3 : 1.5) + (mode !== 'off' ? 0.12 : 0);
     const gy = (phys.groundY ?? 0) + 0.03;
     for (const b of this.beams) {
       b.low.visible = hl > 0.01 && !high;

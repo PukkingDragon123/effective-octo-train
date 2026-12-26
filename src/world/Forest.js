@@ -14,7 +14,8 @@ import { SPECIES, buildVariant, rockGeometry } from './TreeFactory.js';
 import { chainPatch, inject } from './shaderUtil.js';
 import { W } from './constants.js';
 import { WORLD_ASSETS } from './assets.js';
-import { BatchPool, canBatch } from './ForestBatch.js';
+import { BatchPool, canBatch, lodFocus } from './ForestBatch.js';
+import { CARDS } from './foliageSlots.js';
 import { EDGE_SPECIES } from './RoadEdge.js';
 
 const CELL = W.forestCell;
@@ -69,10 +70,19 @@ function leafRelief(m, normalTex, k) {
  * Crisp foliage edges that keep their coverage: alpha averages down in the mips, so it is scaled by the
  * sampled mip level (factors measured on the atlas: coverage at the cutoff stays that of the full-size
  * scan), then alpha-to-coverage (MSAA) or the alpha test cuts a clean edge. No thinning, no shimmer.
+ * Cards made of strands (vines, aerial roots, bare twigs) keep every strand about a pixel wide as they
+ * shrink and then dissolve as a whole, instead of breaking up into the dots of their leaflets.
  */
-function crispAlpha(m, key, k = 0.3) {
+const THIN = ['hangA', 'hangB', 'roots', 'twigsA', 'twigsB'].map((n) => CARDS[n]);
+function crispAlpha(m, key, k = 0.3, thin = true) {
   if (!m) return m;
-  return chainPatch(m, key + k, (shader) => {
+  return chainPatch(m, key + k + thin, (shader) => {
+    if (thin) {
+      const e = 0.0008, f4 = (v) => v.toFixed(5);
+      shader.vertexShader = inject(inject(shader.vertexShader, '#include <common>', 'varying float vThin;'), '#include <uv_vertex>',
+        `vThin = 0.0;\n${THIN.map(([a, b, c, d]) => `if (uv.x > ${f4(a - e)} && uv.x < ${f4(c + e)} && uv.y > ${f4(b - e)} && uv.y < ${f4(d + e)}) vThin = 1.0;`).join('\n')}`);
+      shader.fragmentShader = inject(shader.fragmentShader, '#include <common>', 'varying float vThin;');
+    }
     shader.fragmentShader = inject(
       shader.fragmentShader,
       '#include <map_fragment>',
@@ -81,6 +91,13 @@ function crispAlpha(m, key, k = 0.3) {
         vec2 tsz = vec2(textureSize(map, 0));
         vec2 ddx = dFdx(vMapUv * tsz), ddy = dFdy(vMapUv * tsz);
         float mipL = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
+        ${thin ? `if (vThin > 0.5) {
+          vec2 tp = vec2(exp2(mipL) * 0.6) / tsz;
+          float ta = max(diffuseColor.a, max(textureLod(map, vMapUv + vec2(tp.x, 0.0), mipL).a, textureLod(map, vMapUv - vec2(tp.x, 0.0), mipL).a));
+          float tn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.00583715, 0.06711056))));
+          if (tn < smoothstep(2.7, 4.0, mipL)) discard;
+          diffuseColor.a = clamp(ta * (1.0 + mipL * 0.55), 0.0, 1.0);
+        } else` : ''}
         diffuseColor.a = clamp(diffuseColor.a * (1.0 + mipL * ${k.toFixed(3)}), 0.0, 1.0);
       }
       #endif`,
@@ -97,6 +114,9 @@ function texSafe(key, opts) {
 }
 
 // Every leaf card: the baked atlas of scanned-leaf sprays (tools/foliage, card table in foliageSlots.js)
+// wood and stems: the same sway as the foliage mode (so crowns never slide off their branches), no leaf flutter
+const SWAY = { wind: 'leaf', flutter: 0 };
+
 let _leafAtlas = null;
 function worldLeafAtlas() {
   if (_leafAtlas) return _leafAtlas;
@@ -153,16 +173,20 @@ function triplanarDetail(m, key, normalTex, roughTex, scale = 0.45, strength = 1
 }
 
 // species groups used by the scatter + LOD rules
+// b0 / b1 / bc: metres over which LOD0 dissolves into LOD1, LOD1 into the impostor, the last one into nothing
 const KIND_LOD = {
-  big: { lod0: W.lod.big0, lod1: W.lod.big1, impostor: true, keepMin: 0.7 },
-  mid: { lod0: W.lod.small0, lod1: 66, impostor: true, keepMin: 0.55 },
-  small: { lod0: 24, lod1: 52, cull: 56, impostor: false, keepMin: 0.4 },
-  ground: { lod0: 13, lod1: 44, cull: 44, impostor: false, keepMin: 0.25 },
-  mat: { lod0: 11, lod1: 58, cull: 58, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
-  rock: { lod0: 24, lod1: 62, cull: 62, impostor: false, keepMin: 0.8 },
-  vine: { lod0: 55, lod1: 55, cull: 55, impostor: false, keepMin: 0.6 },
-  edge: { lod0: 40, lod1: 40, cull: 38, impostor: false, keepMin: 0.6 }, // road-edge litter: near field only
+  big: { lod0: W.lod.big0, b0: 6, lod1: W.lod.big1, b1: 12, impostor: true, keepMin: 0.7 },
+  mid: { lod0: W.lod.small0, b0: 5, lod1: 66, b1: 11, impostor: true, keepMin: 0.55 },
+  small: { lod0: 24, b0: 5, lod1: 76, cull: 76, bc: 20, impostor: false, keepMin: 0.4 },
+  ground: { lod0: 13, b0: 4, lod1: 46, cull: 46, bc: 16, impostor: false, keepMin: 0.25 },
+  mat: { lod0: 11, b0: 4, lod1: 60, cull: 60, bc: 18, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
+  rock: { lod0: 24, b0: 5, lod1: 62, cull: 62, bc: 14, impostor: false, keepMin: 0.8 },
+  vine: { lod0: 58, b0: 1, lod1: 58, cull: 58, bc: 14, impostor: false, keepMin: 0.6 },
+  edge: { lod0: 40, b0: 1, lod1: 40, cull: 40, bc: 14, impostor: false, keepMin: 0.6 }, // road-edge litter: near field only
 };
+const FAR_BAND = 24; // trees dissolve in over this many metres before the draw distance
+const SEL_MARGIN = 4.5; // instances are selected this much beyond their fade range (the player moves between selections)
+const _r = [0, 0, 0, 0];
 
 export class Forest {
   constructor(world, opts = {}) {
@@ -206,11 +230,11 @@ export class Forest {
     const banyanR = texSafe('bark_banyan_rough', { repeat: [1, 1] });
     const bambooPhoto = hasPhotoTexture('bamboo_culm');
     this.mats = {
-      bark: paintedMaterial({ name: 'bark', map: barkMap, normalMap: barkN, roughnessMap: barkR, vertexColors: true, roughness: barkR ? 0.92 / 0.72 : 0.92, wind: 'trunk', moss: 0.45, brush: 0.6, wet: 0.5 }),
-      banyanBark: paintedMaterial({ name: 'barkBanyan', map: banyanMap, normalMap: banyanN, roughnessMap: banyanR, vertexColors: true, roughness: banyanR ? 0.9 / 0.92 : 0.9, wind: 'trunk', moss: 0.35, brush: 0.6, wet: 0.5 }),
+      bark: paintedMaterial({ name: 'bark', map: barkMap, normalMap: barkN, roughnessMap: barkR, vertexColors: true, roughness: barkR ? 0.92 / 0.72 : 0.92, ...SWAY, moss: 0.45, brush: 0.6, wet: 0.5 }),
+      banyanBark: paintedMaterial({ name: 'barkBanyan', map: banyanMap, normalMap: banyanN, roughnessMap: banyanR, vertexColors: true, roughness: banyanR ? 0.9 / 0.92 : 0.9, ...SWAY, moss: 0.35, brush: 0.6, wet: 0.5 }),
       // banana pseudostems, petioles, peduncles, flower stalks: plant-fibre photo (vertex colours carry the hue)
-      stem: paintedMaterial({ name: 'plantStem', color: 0xffffff, map: texSafe('stem_fibre'), normalMap: texSafe('stem_fibre_normal'), vertexColors: true, roughness: 0.75, wind: 'leaf', brush: 0.5, wet: 0.6, dirt: 0.35, dirtHeight: 0.6 }),
-      bamboo: paintedMaterial({ name: 'bambooCulm', map: texSafe('bamboo_culm'), normalMap: bambooPhoto ? texSafe('bamboo_culm_normal') : null, roughnessMap: bambooPhoto ? texSafe('bamboo_culm_rough') : null, vertexColors: true, roughness: bambooPhoto ? 0.55 / 0.53 : 0.55, wind: 'leaf', brush: 0.4, wet: 0.6, dirt: 0.3, dirtHeight: 0.8 }),
+      stem: paintedMaterial({ name: 'plantStem', color: 0xffffff, map: texSafe('stem_fibre'), normalMap: texSafe('stem_fibre_normal'), vertexColors: true, roughness: 0.75, ...SWAY, brush: 0.5, wet: 0.6, dirt: 0.35, dirtHeight: 0.6 }),
+      bamboo: paintedMaterial({ name: 'bambooCulm', map: texSafe('bamboo_culm'), normalMap: bambooPhoto ? texSafe('bamboo_culm_normal') : null, roughnessMap: bambooPhoto ? texSafe('bamboo_culm_rough') : null, vertexColors: true, roughness: bambooPhoto ? 0.55 / 0.53 : 0.55, ...SWAY, brush: 0.4, wet: 0.6, dirt: 0.3, dirtHeight: 0.8 }),
       leaves: unflipNormals(foliageMaterial({ name: 'leaves', map: atlas, alphaTest: 0.45, vertexColors: true, wind: 'leaf', flutter: 1.2, translucency: 0.7, roughness: 0.78, brush: 0.12, headlightBoost: 0.12 }), 'unflip'),
       ground: unflipNormals(foliageMaterial({ name: 'groundLeaves', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'grass', translucency: 0.55, roughness: 0.8, brush: 0.12, headlightBoost: 0.1 }), 'unflip'),
       vine: unflipNormals(foliageMaterial({ name: 'vines', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'vine', translucency: 0.6, roughness: 0.78, brush: 0.12, headlightBoost: 0.12 }), 'unflip'),
@@ -430,7 +454,7 @@ export class Forest {
     const tile = 256;
     const cols = 8, rows = Math.ceil((list.length * 2) / cols); // two views per variant (front, side)
     const W2 = tile * cols, H2 = tile * rows;
-    const rt = new THREE.WebGLRenderTarget(W2, H2, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const rt = new THREE.WebGLRenderTarget(W2, H2, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     const scene = new THREE.Scene();
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
     const atlas = worldLeafAtlas().map;
@@ -439,6 +463,22 @@ export class Forest {
     const basicBanyan = new THREE.MeshBasicMaterial({ map: this.mats.banyanBark.map, vertexColors: true });
     const basicBamboo = new THREE.MeshBasicMaterial({ map: this.mats.bamboo.map, vertexColors: true });
     const basicStem = new THREE.MeshBasicMaterial({ map: this.mats.stem.map, color: this.mats.stem.color, vertexColors: true });
+    // light and dark masses of the crown are baked in: the cards themselves only get flat ambient light at
+    // night and would stand there like cut paper. Lit from above on one side, darker inside and at the back.
+    const shR = { value: 1 }, shC = { value: 0 };
+    for (const m of [basicLeaf, basicBark, basicBanyan, basicBamboo, basicStem]) {
+      chainPatch(m, 'impShade' + (m === basicLeaf), (shader) => {
+        shader.uniforms.wImpR = shR;
+        shader.uniforms.wImpC = shC;
+        shader.vertexShader = inject(inject(shader.vertexShader, '#include <common>', 'varying vec4 vImp;\nuniform float wImpR;\nuniform float wImpC;'), '#include <begin_vertex>',
+          'vImp = vec4(normalize(normal), dot(position - vec3(0.0, wImpC, 0.0), vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) / wImpR);');
+        shader.fragmentShader = inject(inject(shader.fragmentShader, '#include <common>', 'varying vec4 vImp;'), '#include <color_fragment>', `
+{
+  float il = dot(normalize(vImp.xyz), vec3(0.48, 0.78, 0.40));
+  diffuseColor.rgb *= ${m === basicLeaf ? '(0.32 + 1.25 * smoothstep(-0.25, 0.95, il)) * mix(0.55, 1.2, smoothstep(-0.7, 0.8, vImp.w))' : '(0.6 + 0.7 * smoothstep(-0.8, 0.9, il))'};
+}`);
+      });
+    }
     const matFor = { leaves: basicLeaf, bark: basicBark, banyanBark: basicBanyan, bamboo: basicBamboo, stem: basicStem };
     const prevRT = renderer.getRenderTarget();
     const prevClear = renderer.getClearColor(new THREE.Color());
@@ -466,6 +506,8 @@ export class Forest {
       const y0 = Math.max(-0.5, box.min.y), y1 = box.max.y * 1.01;
       const size = Math.max(hw * 2, y1 - y0);
       const cx = 0, cy = y0 + size / 2;
+      shR.value = hw;
+      shC.value = rec.built.crownY ?? cy;
       cam.left = -size / 2;
       cam.right = size / 2;
       cam.top = size / 2;
@@ -522,7 +564,7 @@ export class Forest {
   /** Impostor draw objects: one pooled geometry per variant (batched) or ONE shared instanced card. */
   _impostorMeshes() {
     const list = this.variants.filter((r) => r.impostorInfo);
-    const base = crispAlpha(foliageMaterial({ name: 'impostor', map: this.impostorRT.texture, alphaTest: 0.5, vertexColors: false, wind: 'trunk', translucency: 0.3, roughness: 0.85, brush: 0.12, headlightBoost: 0.12 }), 'crisp', 0.08);
+    const base = crispAlpha(foliageMaterial({ name: 'impostor', map: this.impostorRT.texture, alphaTest: 0.5, vertexColors: false, ...SWAY, translucency: 0.3, roughness: 0.85, brush: 0.12, headlightBoost: 0.12 }), 'crisp', 0.08, false);
     if (this.batched) {
       const mat = (this.mats.impostor = unflipNormals(base, 'unflip'));
       const pool = this._pool(mat, false);
@@ -1319,6 +1361,7 @@ export class Forest {
 
   update(dt, focus) {
     if (!this.variants.length || !this.cells.size) return;
+    lodFocus.value.set(focus.x, focus.z);
     this._timer += dt;
     const moved = Math.hypot(focus.x - this._last.x, focus.z - this._last.z);
     // new instances (background build) are picked up at the regular re-selection pace
@@ -1343,11 +1386,23 @@ export class Forest {
       rec._l0 = rec.rule.lod0 * scaleD;
       rec._l1 = rec.rule.lod1 * scaleD;
       rec._cull = Math.min(dd, (rec.rule.cull ?? dd) * (rec.rule.cull ? Math.max(0.75, scaleD) : 1));
+      if (rec.lods[0].batched) {
+        const { b0, b1 = 0, bc = FAR_BAND } = rec.rule, last = rec.lods[rec.lodCount - 1], end = [rec._cull - bc, rec._cull];
+        let at = [-2, -1]; // no near limit
+        rec._segs = [];
+        const add = (slot, out) => {
+          rec._segs.push({ slot, r: [at[0], at[1], out[0], out[1]] });
+          at = out;
+        };
+        if (rec.lodCount > 1) add(rec.lods[0], [rec._l0 - b0, rec._l0]);
+        if (rec.impostor) add(last, [rec._l1 - b1, rec._l1]);
+        add(rec.impostor || last, end);
+      }
     }
     const fx = focus.x, fz = focus.z;
-    const R = dd + CELL;
-    let nearMax = 0;
-    for (const rec of this.variants) if (rec.rule.cull != null) nearMax = Math.max(nearMax, rec._cull);
+    const R = dd + CELL + SEL_MARGIN;
+    let nearMax = SEL_MARGIN;
+    for (const rec of this.variants) if (rec.rule.cull != null) nearMax = Math.max(nearMax, rec._cull + SEL_MARGIN);
     const c0x = Math.floor((fx - R) / CELL), c1x = Math.floor((fx + R) / CELL);
     const c0z = Math.floor((fz - R) / CELL), c1z = Math.floor((fz + R) / CELL);
     const vars = this.variants;
@@ -1367,6 +1422,19 @@ export class Forest {
             if (rec.rnd[i] > rec._keep) continue;
             const dx = rec.x[i] - fx, dz = rec.z[i] - fz;
             const d = Math.sqrt(dx * dx + dz * dz);
+            if (rec.lods[0].batched) {
+              // every LOD whose fade range covers this distance (two of them inside a cross-fade band)
+              for (const g of rec._segs) {
+                if (d < g.r[0] - SEL_MARGIN || d > g.r[3] + SEL_MARGIN) continue;
+                const parts = g.slot.parts;
+                for (let q = 0; q < parts.length; q++) {
+                  const pt = parts[q];
+                  pt.pool.push(pt.li, rec.m, i * 16, g.r, pt.cast, pt.alt, rec.rule.cull != null);
+                }
+                g.slot.count++;
+              }
+              continue;
+            }
             if (d > rec._cull) continue;
             let slot;
             let fade = 1;
@@ -1376,15 +1444,6 @@ export class Forest {
             else slot = rec.lods[rec.lodCount - 1];
             if (rec.rule.cull) fade = smoothstep(rec._cull, rec._cull - 7, d);
             if (fade <= 0.02) continue;
-            if (slot.batched) {
-              const parts = slot.parts;
-              for (let q = 0; q < parts.length; q++) {
-                const pt = parts[q];
-                pt.pool.push(pt.li, rec.m, i * 16, fade, pt.cast, pt.alt, rec.rule.cull != null);
-              }
-              slot.count++;
-              continue;
-            }
             const n = slot.count;
             if (n >= slot.cap) this._ensure(slot, n + 1);
             const dst = slot.attr.array, src = rec.m;
@@ -1517,9 +1576,13 @@ export class Forest {
   _selectFlats(fx, fz, R) {
     const f = this.flats;
     if (!f) return;
+    _r[0] = -2;
+    _r[1] = -1;
+    _r[2] = R - 40;
+    _r[3] = R;
     for (let i = 0; i < f.x.length; i++) {
       const dx = f.x[i] - fx, dz = f.z[i] - fz;
-      if (dx * dx + dz * dz < R * R) f.pool.push(f.g[i], f.m, i * 16, 1);
+      if (dx * dx + dz * dz < (R + SEL_MARGIN) ** 2) f.pool.push(f.g[i], f.m, i * 16, _r);
     }
   }
 

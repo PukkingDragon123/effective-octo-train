@@ -8,14 +8,15 @@ def shade(T, nm):
     col = mix(col, mix(ph2, lum(ph2)[..., None], .3) * 1.7, 0.20)
     # blotches: sun spots (two sizes) and pale scars, broken up by noise
     big, mid = nz(T, 38, 3, 11), nz(T, 150, 3, 12)
-    col = col * (1 + 0.30 * big + 0.22 * mid)[..., None]
+    col = col * (1 + 0.30 * big + (0.22 if nm == 'head' else .13) * mid)[..., None]
     a, _, idc = cells(T, 95, 7)
     d = a
-    spot = sstep(0.42, 0.18, d + 0.35 * nz(T, 420, 2, 5)) * (idc > 0.62)
-    col = mix(col, col * np.array([.52, .40, .33]), spot * 0.75)
+    few = 0.62 if nm == 'head' else 0.80       # the body has fewer and softer spots than the sun-worn face
+    spot = sstep(0.42, 0.18, d + 0.35 * nz(T, 420, 2, 5)) * (idc > few)
+    col = mix(col, col * np.array([.52, .40, .33]), spot * (0.75 if nm == 'head' else .5))
     a, _, idc = cells(T, 260, 9)
     d = a
-    col = mix(col, col * np.array([.62, .50, .42]), sstep(0.40, 0.15, d) * (idc > 0.55) * 0.6)
+    col = mix(col, col * np.array([.62, .50, .42]), sstep(0.40, 0.15, d) * (idc > (.55 if nm == 'head' else .74)) * (0.6 if nm == 'head' else .38))
     # creases hold dirt and shadow, ridges are rubbed paler
     cr = np.clip(T['cav'] / 0.00028, -1, 1)
     crw = np.clip(T['cavw'] / 0.0012, -1, 1)

@@ -30,6 +30,43 @@ const _box = new THREE.Box3();
 const Z = new THREE.Vector3(0, 0, 1);
 
 /** name -> node, also matching Blender duplicates ('door_fl.001' -> 'door_fl001'). */
+/**
+ * Display faces carry canvas textures (v up): make u run to the viewer's right and v up, whatever the
+ * exporter did. Without it the dials stood on their heads and the number plates read backwards.
+ */
+function uprightUV(mesh) {
+  const g = mesh.geometry, P = g.attributes.position, U = g.attributes.uv, N3 = g.attributes.normal;
+  if (!P || !U || !N3 || g.userData.upright) return;
+  mesh.updateWorldMatrix(true, false);
+  const n = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Vector3();
+  let cu = 0, cv = 0;
+  for (let i = 0; i < P.count; i++) {
+    n.add(p.fromBufferAttribute(N3, i));
+    c.add(p.fromBufferAttribute(P, i));
+    cu += U.getX(i);
+    cv += U.getY(i);
+  }
+  c.divideScalar(P.count);
+  cu /= P.count;
+  cv /= P.count;
+  n.transformDirection(mesh.matrixWorld);
+  const right = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+  const up = n.clone().cross(right).normalize();
+  let su = 0, sv = 0;
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i).sub(c).transformDirection(mesh.matrixWorld);
+    su += p.dot(right) * (U.getX(i) - cu);
+    sv += p.dot(up) * (U.getY(i) - cv);
+  }
+  const uv = new Float32Array(P.count * 2);
+  for (let i = 0; i < P.count; i++) {
+    uv[i * 2] = su < 0 ? 1 - U.getX(i) : U.getX(i);
+    uv[i * 2 + 1] = sv < 0 ? 1 - U.getY(i) : U.getY(i);
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.userData.upright = true;
+}
+
 export function indexNodes(root) {
   const idx = new Map();
   root.traverse((o) => {
@@ -362,6 +399,7 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
         if (!mat) {
           const src = o.material;
           const map = src.map || tex;
+          if (tex && !src.map) uprightUV(o);
           mat = paintedMaterial({ color: src.color ? src.color.clone() : 0xffffff, map, emissive, emissiveMap: src.emissiveMap || map, emissiveIntensity: 0, roughness: src.roughness ?? 0.25, metalness: src.metalness ?? 0, transparent: !!src.transparent, opacity: src.opacity ?? 1, brush: 0.12, name: 'glb_lens_' + names[0] });
         }
         o.material = mat;
@@ -388,7 +426,9 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
     const n = N(name);
     if (!n) return null;
     n.traverse((o) => {
-      if (o.isMesh) o.material = mat;
+      if (!o.isMesh) return;
+      uprightUV(o);
+      o.material = mat;
     });
     return n;
   };

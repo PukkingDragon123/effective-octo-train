@@ -7,6 +7,7 @@
 // instance is computed once per forest re-selection, so a render pass only tests spheres
 // against 6 planes (three's generic path re-derives matrices and spheres every pass).
 import * as THREE from 'three';
+import { chainPatch, inject } from './shaderUtil.js';
 
 const _proj = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
@@ -25,6 +26,40 @@ export function canBatch(renderer) {
   }
 }
 
+// ---- LOD cross-fade --------------------------------------------------------------------------
+// Every instance carries the distance range it is drawn in: it dissolves in over [in0, in1] and out over
+// [out0, out1] metres from the player. Neighbouring LODs share a band and use complementary halves of the
+// same screen-door pattern, so one turns into the other without a hole, a jump or a second draw call. The
+// distance is evaluated per frame in the shader (and in _cull), not at the coarser re-selection steps.
+const lodTexOf = new WeakMap(); // material -> its { value: range texture } uniform
+export const lodFocus = { value: new THREE.Vector2(1e9, 1e9) };
+
+function lodFade(material, tex) {
+  chainPatch(material, 'lodFade', (shader) => {
+    shader.uniforms.wLodTex = tex;
+    shader.uniforms.wLodFocus = lodFocus;
+    let v = inject(shader.vertexShader, '#include <common>', 'uniform highp sampler2D wLodTex;\nuniform vec2 wLodFocus;\nvarying vec2 vLodFade;');
+    v = inject(v, '#include <batching_vertex>', `
+vLodFade = vec2(0.0, 1.0);
+#ifdef USE_BATCHING
+{
+  int li = int(getIndirectIndex(gl_DrawID)), ls = textureSize(wLodTex, 0).x;
+  vec4 lr = texelFetch(wLodTex, ivec2(li % ls, li / ls), 0);
+  float ld = distance(batchingMatrix[3].xz, wLodFocus);
+  vLodFade = vec2(1.0 - clamp((ld - lr.x) / max(lr.y - lr.x, 0.01), 0.0, 1.0), 1.0 - clamp((ld - lr.z) / max(lr.w - lr.z, 0.01), 0.0, 1.0));
+}
+#endif`);
+    shader.vertexShader = v;
+    let f = inject(shader.fragmentShader, '#include <common>', 'varying vec2 vLodFade;');
+    f = inject(f, '#include <clipping_planes_fragment>', `
+if (vLodFade.x > 0.0 || vLodFade.y < 1.0) {
+  float ln = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  if (ln < vLodFade.x || ln >= vLodFade.y) discard;
+}`);
+    shader.fragmentShader = f;
+  });
+}
+
 export class BatchPool {
   constructor(material, cast, name) {
     this.material = material;
@@ -41,6 +76,13 @@ export class BatchPool {
     this.castOf = null; // per instance: 1 = drawn in shadow passes
     this.nearOf = null; // per instance: 1 = near-field kind (ground cover, litter): skipped far in small passes
     this.wsph = null; // per instance: world sphere x, y, z, r
+    this.range = null; // per instance: in0, in1, out0, out1 (m from the player), mirrored in lodTex
+    this.org = null; // per instance: origin x, z
+    this.lodTex = lodTexOf.get(material);
+    if (!this.lodTex) {
+      lodTexOf.set(material, (this.lodTex = { value: null }));
+      lodFade(material, this.lodTex);
+    }
   }
 
   /** Register a geometry; returns its local index. */
@@ -85,15 +127,26 @@ export class BatchPool {
     this.castOf = new Uint8Array(cap);
     this.nearOf = new Uint8Array(cap);
     this.wsph = new Float32Array(cap * 4);
+    this.org = new Float32Array(cap * 2);
+    this._rangeTex(cap);
     return m;
+  }
+
+  _rangeTex(cap) {
+    const s = Math.ceil(Math.sqrt(cap)), a = new Float32Array(s * s * 4);
+    if (this.range) a.set(this.range.subarray(0, Math.min(a.length, this.range.length)));
+    this.lodTex.value?.dispose();
+    this.range = a;
+    this.lodTex.value = new THREE.DataTexture(a, s, s, THREE.RGBAFormat, THREE.FloatType);
+    this.lodTex.value.needsUpdate = true;
   }
 
   begin() {
     this.used = 0;
   }
 
-  /** Add an instance of local geometry li with the 4x4 matrix src[s0..s0+15], 3x3 scaled by fade. */
-  push(li, src, s0, fade, cast = false, alt = -1, near = false) {
+  /** Add an instance of local geometry li with the 4x4 matrix src[s0..s0+15], drawn between the fade ranges r = [in0, in1, out0, out1]. */
+  push(li, src, s0, r, cast = false, alt = -1, near = false) {
     if (this.used >= this.cap) this._grow();
     const id = this.used++;
     this.geomOf[id] = li;
@@ -102,15 +155,10 @@ export class BatchPool {
     this.nearOf[id] = near ? 1 : 0;
     const d = this.mesh._matricesTexture.image.data;
     const o = id * 16;
-    if (fade < 1) {
-      for (let j = 0; j < 12; j++) d[o + j] = src[s0 + j] * fade;
-      d[o + 12] = src[s0 + 12];
-      d[o + 13] = src[s0 + 13];
-      d[o + 14] = src[s0 + 14];
-      d[o + 15] = 1;
-    } else {
-      for (let j = 0; j < 16; j++) d[o + j] = src[s0 + j];
-    }
+    for (let j = 0; j < 16; j++) d[o + j] = src[s0 + j];
+    this.range.set(r, id * 4);
+    this.org[id * 2] = src[s0 + 12];
+    this.org[id * 2 + 1] = src[s0 + 14];
     // world bounding sphere
     const ls = this.lsph, k = li * 4;
     const cx = ls[k], cy = ls[k + 1], cz = ls[k + 2];
@@ -127,7 +175,7 @@ export class BatchPool {
   commit() {
     const m = this.mesh;
     if (!m) return 0;
-    if (this.used) m._matricesTexture.needsUpdate = true;
+    if (this.used) m._matricesTexture.needsUpdate = this.lodTex.value.needsUpdate = true;
     m.visible = this.used > 0;
     return this.used;
   }
@@ -155,7 +203,8 @@ export class BatchPool {
     const indirect = m._indirectTexture.image.data;
     const info = m._geometryInfo, gids = this.gids, geomOf = this.geomOf, w = this.wsph;
     const shadow = scene === null;
-    const castOf = this.castOf, altOf = this.altOf, nearOf = this.nearOf;
+    const castOf = this.castOf, altOf = this.altOf, nearOf = this.nearOf, rng = this.range, org = this.org;
+    const fx = lodFocus.value.x, fz = lodFocus.value.y;
     // screen-size test (perspective passes): skip instances under ~1.5 px across (3 px in mirrors)
     let small = false, persp = false, subk = 0, ex = 0, ey = 0, ez = 0;
     if (!shadow && camera.isPerspectiveCamera) {
@@ -174,6 +223,9 @@ export class BatchPool {
     for (let i = 0, used = this.used; i < used; i++) {
       if (shadow && !castOf[i]) continue;
       const q = i * 4;
+      // completely faded out at this distance: another LOD (or nothing) stands here
+      const ox = org[i * 2] - fx, oz = org[i * 2 + 1] - fz, od = ox * ox + oz * oz;
+      if (od >= rng[q + 3] * rng[q + 3] || (rng[q] > 0 && od <= rng[q] * rng[q])) continue;
       const x = w[q], y = w[q + 1], z = w[q + 2], r = -w[q + 3];
       if (_pl[0] * x + _pl[1] * y + _pl[2] * z + _pl[3] < r) continue;
       if (_pl[4] * x + _pl[5] * y + _pl[6] * z + _pl[7] < r) continue;
@@ -223,10 +275,15 @@ export class BatchPool {
     const w = new Float32Array(n * 4);
     w.set(this.wsph);
     this.wsph = w;
+    const og = new Float32Array(n * 2);
+    og.set(this.org);
+    this.org = og;
+    this._rangeTex(n);
     this.cap = n;
   }
 
   dispose() {
+    this.lodTex.value?.dispose();
     this.mesh?.dispose?.();
   }
 }

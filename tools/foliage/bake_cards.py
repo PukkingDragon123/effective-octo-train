@@ -362,13 +362,12 @@ def _(A): tuft(A, 189, .55, .42, 120, srgb(98, 100, 60), 4, .35, .7)
 def twigs(A, sd):
     r = random.Random(sd)
     def rec(p, d, ln, rad, lev):
-        s = path(r, p, d, ln, 9, .16); tube(A, r, s, rad, rad * .35, [c * r.uniform(.8, 1.2) for c in (.16, .14, .115)], 5)
+        s = path(r, p, d, ln, 9, .16); tube(A, r, s, max(rad, .0045), max(rad * .35, .0028), [c * r.uniform(.8, 1.2) for c in (.16, .14, .115)], 5)
         if lev:
             for i in range(6 if lev == 2 else 4):
                 q, dd = at(s, .2 + .75 * (i + r.random() * .7) / (6 if lev == 2 else 4)); a = math.radians(r.uniform(28, 65)) * (1 if i % 2 else -1)
                 nd = Matrix.Rotation(a, 3, 'Z') @ dd; nd.z += r.uniform(-.3, .3); rec(q, nd, ln * r.uniform(.38, .62), rad * .55, lev - 1)
-        elif r.random() < .12:
-            leaf(A, r, 'LeafSet011', r.randrange(6), s[-1], V((0, -1, .2)), Z + rv(r, .5), .08, srgb(110, 80, 56), jit=.3, curl=.8)
+        else: r.random()  # (no withered leaves: they are all that is left of the twig in the far mips)
     rec(V((0, 0, 0)), V((.05, 1, 0)), 1.3, .013, 3 if sd % 2 else 2)
 @card('twigsA', 512, 512)
 def _(A): twigs(A, 191)

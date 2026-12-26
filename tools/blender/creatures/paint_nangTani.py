@@ -16,8 +16,8 @@ def shade(T, nm):
         col = mix(col, hexl('260c0a'), seam * .92)
         br = BROWS(T, .16)
         col = mix(col, hexl('1b1310'), np.clip(br * 2.2, 0, 1) * .85)
-        sn = nz(T, 900, 2, 9, scale=(1, .10, .10)) * np.abs(T['N'][..., 1]) + nz(T, 900, 2, 19, scale=(.1, .10, 1)) * np.abs(T['N'][..., 0]) + nz(T, 900, 2, 29, scale=(.10, 1, .1)) * np.abs(T['N'][..., 2])
-        sc = sstep(.22, .86, np.clip(T['scalp'], 0, 1) + .42 * sn + .20 * nz(T, 90, 2, 39))
+        sn = strands(T, (.45, -.85, -.10), 9)
+        sc = sstep(.34, .72, np.clip(T['scalp'], 0, 1) + .50 * sn + .14 * nz(T, 60, 2, 39))
         col = mix(col, hexl('15110f') * (1 + 1.1 * sn)[..., None], sc * .97)
     else:
         no, sc, br = 0, 0, 0
