@@ -1,10 +1,10 @@
 // Tree lineup sandbox: every species/variant of the world TreeFactory on a flat ground.
-// Params: species (comma list, default all big ones), hour (default 29.6), lod (0|1|imp), dist, h, look, paint, fogd, single
+// Params: species (comma list, name or name:variant, default one of each big species), hour (default 29.6), lod (0|1|imp), dist, h, look, paint, fogd, single
 import * as THREE from 'three';
 import { sky, postfx, paintedMaterial } from '../render/index.js';
 import { Forest } from '../world/Forest.js';
 import { SPECIES } from '../world/TreeFactory.js';
-import { preloadTextures } from '../textures/index.js';
+import { preloadTextures, tex } from '../textures/index.js';
 
 export default async function (ctx) {
   const { engine, cameraRig, params } = ctx;
@@ -14,13 +14,13 @@ export default async function (ctx) {
   else sky.overrides.fogDensity = 0.004;
   sky.setHour(hour);
   if (params.get('paint') != null) postfx.params.painterly = num('paint', 1);
-  const names = (params.get('species') || 'rainTree,dipterocarp,banyan,understory,deadTree,palm,bamboo').split(',');
+  const names = (params.get('species') || 'rainTree:0,dipterocarp:2,banyan:0,teak:0,kapok:0,reachTree:0,palm:0,palm:2,palm:1,bamboo:0,banana:1,deadTree:0').split(',');
   // photobashed library (leaf atlas, bark, culms, stems) as in the game; preload=0 = procedural fallbacks
   if (params.get('preload') !== '0') await preloadTextures();
   const fake = { road: null, drawDistance: 150, terrain: null, landmarks: {}, plan: { clearings: [] } };
   const forest = new Forest(fake, {});
   forest._materials();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), paintedMaterial({ color: 0x3a3226, roughness: 0.95 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), paintedMaterial({ color: 0xffffff, map: tex('soil', { repeat: [130, 130] }), roughness: 0.95 }));
   engine.scene.add(ground);
   const lod = params.get('lod') || '0';
   let x = 0;
@@ -28,11 +28,12 @@ export default async function (ctx) {
   const row = new THREE.Group();
   engine.scene.add(row);
   const items = [];
-  for (const name of names) {
+  for (const spec of names) {
+    const [name, only] = spec.split(':');
     const sp = SPECIES[name];
     if (!sp) continue;
-    const nv = params.get('single') ? 1 : sp.variants;
-    for (let v = 0; v < nv; v++) {
+    const v0 = only != null ? Number(only) : 0, nv = only != null ? v0 + 1 : params.get('single') ? 1 : sp.variants;
+    for (let v = v0; v < nv; v++) {
       const seed = 1000 + v * 97 + name.length * 13 + name.charCodeAt(0) * 7;
       const g = forest.makeSingle(name, v, seed);
       const built = g.userData.built;
@@ -56,6 +57,10 @@ export default async function (ctx) {
   cameraRig.attach(eye, null, { yaw: THREE.MathUtils.degToRad(num('look', 0)), pitch: THREE.MathUtils.degToRad(num('pitch', 0)) });
   console.log('[trees]', JSON.stringify(items.map((i) => `${i.name}${i.v}:${i.tris}`)));
   window.__treeInfo = items;
+  window.__treeCam = (o) => {
+    eye.position.set(o.cx ?? 0, o.h ?? maxH * 0.45, o.dist ?? 40);
+    cameraRig.attach(eye, null, { yaw: THREE.MathUtils.degToRad(o.look ?? 0), pitch: THREE.MathUtils.degToRad(o.pitch ?? 0) });
+  };
 }
 
 function countTris(g) {

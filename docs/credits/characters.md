@@ -36,6 +36,17 @@ Our own work (no third-party data): the clothing shells and their atlas UVs, the
 face-detail choices per cast member, the T-pose conversion, all shaders and runtime code. Hair, brow and lash
 textures are converted to grey + alpha and tinted at runtime; skins are tinted to each character's skin tone.
 
+## Scanned hands and skin relief (`public/assets/characters/hands/`)
+
+| file | source | author | licence |
+|---|---|---|---|
+| hand.bin, hand_col.webp, hand_nrm.webp | "hand", https://sketchfab.com/3d-models/a43c9c9059b24e2aa4af08d1a76f0916 | kevinruiz | CC BY 4.0 |
+| skin_detail.webp | Skin Human 002 (normal and colour map), https://3dtextures.me/2019/01/24/skin-human-002/ | João Paulo (3dtextures.me) | CC0 1.0 |
+
+Changes made to "hand" (`tools/characters/hands/`): its shape was transferred onto the MakeHuman hand topology
+as per-vertex offsets and un-posed to our T-pose; colour, normal and roughness were baked into a new 2K atlas.
+The player, the cast, the loading screen hand and the hand horde use it, re-tinted and re-proportioned.
+
 ## Clothing fabric detail (`public/assets/characters/fabric/`)
 
 Photographed weave / fibre detail laid over the painted clothing atlas (`fabric_<name>.jpg`, greyscale, tileable).

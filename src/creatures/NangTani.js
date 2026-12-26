@@ -1,69 +1,119 @@
-// นางตานี (Nang Tani): the spirit of the wild banana tree, a beautiful young woman in a green
-// sabai and dark sarong, long loose hair, standing under the banana leaves at night. Her feet do
-// not touch the ground (a hand's width of air under her bare soles), she sways like the leaves,
-// never blinks, and when she notices you she smiles, tilts her head and beckons.
-//   const n = createNangTani(); scene.add(n.root); n.root.position.copy(p); n.appear(); n.beckon(camera)
+// นางตานี (Nang Tani): the spirit of the wild banana grove. A tall serene woman in an old deep-green sabai with a faded
+// gold border, jasmine in her hair, standing where there is nothing to stand on. Far away she is only beautiful. Up
+// close the pupils are too large, she does not blink, and the smile goes on after it should have stopped (setWrong).
+//   const n = createNangTani(); scene.add(n.root); await n.appear(); n.beckon(camera); await n.wai(); await n.vanish()
 import * as THREE from 'three';
 import { audio } from '../audio/index.js';
 import { lightPool } from '../render/index.js';
-import { SPECS, human } from './humans.js';
-import { Entity, animate, sleep, noise, worldPos, easeInOut } from './util.js';
+import { engine } from '../core/Engine.js';
+import { MonsterEntity, Springs, chain } from './monsterkit.js';
+import { animate, sleep, noise, worldPos, clamp, easeInOut } from './util.js';
 
-export class NangTani extends Entity {
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+
+export class NangTani extends MonsterEntity {
   constructor(opts = {}) {
-    super('nangTani');
-    this.h = opts.humanoid || human(SPECS.nangTani, opts);
-    this.humanoid = this.h;
-    this.root.add(this.h.root);
-    this.hover = opts.hover ?? 0.16;
-    this.h.setMode('stand');
-    this.h.setGhost({ levitate: this.hover, noBlink: 1, stare: 0.4 }, 100);
-    this.h.setExpression({ smile: 0.3, sad: 0.15 });
+    super('nangTani', {
+      headHeight: 1.75,
+      jaw: 30,
+      blink: 0,
+      eyeRange: 22,
+      glb: {
+        lodDist: 24,
+        look: { chain: ['neck01', 'neck02', 'neck03', 'head'], share: [0.4, 0.5, 0.6, 1], maxYaw: 1.25, maxPitch: 0.7, speed: 1.5 },
+        swayBones: ['spine03', 'neck02'],
+        twitchBones: ['finger3-1_L', 'finger4-1_L', 'head'],
+        materials: { skin: { wet: 0.18, sss: 0.6 }, hair: { envReflect: 0.5 }, cloth: { wet: 0.35 } },
+      },
+      springs: (m) => new Springs(m, [
+        ...['hair0', 'hair1', 'hair2'].map((n) => chain(n, 5, { stiff: 0.03, drag: 0.09, gravity: 7 })),
+        chain('hairF', 5, { stiff: 0.05, drag: 0.1, gravity: 7, wind: 0.6 }),
+        chain('tail', 5, { stiff: 0.035, drag: 0.07, gravity: 6, wind: 1.3 }),
+      ], { maxLag: 3, wind: 1.4, colliders: [{ bone: 'spine01', offset: [0, 0, 0.0], r: 0.115 }, { bone: 'spine03', offset: [0, 0, 0], r: 0.125 }, { bone: 'root', offset: [0, -0.08, 0], r: 0.165 }] }),
+    });
+    this.humanoid = this;
+    this.hover = opts.hover ?? 0.17;
+    this.wrong = 0;
+    this.wrongT = null; // null: by how close the camera is
     this.glow = 0;
-    // a faint green-white light that lives in her (only visible on leaves near her)
     this.anchor = new THREE.Object3D();
-    this.anchor.position.set(0, 1.3, 0.25);
+    this.anchor.position.set(0, 1.3, -0.35);
     this.root.add(this.anchor);
-    this.light = opts.light === false ? null : lightPool.add({ object: this.anchor, color: 0xbfe8c0, intensity: 0, distance: 5, decay: 2, flicker: 'none', glow: false, priority: 1 });
-    this.h.setOpacity(opts.visible === false ? 0 : 1);
+    // a breath of cold moonlight that only the nearest leaves see
+    this.light = opts.light === false ? null : lightPool.add({ object: this.anchor, color: 0xd9dcd2, intensity: 0, distance: 4.5, decay: 2, flicker: 'none', glow: false, priority: 1 });
+    this.m.play('idle', { fade: 0, from: Math.random() });
+    this.setFace('smile', 0.35);
+    if (opts.visible === false) this.setOpacity(0);
   }
+
   step(dt) {
-    const t = this.time;
-    // sway like a banana leaf in the night wind, drifting a little in the air
-    this.h.root.rotation.z = noise.noise2D(t * 0.25, 3.1) * 0.035;
-    this.h.root.rotation.x = noise.noise2D(t * 0.21, 8.4) * 0.025;
-    this.h.root.position.y = Math.sin(t * 0.7) * 0.025;
-    this.light?.setIntensity(0.6 + this.glow * 6);
-    if (this.h.materials?.body?.emissive) this.h.materials.body.emissive.setRGB(0.55, 0.42, 0.16).multiplyScalar(this.glow * 0.35);
+    const t = this.time, M = this.m.root;
+    M.position.y = this.hover + Math.sin(t * 0.7) * 0.02;
+    M.rotation.z = noise.noise2D(t * 0.25, 3.1) * 0.02;
+    // the nearer the eyes that look at her, the less she is what she seemed
+    let k = this.wrongT;
+    if (k === null) {
+      const d = engine.camera.getWorldPosition(_v).distanceTo(_w.copy(this.headPosition));
+      k = clamp((3.6 - d) / 2.4, 0, 1) * 0.65;
+    }
+    this.wrong += (k - this.wrong) * Math.min(1, dt * 1.4);
+    if (!this._grab) this.setFace('wrong', this.wrong, 5);
+    this.light?.setIntensity((0.5 + this.glow * 6) * this.opacity);
+    super.step(dt);
   }
   /** Fade in among the leaves. */
   async appear(d = 2.5) {
-    this.h.setVisible(true);
-    await animate(d, (k) => this.h.setOpacity(k), easeInOut);
+    this.setVisible(true);
+    this.springs?.reset();
+    await animate(d, (k) => this.setOpacity(k), easeInOut);
   }
-  async vanish(d = 1.8) {
-    await animate(d, (k) => this.h.setOpacity(1 - k), easeInOut);
-  }
-  /** Look at a target (Object3D/Vector3). */
+  /** Look at a target (Object3D / Vector3); null lets go. */
   gaze(target) {
-    this.h.lookAt(target || null, { speed: 1.5, weight: 0.9 });
+    this.lookAt(target || null, { weight: 0.9, speed: 1.5 });
   }
-  /** Smile, tilt the head, and slowly beckon (Thai style: palm down). */
+  /** Beckons slowly, the Thai way: palm down, the fingers folding toward her. */
   async beckon(target) {
-    this.gaze(target);
-    this.h.setExpression({ smile: 0.7, creepy: 0.15 });
-    this.h.setGhost({ headRoll: 0.22 }, 1);
+    if (target) this.gaze(target);
+    this.setFace('smile', 0.75, 1);
     audio.play('wind_chime', { object: this.anchor, volume: 0.25, rate: 0.8 });
-    await this.h.play('hail', { side: 'R', duration: 3.5, lookAt: target });
-    this.h.setGhost({ headRoll: 0 }, 1);
+    await this.m.play('beckon', { loop: false, fade: 0.4 });
+    if (this.m.clip === 'beckon') this.m.play('idle', { fade: 0.8 });
   }
-  /** Golden glow (monk's blessing). */
+  /** The head goes over to one side, and a little further than it should. */
+  async tilt() {
+    await this.m.play('tilt', { loop: false, fade: 0.5 });
+  }
+  /** Palms together, a deep slow bow of the head: she lets him pass. */
+  async wai() {
+    this.gaze(null);
+    this.setWrong(0);
+    this.setFace('smile', 0.3, 1);
+    await this.m.play('wai', { loop: false, fade: 0.4 });
+    if (this.m.clip === 'wai') this.m.play('idle', { fade: 0.8 });
+  }
+  /** 0 = serene .. 1 = the smile and the eyes entirely wrong; null = by distance. */
+  setWrong(k = null) {
+    if (k !== null && k > 0.55 && (this.wrongT ?? 0) <= 0.55) this.m.playOver('change', { fade: 0.1 });
+    if (k !== null && k <= 0.3) this.m.stopOver('change', 0.5);
+    this.wrongT = k;
+  }
+  grabPose(k = 1) {
+    this._grab = k > 0.5;
+    this.setFace('wrong', this._grab ? 1 : 0, 9);
+    this.mouth(this._grab ? 0.85 : 0, 6);
+    if (this._grab) this.m.play('claw', { loop: false, fade: 0.05 });
+    else this.m.play('idle', { fade: 0.6 });
+  }
+  scream() {
+    this.mouth(1, 9);
+    return this.m.playOver('scream', { hold: false }).then(() => this.mouth(0, 3));
+  }
+  /** Warm light in her (a monk's blessing). */
   setGlow(v) {
     this.glow = v;
   }
   dispose() {
     this.light?.remove();
-    this.h.dispose();
     super.dispose();
   }
 }

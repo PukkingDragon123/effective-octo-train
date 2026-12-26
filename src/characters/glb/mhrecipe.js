@@ -149,8 +149,8 @@ export function mhRecipe(spec, look) {
   // tops whose painted cut-outs reach far down (robe / sabai drape, tank armholes) keep the skin under them
   const o = look.outfit;
   const keepSkin = o.robe || o.sabai || o.tank || o.collar === 'robe' || o.collar === 'sabai' || o.collar === 'tank' ? shells.filter((k) => k.startsWith('shell_top_')) : [];
-  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, brows, lashes, shells, veil, keepSkin]);
-  return { key, bodies, face, sex: look.sex, hair, brows, lashes, shells, veil, keepSkin, look: lx, castBody: castBody || null };
+  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, brows, lashes, shells, veil, keepSkin, look.id === 'player' ? 'fp' : 0]);
+  return { key, bodies, face, sex: look.sex, hair, brows, lashes, shells, veil, keepSkin, look: lx, castBody: castBody || null, fineHands: look.id === 'player' };
 }
 
 /** shader look values for a person (skin texture, colours, stubble, marks, posture) */

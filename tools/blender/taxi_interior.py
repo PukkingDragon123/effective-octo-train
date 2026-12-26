@@ -126,7 +126,7 @@ class Interior:
             for key, w in (('pass', wp), ('stack', ws), ('bin', wb)):
                 p += w * np.array(self.PROF[key][k])
             # dash top lowered with the cowl (4.5 cm; binnacle hood 3.5 cm)
-            p[1] -= (0.045 - 0.010 * wb) * smoothstep(0.74, 0.88, p[1])
+            p[1] -= (0.060 + 0.006 * wb) * smoothstep(0.74, 0.88, p[1])
             out.append(tuple(p))
         # glovebox recess (lid sits in front of it)
         g = smoothstep(-0.585, -0.565, x) * (1 - smoothstep(-0.22, -0.19, x))
@@ -273,8 +273,8 @@ class Interior:
     # ---------------------------------------------------------------------------------
     def cluster(self):
         # cluster panel plane under the binnacle hood, tilted toward the driver's eye
-        ctr = np.array([0.372, 0.612, 0.846])
-        eye = np.array([0.37, -0.24, 1.15])
+        ctr = np.array([0.372, 0.612, 0.822])
+        eye = np.array([0.36, -0.215, 1.15])
         nrm = eye - ctr
         nrm /= np.linalg.norm(nrm)
         right = np.array([1.0, 0, 0])
@@ -430,7 +430,7 @@ class Interior:
 
     # ---------------------------------------------------------------------------------
     def steering(self):
-        Wc = np.array([0.372, 0.262, 0.842])
+        Wc = np.array([0.372, 0.262, 0.822])
         col = np.array([0.0, 0.949, -0.316])     # toward the dash
         col /= np.linalg.norm(col)
         z_ax = -col                               # toward the driver
@@ -846,13 +846,13 @@ class Interior:
         verts = []
         nx, ny = 24, 22
         for i in range(nx + 1):
-            x = lerp(-0.60, 0.60, i / nx)
+            x = lerp(-0.62, 0.62, i / nx)
             for j in range(ny + 1):
-                y = lerp(-0.935, 0.045, j / ny)
-                z = tb.T_roof(x, y) - 0.026
-                edge = smoothstep(0.48, 0.60, abs(x))
-                z -= 0.030 * edge
-                ey = max(smoothstep(-0.02, 0.045, y), smoothstep(-0.86, -0.935, y))
+                y = lerp(-0.935, 0.045 - tb.HDR_BACK, j / ny)
+                z = tb.T_roof(x, y) - 0.020
+                edge = smoothstep(0.50, 0.62, abs(x))
+                z -= 0.026 * edge
+                ey = max(0.35 * smoothstep(-0.02 - tb.HDR_BACK, 0.045 - tb.HDR_BACK, y), smoothstep(-0.86, -0.935, y))
                 z -= 0.022 * ey
                 sag = 0.045 * math.exp(-(((x + 0.46) / 0.13) ** 2 + ((y + 0.82) / 0.13) ** 2))
                 z -= sag
@@ -877,13 +877,10 @@ class Interior:
         # pillar trims (A, B, C) as rounded strips
         parts = []
         for side in (1, -1):
-            a_path = [(side * 0.705, 0.83, 0.87), (side * 0.66, 0.45, 1.065), (side * 0.60, 0.05, 1.255)]
-            parts.append(sweep('apil', resample(np.array(a_path), 12), rrect_profile(0.014, 0.05, 0.006, 3),
-                               normals=np.tile(np.array([-side, 0, 0.3]), (12, 1)), cap=True))
-            b_path = [(side * 0.665, -0.205, 0.30), (side * 0.655, -0.20, 0.88), (side * 0.585, -0.19, 1.26)]
-            parts.append(sweep('bpil', resample(np.array(b_path), 10), rrect_profile(0.022, 0.085, 0.009, 3),
+            b_path = [(side * 0.665, -0.205, 0.30), (side * 0.655, -0.20, 0.88), (side * (0.585 + tb.RAIL_OUT), -0.19, 1.26 + tb.RISE)]
+            parts.append(sweep('bpil', resample(np.array(b_path), 10), rrect_profile(0.016, 0.066, 0.007, 3),
                                normals=np.tile(np.array([-side, 0, 0.0]), (10, 1)), cap=True))
-            c_path = [(side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * 0.575, -0.905, 1.255)]
+            c_path = [(side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
             parts.append(sweep('cpil', resample(np.array(c_path), 10), rrect_profile(0.025, 0.13, 0.01, 3),
                                normals=np.tile(np.array([-side, 0, 0.2]), (10, 1)), cap=True))
             # rear quarter trim beside the bench

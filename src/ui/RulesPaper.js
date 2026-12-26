@@ -1,10 +1,14 @@
-// Ah Kong's handwritten rules, drawn as a texture: an aged lined page torn from a
-// spiral notebook, folded in thirds and in half, coffee rings, a water stain that made
-// the ink bleed, a cigarette burn, ballpoint handwriting (Thai + small English),
-// crossed-out words, the hidden pencil line, and the player's own pencil notes.
+// Ah Kong's handwritten rules: ballpoint and pencil on one real old sheet.
+//
+// The sheet is assembled from CC0 scans (tools/characters/paper/build_sheet.py, docs/credits/ui.md):
+// a page folded in a grid, a torn binding edge and worn corners in its alpha, tea rings, browning.
+// No stain, fold or edge is drawn here; code only writes on it: the Sriracha hand, grapheme by
+// grapheme with drift and pressure, then set into the paper (fibres break the stroke, the ink
+// feathers a hair, it stays on the high side of the creases).
 //
 // drawRulesPaper(ctx, w, h, data) draws synchronously; call `await loadFonts()` first.
-// Everything outside the torn page is left transparent (use alphaTest / transparent).
+// Everything outside the torn sheet stays transparent (alphaTest / transparent). The same data
+// always gives the same pixels (PlayerActions compares two draws to find a new line).
 import { makeRng, noise } from '../core/math.js';
 import { FONTS } from './fonts.js';
 import * as NARRATIVE from '../game/data/index.js';
@@ -34,11 +38,13 @@ const PAPER_DEFAULT = {
 const CROSSOUTS = { r3: { before: 'มอง', word: 'ดู' }, r5: { before: 'จอด', word: 'ชะลอ' }, r9: { before: 'เปิด', word: 'แตะ' } };
 const EMPHASIS = { r3: [{ w: 'เด็ดขาด', n: 2 }], r5: [{ w: 'เด็ดขาด', n: 1 }], r6: [{ w: 'ทันที', n: 1 }], r2: [{ w: 'ซ้าย', n: 1 }, { w: 'ขวา', n: 1 }] };
 
+// design units of the page (the scan has the same 8:11 shape)
 const W = 1024;
 const H = 1408;
-const INK = '#1d2650';
-const INK_EN = '#2a3566';
-const GRAPHITE = '#3a3c42';
+const INK = '#141a3c';
+const GRAPHITE = '#33353b';
+const INK_RGB = [0.085, 0.125, 0.37]; // what the ink lets through
+const LEAD_RGB = [0.25, 0.25, 0.27];
 
 const SEG_G = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
 const SEG_W = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
@@ -53,55 +59,7 @@ function canvas(w, h) {
 }
 /** 2D context kept in CPU memory: we read pixels back and draw thousands of small strokes. */
 const ctx2d = (c) => c.getContext('2d', { willReadFrequently: true });
-
-// ------------------------------------------------------------------ shapes ----
-function paperPath(rng) {
-  const p = new Path2D();
-  const L = 16, R = 1008, B = 1390, T = 44;
-  const ear = 58; // folded corner (bottom-right)
-  const wob = (a) => (rng() - 0.5) * a;
-  // top edge: torn through the spiral holes, left -> right
-  const holes = [];
-  for (let x = 46; x < R - 20; x += 37.5) holes.push(x + wob(1.5));
-  p.moveTo(L + wob(1), T + 10 + wob(3));
-  let x = L;
-  for (const hx of holes) {
-    // jagged paper between holes
-    while (x < hx - 9) {
-      x += 2 + rng() * 4;
-      p.lineTo(Math.min(x, hx - 9), T - 4 + rng() * 7 + (rng() < 0.12 ? -rng() * 7 : 0));
-    }
-    // torn open half-hole (U notch)
-    const r = 6.2 + wob(1.2);
-    const cy = T + 5 + wob(1.5);
-    p.lineTo(hx - r - 1, cy - 2 + wob(2));
-    for (let a = Math.PI; a >= 0; a -= Math.PI / 7) p.lineTo(hx + Math.cos(a) * r + wob(0.8), cy + Math.sin(a) * r + wob(0.8));
-    p.lineTo(hx + r + 1, cy - 3 + wob(2));
-    x = hx + 9;
-  }
-  while (x < R) {
-    x += 3 + rng() * 4;
-    p.lineTo(Math.min(x, R), T - 3 + rng() * 6);
-  }
-  // right edge
-  for (let y = T + 10; y < B - ear; y += 30) p.lineTo(R + wob(1.4), y);
-  p.lineTo(R + wob(1), B - ear);
-  // dog-eared corner cut
-  p.lineTo(R - ear, B + wob(1));
-  // bottom edge
-  for (let xx = R - ear - 30; xx > L; xx -= 30) p.lineTo(xx, B + wob(1.6));
-  p.lineTo(L + wob(1), B + wob(1));
-  // left edge (one small nick)
-  for (let y = B - 30; y > T + 10; y -= 30) {
-    if (Math.abs(y - 820) < 15) {
-      p.lineTo(L + 5, y + 4);
-      p.lineTo(L + 1, y - 3);
-    }
-    p.lineTo(L + wob(1.4), y);
-  }
-  p.closePath();
-  return { path: p, holes, L, R, T, B, ear };
-}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Hand-drawn line with pressure variation. */
 function handLine(g, rng, x0, y0, x1, y1, { width = 2, color = INK, alpha = 0.85, wave = 1.1 } = {}) {
@@ -143,6 +101,7 @@ function write(g, rng, text, x, y, o) {
   let idx = 0;
   const x0 = x;
   const gs = graphemes(text);
+  const js = (o.size || 31) / 31; // the wobble of a hand scales with the size it writes
   for (const ch of gs) {
     xs.set(idx, x);
     idx += ch.length;
@@ -154,9 +113,9 @@ function write(g, rng, text, x, y, o) {
     const n = noise.noise2D(x * 0.009 + o.seed, y * 0.013);
     const n2 = noise.noise2D(x * 0.004 - o.seed, y * 0.007 + 3.1);
     const pressure = Math.max(0.5, Math.min(1, (o.pressure ?? 0.86) + n * 0.22 + (rng() - 0.5) * 0.1));
-    const dy = (x - x0) * (o.slope || 0) + n2 * (o.wave ?? 1.6) * 1.8 + Math.sin(x * 0.021 + o.seed) * (o.wave ?? 1.6) * 0.5 + (rng() - 0.5) * (o.jy ?? 1.8);
-    const rot = (rng() - 0.5) * (o.rot ?? 0.075) + n2 * 0.03;
-    const sc = 1 + (rng() - 0.5) * (o.sj ?? 0.085) + n * 0.03;
+    const dy = (x - x0) * (o.slope || 0) + (n2 * (o.wave ?? 1.6) * 1.8 + Math.sin(x * 0.021 + o.seed) * (o.wave ?? 1.6) * 0.5 + (rng() - 0.5) * (o.jy ?? 1.5)) * js;
+    const rot = (rng() - 0.5) * (o.rot ?? 0.055) + n2 * 0.03;
+    const sc = 1 + (rng() - 0.5) * (o.sj ?? 0.07) + n * 0.03;
     g.save();
     g.translate(x, y + dy);
     if (o.skew) g.transform(1, 0, o.skew, 1, 0, 0);
@@ -193,9 +152,17 @@ function measure(g, text, font, track = 0) {
  * space (Thai separates clauses with spaces) when that keeps the line at least half full,
  * which avoids a lone word dangling on the next line.
  */
-function wrapTokens(g, tokens, font, maxW, track) {
+function wrapTokens(g, tokens, font, maxW, track, again = false) {
   const items = [];
   for (const tok of tokens) for (const wd of words(tok.t)) items.push({ t: wd, strike: !!tok.strike, w: measure(g, wd, font, track) * (tok.strike ? 1.05 : 1), ws: /^\s+$/.test(wd) });
+  // ไม้ยมก (ๆ) and ฯ belong to the word before them: never at the start of a line
+  for (let i = 1; i < items.length; i++) if (/^[ๆฯ]/.test(items[i].t)) {
+    let j = i - 1;
+    if (items[j].ws && j > 0) j--;
+    const w = items.slice(j, i + 1);
+    items.splice(j, w.length, { t: w.map((x) => x.t).join(''), strike: w[0].strike, w: w.reduce((a, b) => a + b.w, 0), ws: false });
+    i = j;
+  }
   const lines = [];
   let cur = [];
   let cw = 0;
@@ -227,6 +194,8 @@ function wrapTokens(g, tokens, font, maxW, track) {
     cw += it.w;
   }
   if (cur.length) lines.push(cur);
+  // a scrap alone on the last line: turn earlier, so the two lines share the sentence
+  if (!again && lines.length === 2 && lines[1].reduce((a, b) => a + b.w, 0) < maxW * 0.2) return wrapTokens(g, tokens, font, maxW * 0.74, track, true);
   // merge into strike / no-strike runs, trim edges
   return lines.map((l) => {
     const out = [];
@@ -269,17 +238,16 @@ function truncate(g, text, font, maxW) {
   return gs.join('') + '…';
 }
 
-// ------------------------------------------------------------ base (cached) ----
+// ------------------------------------------------------------ the sheet (cached) ----
 const _cache = new Map();
 
-/** The page itself is a real CC0 paper scan (ambientCG Paper003, docs/credits/ui.md). */
 export const PAPER_SCAN = { img: null, promise: null };
 export function loadPaperScan() {
   if (PAPER_SCAN.promise) return PAPER_SCAN.promise;
   if (typeof Image === 'undefined') return Promise.resolve(false);
   const img = new Image();
   img.decoding = 'async';
-  img.src = 'assets/ui/paper_scan.jpg';
+  img.src = 'assets/ui/paper_sheet.webp';
   PAPER_SCAN.promise = img.decode().then(() => {
     PAPER_SCAN.img = img;
     _cache.clear();
@@ -288,533 +256,183 @@ export function loadPaperScan() {
   return PAPER_SCAN.promise;
 }
 
-const _noiseSrc = new Map();
-function noisePattern(g, density, seed) {
-  const key = `${density}:${seed}`;
-  if (_noiseSrc.has(key)) return g.createPattern(_noiseSrc.get(key), 'repeat');
-  const s = 256;
-  const c = canvas(s, s);
-  const x = ctx2d(c);
-  const img = x.createImageData(s, s);
-  const rng = makeRng(seed);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = rng();
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = 0;
-    img.data[i + 3] = v < density ? 255 * (0.4 + rng() * 0.6) : 0;
-  }
-  x.putImageData(img, 0, 0);
-  _noiseSrc.set(key, c);
-  return g.createPattern(c, 'repeat');
-}
-
-/** The page from the scan: aged only by compositing (a warm multiply, darker toward the edges). */
-function buildScanBase(w, h, c, g, shape) {
-  const img = PAPER_SCAN.img;
-  g.save();
-  g.clip(shape.path);
-  // cover the page with the scan at its native detail (no upscaling below the page's pixels)
-  const k = Math.max(W / img.width, H / img.height);
-  g.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = '#ead9b6';
-  g.fillRect(0, 0, W, H);
-  const grd = g.createRadialGradient(W * 0.48, H * 0.44, 120, W * 0.5, H * 0.5, H * 0.8);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.7, 'rgba(236,224,198,1)');
-  grd.addColorStop(1, 'rgba(196,172,128,1)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, W, H);
-  g.globalCompositeOperation = 'source-over';
-  g.restore();
-  return { canvas: c, shape, scan: true };
-}
-
-function buildBase(w, h) {
-  const key = `${w}x${h}:${PAPER_SCAN.img ? 'scan' : 'drawn'}`;
+/** The blank sheet at w x h: { canvas, data (RGBA), tooth (paper relief, about -1..1) }. */
+function sheetAt(w, h) {
+  const key = `${w}x${h}`;
   if (_cache.has(key)) return _cache.get(key);
   const c = canvas(w, h);
   const g = ctx2d(c);
-  const sx = w / W;
-  const sy = h / H;
-  g.setTransform(sx, 0, 0, sy, 0, 0);
-  const rng = makeRng(90817);
-  const shape = paperPath(rng);
   if (PAPER_SCAN.img) {
-    const out = buildScanBase(w, h, c, g, shape);
-    _cache.set(key, out);
-    return out;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(PAPER_SCAN.img, 0, 0, w, h);
+  } else {
+    // the scan has not arrived: a plain sheet, redrawn when it has
+    g.fillStyle = '#cfc2a6';
+    g.fillRect(w * 0.02, h * 0.015, w * 0.96, h * 0.97);
   }
-  g.save();
-  g.clip(shape.path);
-
-  // paper body: warm, yellowed toward the edges
-  const grd = g.createRadialGradient(W * 0.48, H * 0.44, 80, W * 0.5, H * 0.5, H * 0.78);
-  grd.addColorStop(0, '#ece3cb');
-  grd.addColorStop(0.55, '#e4d7b8');
-  grd.addColorStop(1, '#cdb88d');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, W, H);
-
-  // low-frequency mottling (computed small, scaled up smoothly)
-  {
-    const mw = 96, mh = 132;
-    const m = canvas(mw, mh);
-    const mg = ctx2d(m);
-    const img = mg.createImageData(mw, mh);
-    for (let y = 0; y < mh; y++) {
-      for (let x = 0; x < mw; x++) {
-        const n = noise.fbm2 ? noise.fbm2(x * 0.06, y * 0.06, 4) : noise.noise2D(x * 0.06, y * 0.06);
-        const n2 = noise.noise2D(x * 0.21 + 40, y * 0.21 - 7);
-        const v = 0.5 + n * 0.5;
-        const i = (y * mw + x) * 4;
-        img.data[i] = 120 + v * 40;
-        img.data[i + 1] = 92 + v * 30;
-        img.data[i + 2] = 50 + v * 18;
-        img.data[i + 3] = Math.max(0, Math.min(255, (Math.max(0, n) * 0.7 + Math.max(0, n2) * 0.3) * 90));
-      }
-    }
-    mg.putImageData(img, 0, 0);
-    g.globalCompositeOperation = 'multiply';
-    g.globalAlpha = 0.8;
-    g.imageSmoothingEnabled = true;
-    g.drawImage(m, 0, 0, W, H);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-over';
+  const data = g.getImageData(0, 0, w, h).data;
+  // relief of the sheet: its brightness against the local average
+  const lw = Math.max(1, w >> 3), lh = Math.max(1, h >> 3);
+  const lc = canvas(lw, lh);
+  const lg = ctx2d(lc);
+  lg.imageSmoothingQuality = 'high';
+  lg.drawImage(c, 0, 0, lw, lh);
+  const up = canvas(w, h);
+  const ug = ctx2d(up);
+  ug.imageSmoothingQuality = 'high';
+  ug.drawImage(lc, 0, 0, w, h);
+  const ld = ug.getImageData(0, 0, w, h).data;
+  const tooth = new Float32Array(w * h);
+  const rng = makeRng(77);
+  for (let i = 0; i < tooth.length; i++) {
+    const L = data[i * 4 + 1], M = ld[i * 4 + 1] || 1;
+    tooth[i] = Math.max(-1, Math.min(1, (L / M - 1) * 9 + (rng() - 0.5) * 0.7));
   }
-
-  // printed rules: light blue lines (edge to edge), red double margin
-  const top = 214;
-  const sp = 40;
-  for (let i = -1; i < 30; i++) {
-    const y = top + i * sp + 0.5;
-    if (y > shape.B - 6) break;
-    for (let x = 0; x < W; x += 64) {
-      g.globalAlpha = 0.34 + 0.16 * noise.noise2D(x * 0.01, i * 3.1);
-      g.fillStyle = '#7d93b9';
-      g.fillRect(x, y, 64, 1.25);
-    }
-  }
-  g.globalAlpha = 0.5;
-  g.fillStyle = '#c8706a';
-  g.fillRect(118, shape.T, 1.4, H);
-  g.globalAlpha = 0.32;
-  g.fillRect(123, shape.T, 1.1, H);
-  g.globalAlpha = 1;
-
-  // paper fibres
-  for (let i = 0; i < 1800; i++) {
-    const x = rng() * W;
-    const y = rng() * H;
-    const a = rng() * Math.PI;
-    const l = 3 + rng() * 9;
-    g.strokeStyle = rng() < 0.5 ? 'rgba(255,250,235,0.18)' : 'rgba(120,96,60,0.10)';
-    g.lineWidth = 0.6 + rng() * 0.5;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (rng() - 0.5) * 2, y + Math.sin(a) * l * 0.5 + (rng() - 0.5) * 2, x + Math.cos(a) * l, y + Math.sin(a) * l);
-    g.stroke();
-  }
-
-  // foxing: small rust-brown age spots, mostly near the edges
-  for (let i = 0; i < 70; i++) {
-    const edge = rng() < 0.7;
-    let x = rng() * W;
-    let y = rng() * H;
-    if (edge) {
-      if (rng() < 0.5) x = rng() < 0.5 ? 20 + rng() * 90 : W - 20 - rng() * 90;
-      else y = rng() < 0.5 ? 50 + rng() * 90 : H - 20 - rng() * 110;
-    }
-    const r = 1 + rng() * (rng() < 0.15 ? 9 : 3.5);
-    const rg = g.createRadialGradient(x, y, 0, x, y, r);
-    rg.addColorStop(0, `rgba(140,90,40,${0.18 + rng() * 0.2})`);
-    rg.addColorStop(1, 'rgba(140,90,40,0)');
-    g.fillStyle = rg;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
-
-  // fine per-pixel grain (device pixels)
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  {
-    const img = g.getImageData(0, 0, w, h);
-    const d = img.data;
-    let s = 2463534242;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] === 0) continue;
-      s ^= s << 13;
-      s ^= s >>> 17;
-      s ^= s << 5;
-      const n = ((s >>> 0) / 4294967296 - 0.5) * 14;
-      d[i] += n;
-      d[i + 1] += n;
-      d[i + 2] += n * 0.9;
-    }
-    g.putImageData(img, 0, 0);
-  }
-  const out = { canvas: c, shape };
+  const out = { canvas: c, data, tooth };
+  if (_cache.size > 5) _cache.delete(_cache.keys().next().value);
   _cache.set(key, out);
   return out;
 }
 
-// ------------------------------------------------------------ decorations ----
-function coffeeRing(g, rng, cx, cy, r, strength = 1, gap = 0.7) {
-  const start = rng() * Math.PI * 2;
-  // faint interior wash
-  const wash = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
-  wash.addColorStop(0, 'rgba(160,110,60,0.0)');
-  wash.addColorStop(0.85, `rgba(150,100,50,${0.07 * strength})`);
-  wash.addColorStop(1, 'rgba(150,100,50,0)');
-  g.fillStyle = wash;
-  g.beginPath();
-  g.arc(cx, cy, r, 0, Math.PI * 2);
-  g.fill();
-  // tide line: many thin arcs with noisy radius and alpha
-  for (let k = 0; k < 5; k++) {
-    const rr = r - k * 1.6;
-    g.lineWidth = 1.1 + rng() * 2.2;
-    let prev = null;
-    const steps = 140;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const a = start + t * Math.PI * 2 * (1 - gap * 0.2);
-      const fade = Math.sin(Math.min(1, t * 1.15) * Math.PI);
-      const rad = rr + noise.noise2D(Math.cos(a) * 2 + k, Math.sin(a) * 2) * 3.2;
-      const p = [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad];
-      if (prev) {
-        g.strokeStyle = `rgba(115,66,28,${(0.06 + 0.2 * fade * (1 - k * 0.17)) * strength})`;
-        g.beginPath();
-        g.moveTo(prev[0], prev[1]);
-        g.lineTo(p[0], p[1]);
-        g.stroke();
+/** Set the written layers into the paper: multiply, broken by the fibres, feathered a hair. */
+function setInk(ctx, w, h, sheet, inkC, penC) {
+  const halo = canvas(w, h);
+  const hg = ctx2d(halo);
+  const d = Math.max(0.7, (w / W) * 1.15);
+  hg.globalAlpha = 0.25;
+  for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d]]) hg.drawImage(inkC, x, y);
+  const I = inkC.getContext('2d').getImageData(0, 0, w, h).data;
+  const B = hg.getImageData(0, 0, w, h).data;
+  const P = penC.getContext('2d').getImageData(0, 0, w, h).data;
+  const img = ctx.getImageData(0, 0, w, h);
+  const o = img.data, T = sheet.tooth;
+  for (let i = 0, k = 0; k < T.length; k++, i += 4) {
+    if (!o[i + 3]) continue;
+    const ia = I[i + 3], ba = B[i + 3], pa = P[i + 3];
+    if (!ia && !ba && !pa) continue;
+    const t = T[k];
+    // ballpoint: rides the high fibres, thins out in the pits; the feathering follows the fibres
+    let a = (ia / 255) * (0.9 + 0.14 * t);
+    const feather = sstep(0.2, 1, ba / 255 + t * 0.22) * 0.34;
+    a = Math.min(0.96, Math.max(a, feather));
+    // graphite only catches the tooth
+    const l = Math.max(0, Math.min(0.9, (pa / 255) * (0.74 + 0.5 * t)));
+    for (let c = 0; c < 3; c++) o[i + c] *= (1 - a * (1 - INK_RGB[c])) * (1 - l * (1 - LEAD_RGB[c]));
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ----------------------------------------------------------------- layout ----
+/**
+ * Lay the rules out at the largest writing that fits the sheet: big and airy for the first three,
+ * smaller and tighter as the page fills up over the night.
+ */
+function layout(g, rules, ann, notes, data, hasHeader) {
+  const n = rules.length;
+  const crowded = sstep(9, 16, n);
+  const m = { x0: 150 - 24 * crowded, xr: 930 + 34 * crowded };
+  const titleSize = Math.round(60 - 14 * sstep(5, 13, n));
+  const top = hasHeader ? 118 + titleSize * 1.75 - 26 * crowded : 110;
+  const bottom = H - 62 + 14 * crowded;
+  let L = null;
+  for (let th = 47; th >= 18; th -= 1) {
+    const en = Math.max(16.5 - 2.5 * sstep(14, 20, n), th * 0.5), pTh = Math.max(18, th * 0.66), pEn = Math.max(14, th * 0.44);
+    const f = { th: `400 ${th}px ${FONTS.hand}`, en: `400 ${en}px ${FONTS.hand}`, pTh: `400 ${pTh}px ${FONTS.hand}`, pEn: `400 ${pEn}px ${FONTS.hand}` };
+    const noteW = (a) => (a.th ? measure(g, a.th, f.pTh) : 0) + (a.en ? measure(g, a.en, f.pEn) + 14 : 0);
+    const gap = th * (0.86 - 0.44 * sstep(4, 11, n));
+    const rows = [];
+    let y = top + th * 0.95;
+    for (const r of rules) {
+      const lines = wrapTokens(g, ruleTokens(r), f.th, m.xr - m.x0, 0.3);
+      lines.forEach((toks, j) => {
+        rows.push({ kind: 'th', r, toks, first: j === 0, last: j === lines.length - 1, y });
+        y += th * 1.24;
+      });
+      y -= th * 1.24;
+      const a = noteOf(ann[r.id]);
+      let enLines = r.en ? wrapTokens(g, [{ t: r.en }], f.en, m.xr - m.x0 - 16, 0.2) : [], enK = 1;
+      if (enLines.length === 2) {
+        // a word or two over: write it a little smaller instead of leaving them alone on a line
+        const over = measure(g, r.en, f.en, 0.2) / (m.xr - m.x0 - 16);
+        if (over < 1.16) {
+          enLines = [[{ t: r.en }]];
+          enK = 0.99 / over;
+        }
       }
-      prev = p;
+      if (enLines.length) y += th * 0.3 + en * 0.95;
+      let end = 0;
+      enLines.forEach((toks, j) => {
+        const text = toks.map((t) => t.t).join('');
+        rows.push({ kind: 'en', text, y, k: enK });
+        end = m.x0 + 16 + measure(g, text, f.en, 0.2) * enK;
+        if (j < enLines.length - 1) y += en * 1.2;
+      });
+      if (a) {
+        // beside the translation when there is room, otherwise on its own line under it
+        if (enLines.length && end + 46 + noteW(a) <= m.xr + 20) rows.push({ kind: 'ann', a, x: Math.max(end + 46, m.xr - noteW(a) - 20), y, arrow: 'left' });
+        else {
+          y += pTh * 1.25;
+          rows.push({ kind: 'ann', a, x: m.x0 + 60, y, arrow: 'hook' });
+        }
+      }
+      y += gap + th * 1.0;
     }
-  }
-  // a few drips
-  for (let i = 0; i < 6; i++) {
-    const a = rng() * Math.PI * 2;
-    const d = r * (1.05 + rng() * 0.3);
-    const rr = 1.5 + rng() * 4;
-    g.fillStyle = `rgba(120,70,30,${0.12 * strength})`;
-    g.beginPath();
-    g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr, 0, Math.PI * 2);
-    g.fill();
-  }
-}
-
-function blobPath(rng, cx, cy, r, irregular = 0.28, seed = 0) {
-  const p = new Path2D();
-  const n = 48;
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const k = 1 + noise.noise2D(Math.cos(a) * 0.9 + seed, Math.sin(a) * 0.9 + seed) * irregular + Math.sin(a * 2 + seed) * irregular * 0.25;
-    const x = cx + Math.cos(a) * r * k;
-    const y = cy + Math.sin(a) * r * k * 0.82;
-    if (i === 0) p.moveTo(x, y);
-    else p.lineTo(x, y);
-  }
-  p.closePath();
-  return p;
-}
-
-function waterStain(g, rng, cx, cy, r, seed) {
-  const p = blobPath(rng, cx, cy, r, 0.3, seed);
-  g.save();
-  g.clip(p);
-  const rg = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.15);
-  rg.addColorStop(0, 'rgba(250,246,236,0.08)');
-  rg.addColorStop(0.7, 'rgba(160,140,100,0.05)');
-  rg.addColorStop(1, 'rgba(120,96,60,0.13)');
-  g.fillStyle = rg;
-  g.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
-  g.restore();
-  // broken tide line: alpha drifts along the edge so it never reads as an outline
-  const n = 90;
-  let prev = null;
-  g.save();
-  g.lineCap = 'round';
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const k = 1 + noise.noise2D(Math.cos(a) * 0.9 + seed, Math.sin(a) * 0.9 + seed) * 0.3 + Math.sin(a * 2 + seed) * 0.075;
-    const pt = [cx + Math.cos(a) * r * k, cy + Math.sin(a) * r * k * 0.82];
-    if (prev) {
-      const v = Math.max(0, noise.noise2D(a * 1.3 + seed * 2, 5.5) * 0.5 + 0.35);
-      g.strokeStyle = `rgba(120,90,48,${0.24 * v})`;
-      g.lineWidth = 1 + v * 1.6;
-      g.beginPath();
-      g.moveTo(prev[0], prev[1]);
-      g.lineTo(pt[0], pt[1]);
-      g.stroke();
+    y -= th * 1.0;
+    if (data.hiddenLine) {
+      rows.push({ kind: 'hidden', y: y + th * 0.9 });
+      y += th * 0.9 + en * 1.5;
+      rows.push({ kind: 'hiddenEn', y });
+      y += gap;
     }
-    prev = pt;
-  }
-  g.restore();
-  return p;
-}
-
-function cigaretteBurn(g, rng, cx, cy) {
-  // scorch halo
-  const s = g.createRadialGradient(cx, cy, 4, cx, cy, 44);
-  s.addColorStop(0, 'rgba(60,30,10,0.7)');
-  s.addColorStop(0.3, 'rgba(130,70,22,0.42)');
-  s.addColorStop(0.62, 'rgba(170,110,45,0.16)');
-  s.addColorStop(1, 'rgba(160,110,50,0)');
-  g.fillStyle = s;
-  g.beginPath();
-  g.ellipse(cx, cy, 46, 36, 0.4, 0, Math.PI * 2);
-  g.fill();
-  // charred ring
-  const hole = blobPath(rng, cx, cy, 9.5, 0.4, 7.7);
-  g.save();
-  g.strokeStyle = 'rgba(30,18,8,0.3)';
-  for (const lw of [9, 6, 3.5]) {
-    g.lineWidth = lw;
-    g.stroke(hole);
-  }
-  g.restore();
-  // the hole itself
-  g.save();
-  g.globalCompositeOperation = 'destination-out';
-  g.fill(hole);
-  g.restore();
-  // ash smear
-  g.save();
-  g.translate(cx + 38, cy - 12);
-  g.rotate(-0.3);
-  g.scale(1, 0.3);
-  const ash = g.createRadialGradient(0, 0, 0, 0, 0, 38);
-  ash.addColorStop(0, 'rgba(75,72,70,0.2)');
-  ash.addColorStop(1, 'rgba(75,72,70,0)');
-  g.fillStyle = ash;
-  g.beginPath();
-  g.arc(0, 0, 38, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-}
-
-function thumbprint(g, rng, cx, cy, rot) {
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(rot);
-  g.strokeStyle = 'rgba(70,60,50,0.07)';
-  g.lineWidth = 1.4;
-  for (let i = 0; i < 13; i++) {
-    const r = 4 + i * 2.5;
-    g.beginPath();
-    g.ellipse(noise.noise2D(i, 3) * 2, i * 0.4, r * 0.75, r, 0, Math.PI * (0.9 + rng() * 0.3), Math.PI * (2.1 + rng() * 0.25));
-    g.stroke();
-  }
-  g.restore();
-}
-
-function folds(g, rng, shape) {
-  const creaseH = (y) => {
-    // shading on each side
-    let gr = g.createLinearGradient(0, y - 70, 0, y);
-    gr.addColorStop(0, 'rgba(60,45,25,0)');
-    gr.addColorStop(1, 'rgba(60,45,25,0.10)');
-    g.fillStyle = gr;
-    g.fillRect(0, y - 70, W, 70);
-    gr = g.createLinearGradient(0, y, 0, y + 50);
-    gr.addColorStop(0, 'rgba(255,252,240,0.16)');
-    gr.addColorStop(1, 'rgba(255,252,240,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, y, W, 50);
-    // the crease: dark fold line + highlight, slightly wavy and broken
-    for (let x = 0; x < W; x += 8) {
-      const yy = y + noise.noise2D(x * 0.008, y) * 2.2;
-      g.fillStyle = `rgba(70,50,28,${0.26 + rng() * 0.14})`;
-      g.fillRect(x, yy - 0.6, 8.5, 1.4);
-      g.fillStyle = `rgba(255,252,240,${0.32 + rng() * 0.2})`;
-      g.fillRect(x, yy + 1.3, 8.5, 1.3);
+    if (notes.length) {
+      y += pTh * 0.4;
+      const half = (m.xr - m.x0) / 2 - 20;
+      for (let i = 0; i < notes.length; i++) {
+        y += pTh * 1.35;
+        const pair = notes[i + 1] && noteW(notes[i]) <= half && noteW(notes[i + 1]) <= half;
+        rows.push({ kind: 'ann', a: notes[i], x: m.x0 + 24, y, arrow: 'dash' });
+        if (pair) rows.push({ kind: 'ann', a: notes[++i], x: m.x0 + 24 + half + 30, y, arrow: 'dash' });
+      }
+      y += gap;
     }
-  };
-  const creaseV = (x) => {
-    let gr = g.createLinearGradient(x - 60, 0, x, 0);
-    gr.addColorStop(0, 'rgba(60,45,25,0)');
-    gr.addColorStop(1, 'rgba(60,45,25,0.08)');
-    g.fillStyle = gr;
-    g.fillRect(x - 60, 0, 60, H);
-    gr = g.createLinearGradient(x, 0, x + 45, 0);
-    gr.addColorStop(0, 'rgba(255,252,240,0.13)');
-    gr.addColorStop(1, 'rgba(255,252,240,0)');
-    g.fillStyle = gr;
-    g.fillRect(x, 0, 45, H);
-    for (let y = 0; y < H; y += 8) {
-      const xx = x + noise.noise2D(y * 0.008, x) * 2;
-      g.fillStyle = `rgba(70,50,28,${0.16 + rng() * 0.1})`;
-      g.fillRect(xx - 0.6, y, 1.1, 8.5);
-      g.fillStyle = `rgba(255,252,240,${0.2 + rng() * 0.18})`;
-      g.fillRect(xx + 1.1, y, 1, 8.5);
-    }
-  };
-  creaseH(H / 3 + 8);
-  creaseH((H * 2) / 3 + 4);
-  creaseV(W / 2 + 6);
-  // wear where creases cross
-  for (const [x, y] of [[W / 2 + 6, H / 3 + 8], [W / 2 + 6, (H * 2) / 3 + 4]]) {
-    const rg = g.createRadialGradient(x, y, 0, x, y, 18);
-    rg.addColorStop(0, 'rgba(255,250,236,0.35)');
-    rg.addColorStop(1, 'rgba(255,250,236,0)');
-    g.fillStyle = rg;
-    g.fillRect(x - 20, y - 20, 40, 40);
+    L = { rows, th, en, pTh, pEn, f, m, top, bottom, end: y, titleSize, crowded };
+    if (y + th * 0.75 <= bottom) break;
   }
-  // panel shading: the page doesn't lie flat
-  const panels = [[0, shape.T, W / 2, H / 3], [W / 2, shape.T, W / 2, H / 3], [0, H / 3, W / 2, H / 3], [W / 2, H / 3, W / 2, H / 3], [0, (H * 2) / 3, W / 2, H / 3], [W / 2, (H * 2) / 3, W / 2, H / 3]];
-  for (const [x, y, w, h] of panels) {
-    const a = rng() * Math.PI * 2;
-    const gr = g.createLinearGradient(x + w / 2 - Math.cos(a) * w * 0.6, y + h / 2 - Math.sin(a) * h * 0.6, x + w / 2 + Math.cos(a) * w * 0.6, y + h / 2 + Math.sin(a) * h * 0.6);
-    gr.addColorStop(0, 'rgba(255,250,236,0.06)');
-    gr.addColorStop(1, 'rgba(80,60,30,0.07)');
-    g.fillStyle = gr;
-    g.fillRect(x, y, w, h);
-  }
-  // small random wrinkles
-  for (let i = 0; i < 14; i++) {
-    const x = 60 + rng() * (W - 120);
-    const y = 80 + rng() * (H - 160);
-    const a = rng() * Math.PI;
-    const l = 30 + rng() * 120;
-    const x1 = x + Math.cos(a) * l;
-    const y1 = y + Math.sin(a) * l;
-    g.lineCap = 'round';
-    g.strokeStyle = 'rgba(80,60,30,0.08)';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo((x + x1) / 2 + (rng() - 0.5) * 12, (y + y1) / 2 + (rng() - 0.5) * 12, x1, y1);
-    g.stroke();
-    g.strokeStyle = 'rgba(255,252,240,0.14)';
-    g.beginPath();
-    g.moveTo(x + 1.3, y + 1.3);
-    g.quadraticCurveTo((x + x1) / 2 + 1.3, (y + y1) / 2 + 1.3, x1 + 1.3, y1 + 1.3);
-    g.stroke();
-  }
-}
-
-function edgeWear(g, shape) {
-  g.save();
-  g.lineJoin = 'round';
-  // soft yellow-brown wear toward the edges (clipped to the page, so only the inner half shows)
-  for (const [lw, a] of [[64, 0.035], [44, 0.045], [28, 0.06], [14, 0.07], [5, 0.12], [2, 0.22]]) {
-    g.lineWidth = lw;
-    g.strokeStyle = `rgba(125,90,42,${a})`;
-    g.stroke(shape.path);
-  }
-  g.restore();
-}
-
-function tornFibres(g, rng, shape) {
-  // whiter, fluffy fibres along the torn top edge
-  g.save();
-  g.strokeStyle = 'rgba(250,246,232,0.7)';
-  g.lineWidth = 0.7;
-  for (let i = 0; i < 260; i++) {
-    const x = shape.L + rng() * (shape.R - shape.L);
-    const y = shape.T - 4 + rng() * 9;
-    g.beginPath();
-    g.moveTo(x, y + 2);
-    g.lineTo(x + (rng() - 0.5) * 3, y - 1 - rng() * 3);
-    g.stroke();
-  }
-  g.restore();
-}
-
-function dogEar(g, shape) {
-  const { R, B, ear } = shape;
-  const p = new Path2D();
-  p.moveTo(R - ear, B);
-  p.lineTo(R, B - ear);
-  p.lineTo(R - ear + 3, B - ear + 3);
-  p.closePath();
-  g.save();
-  // shadow cast by the flap
-  g.shadowColor = 'rgba(40,25,10,0.35)';
-  g.shadowBlur = 8;
-  g.shadowOffsetX = -2;
-  g.shadowOffsetY = -2;
-  const gr = g.createLinearGradient(R - ear, B - ear, R - ear / 2, B - ear / 2);
-  gr.addColorStop(0, '#d9c8a0');
-  gr.addColorStop(1, '#c3ad80');
-  g.fillStyle = gr;
-  g.fill(p);
-  g.restore();
-  g.save();
-  g.strokeStyle = 'rgba(255,250,236,0.6)';
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(R - ear, B);
-  g.lineTo(R, B - ear);
-  g.stroke();
-  g.restore();
-}
-
-// ----------------------------------------------------------------- doodle ----
-function forkDoodle(g, rng, x, y, s, labels = PAPER_DEFAULT.forkSketch) {
-  // tiny map: the road forks at the shrine, arrows left/right
-  const o = { width: 2.2, color: INK, alpha: 0.8, wave: 0.6 };
-  handLine(g, rng, x, y + 70 * s, x, y + 22 * s, o);
-  handLine(g, rng, x, y + 22 * s, x - 42 * s, y - 14 * s, o);
-  handLine(g, rng, x, y + 22 * s, x + 42 * s, y - 14 * s, o);
-  // arrow heads
-  handLine(g, rng, x - 42 * s, y - 14 * s, x - 30 * s, y - 13 * s, o);
-  handLine(g, rng, x - 42 * s, y - 14 * s, x - 39 * s, y - 2 * s, o);
-  handLine(g, rng, x + 42 * s, y - 14 * s, x + 30 * s, y - 13 * s, o);
-  handLine(g, rng, x + 42 * s, y - 14 * s, x + 39 * s, y - 2 * s, o);
-  // the shrine: little roof
-  handLine(g, rng, x - 9 * s, y + 10 * s, x, y + 2 * s, { ...o, width: 1.6 });
-  handLine(g, rng, x, y + 2 * s, x + 9 * s, y + 10 * s, { ...o, width: 1.6 });
-  const f = `400 ${Math.round(19 * s)}px ${FONTS.hand}`;
-  const lt = labels.left?.th || 'ผี';
-  g.font = f;
-  write(g, rng, lt, x - 50 * s - g.measureText(lt).width, y - 16 * s, { font: f, size: 19 * s, color: INK, seed: 3, alpha: 0.9 });
-  write(g, rng, labels.right?.th || 'คน', x + 50 * s, y - 16 * s, { font: f, size: 19 * s, color: INK, seed: 4, alpha: 0.9 });
-  const fe = `400 ${Math.round(12 * s)}px ${FONTS.hand}`;
-  if (labels.left?.en) {
-    g.font = fe;
-    write(g, rng, labels.left.en, x - 50 * s - g.measureText(labels.left.en).width, y + 2 * s, { font: fe, size: 12 * s, color: INK_EN, seed: 6, alpha: 0.75 });
-  }
-  if (labels.right?.en) write(g, rng, labels.right.en, x + 50 * s, y + 2 * s, { font: fe, size: 12 * s, color: INK_EN, seed: 7, alpha: 0.75 });
-  write(g, rng, 'ศาล', x + 16 * s, y + 24 * s, { font: `400 ${Math.round(14 * s)}px ${FONTS.hand}`, size: 14 * s, color: INK, seed: 5, alpha: 0.75 });
+  return L;
 }
 
 // ------------------------------------------------------------------- main ----
 /**
- * data {rules:[{id,th,en}], annotations:{ruleId|passengerId: text|{th,en}}, revealed:[ruleIds],
- *       hiddenLine?: bool, hiddenAlpha?: 0..1 (legibility of the hidden line), seed?}
+ * data {rules:[{id,th,en}] (numbered by position; an empty list gives the blank back of the sheet),
+ *       annotations:{ruleId|passengerId: text|{th,en}}, revealed:[ruleIds],
+ *       hiddenLine?: bool, hiddenAlpha?: 0..1 (legibility of the hidden line), seed?,
+ *       fit?: rules to size the page for (keeps the old lines in place while a new one is written)}
  * `revealed` rules (proven by experience) get the player's pencil tick in the margin.
  */
 export function drawRulesPaper(ctx, w, h, data = {}) {
-  const rules = data.rules && data.rules.length ? data.rules : NARRATIVE.RULES?.length ? NARRATIVE.RULES : DEFAULT_RULES;
+  const blank = Array.isArray(data.rules) && !data.rules.length && !data.paper?.title?.th;
+  const rules = data.rules?.length ? data.rules : blank ? [] : NARRATIVE.RULES?.length ? NARRATIVE.RULES : DEFAULT_RULES;
   const ann = data.annotations || {};
   const revealed = new Set(data.revealed || []);
   const seed = data.seed ?? 7;
-  const base = buildBase(w, h);
-  const shape = base.shape;
-  const sx = w / W;
-  const sy = h / H;
+  const sheet = sheetAt(w, h);
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, w, h);
-  if (data.background) {
-    ctx.fillStyle = data.background;
-    ctx.fillRect(0, 0, w, h);
-  }
-  ctx.drawImage(base.canvas, 0, 0);
+  ctx.drawImage(sheet.canvas, 0, 0);
+  if (blank) return ctx.restore();
 
-  // ink & pencil layers (drawn separately so they can be textured, then multiplied)
+  // ink and pencil are written on their own layers, then set into the paper
   const inkC = canvas(w, h);
   const ink = ctx2d(inkC);
-  ink.setTransform(sx, 0, 0, sy, 0, 0);
+  ink.setTransform(w / W, 0, 0, h / H, 0, 0);
   const penC = canvas(w, h);
   const pen = ctx2d(penC);
-  pen.setTransform(sx, 0, 0, sy, 0, 0);
-  const rng = makeRng(seed * 7919 + 13);
+  pen.setTransform(w / W, 0, 0, h / H, 0, 0);
 
-  // ---- text sources ----------------------------------------------------------------
   const paper = { ...PAPER_DEFAULT, ...(NARRATIVE.PAPER || {}), ...(data.paper || {}) };
   const hidden = data.hiddenText || NARRATIVE.HIDDEN_LINE || HIDDEN_LINE;
   const ruleIds = new Set(rules.map((r) => r.id));
@@ -827,162 +445,110 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
   const hiddenNote = noteOf(ann.hidden);
   if (hiddenNote && !data.hiddenLine) notes.push(hiddenNote);
 
-  // ---- layout: rows on the printed lines -------------------------------------------
-  const TOP = 214;
-  const X0 = 140;
-  const XR = 984;
-  const capacity = Math.floor((shape.B - 34 - TOP) / 40) + 1;
-  let thSize = 31;
-  let enSize = 19.5;
-  let pTh = 22;
-  let pEn = 15;
-  let rows = null;
-  let fonts = null;
-  for (let attempt = 0; attempt < 7; attempt++) {
-    fonts = {
-      th: `400 ${thSize}px ${FONTS.hand}`, en: `400 ${enSize}px ${FONTS.hand}`,
-      pTh: `400 ${pTh}px ${FONTS.hand}`, pEn: `400 ${pEn}px ${FONTS.hand}`,
-    };
-    const noteW = (n) => Math.max(n.th ? measure(ink, n.th, fonts.pTh) : 0, n.en ? measure(ink, n.en, fonts.pEn) : 0);
-    rows = [];
-    for (const r of rules) {
-      const start = rows.length;
-      const thLines = wrapTokens(ink, ruleTokens(r), fonts.th, XR - X0, 0.4);
-      thLines.forEach((toks, j) => rows.push({
-        kind: 'th', r, toks, first: j === 0, last: j === thLines.length - 1,
-        w: toks.reduce((acc, t) => acc + measure(ink, t.t, fonts.th, 0.4) * (t.strike ? 1.05 : 1), 0) + (j ? 6 : 0),
-      }));
-      const enLines = r.en ? wrapTokens(ink, [{ t: r.en }], fonts.en, XR - X0 - 24, 0.2) : [];
-      for (const toks of enLines) {
-        const text = toks.map((t) => t.t).join('');
-        rows.push({ kind: 'en', r, text, w: 24 + measure(ink, text, fonts.en, 0.2) });
-      }
-      const a = noteOf(ann[r.id]);
-      if (a) {
-        // squeeze the note in beside the translation or the last Thai line, else give it a row
-        const need = noteW(a) + 44;
-        let host = null;
-        for (let i = rows.length - 1; i >= start && !host; i--) if (!rows[i].ann && X0 + rows[i].w + need <= XR + 18) host = rows[i];
-        if (host) host.ann = a;
-        else rows.push({ kind: 'ann', r, ann: a });
-      }
+  const hasHeader = !!paper.title?.th;
+  let L = layout(ink, rules, ann, notes, data, hasHeader);
+  if (data.fit?.length > rules.length) {
+    // same sizes and places as the fuller page
+    const F = layout(ink, data.fit, ann, notes, data, hasHeader);
+    L = { ...F, rows: F.rows.filter((r) => r.kind !== 'th' && r.kind !== 'en' ? true : false) };
+    const own = new Set(rules.map((r) => r.id));
+    let keep = false;
+    L.rows = [];
+    for (const r of F.rows) {
+      if (r.kind === 'th') keep = own.has(r.r.id);
+      else if (r.kind !== 'en' && r.kind !== 'ann') keep = true;
+      if (keep) L.rows.push(r);
     }
-    if (data.hiddenLine) {
-      rows.push({ kind: 'hidden' });
-      rows.push({ kind: 'hiddenEn', ann: hiddenNote });
-    }
-    // the player's free notes: two to a row when they are short
-    const half = (XR - X0) / 2 - 34;
-    for (let i = 0; i < notes.length; i++) {
-      const n = notes[i];
-      const m = notes[i + 1];
-      if (m && noteW(n) <= half && noteW(m) <= half) {
-        rows.push({ kind: 'notes', items: [n, m] });
-        i++;
-      } else rows.push({ kind: 'notes', items: [n] });
-    }
-    if (rows.length + 1 <= capacity) break;
-    thSize -= 1.2;
-    enSize -= 0.7;
-    pTh = Math.max(18, pTh - 0.7);
-    pEn = Math.max(13, pEn - 0.4);
   }
-  // breathing room before the tail when there is space
-  let spare = capacity - 1 - rows.length;
-  const firstTail = rows.findIndex((r) => r.kind === 'hidden' || r.kind === 'notes');
-  if (spare > 0 && firstTail > 0) {
-    rows.splice(firstTail, 0, { kind: 'gap' });
-    spare--;
-  }
-  // pitch: the printed 40 px, or tighter when the page is crowded (notes ignore the lines)
-  const pitch = rows.length + 1 <= capacity ? 40 : (40 * (capacity - 1)) / rows.length;
-  const rowY = (i) => TOP + i * pitch - 7;
+  const { th, en, pTh, pEn, f, m } = L;
+  // every line gets its own random stream, so a new line never changes the ones above it
+  const lineRng = (k) => makeRng((seed * 7919 + 13 + k * 104729) >>> 0);
 
-  // ---- header ---------------------------------------------------------------
-  {
-    const hs = 52;
-    const r = write(ink, rng, paper.title.th, 150, 108, { font: `400 ${hs}px ${FONTS.hand}`, size: hs, color: INK, seed: 1.3, slope: -0.01, wave: 1.2, alpha: 0.95, pressure: 0.92 });
-    handLine(ink, rng, 146, 122, Math.min(r.x + 8, 740), 117, { width: 2.6, alpha: 0.85 });
-    handLine(ink, rng, 160, 130, Math.min(r.x - 18, 720), 126, { width: 2, alpha: 0.7 });
-    write(ink, rng, paper.title.en, 158, 158, { font: `400 21px ${FONTS.hand}`, size: 21, color: INK_EN, seed: 2.1, alpha: 0.8, wave: 0.8 });
-    if (paper.subtitle) {
-      ink.save();
-      ink.translate(Math.max(r.x + 36, 730), 80);
-      ink.rotate(-0.05);
-      write(ink, rng, paper.subtitle.th, 0, 0, { font: `400 23px ${FONTS.hand}`, size: 23, color: INK, seed: 5.2, alpha: 0.9 });
-      write(ink, rng, paper.subtitle.en, 4, 25, { font: `400 15px ${FONTS.hand}`, size: 15, color: INK_EN, seed: 6.4, alpha: 0.75 });
-      ink.restore();
+  // ---- header ----
+  if (hasHeader) {
+    const rng = lineRng(1);
+    const hs = L.titleSize, y = 118 - 12 * L.crowded;
+    const r = write(ink, rng, paper.title.th, m.x0 - 18, y, { font: `400 ${hs}px ${FONTS.hand}`, size: hs * 0.6, color: INK, seed: 1.3, slope: -0.008, alpha: 0.96, pressure: 0.94 });
+    handLine(ink, rng, m.x0 - 22, y + hs * 0.3, Math.min(r.x + 6, 780), y + hs * 0.22, { width: 2.6, alpha: 0.85, wave: 1.6 });
+    const es = Math.max(17, hs * 0.38);
+    write(ink, rng, [paper.title.en, paper.subtitle?.en].filter(Boolean).join('  '), m.x0 - 10, y + hs * 0.3 + es * 1.25, { font: `400 ${es}px ${FONTS.hand}`, size: es, color: INK, seed: 2.1, alpha: 0.58, pressure: 0.8 });
+    if (paper.subtitle?.th) {
+      const ss = Math.max(19, hs * 0.44);
+      const sw = measure(ink, paper.subtitle.th, `400 ${ss}px ${FONTS.hand}`);
+      if (r.x + 26 + sw < m.xr + 10) write(ink, rng, paper.subtitle.th, r.x + 26, y - 4, { font: `400 ${ss}px ${FONTS.hand}`, size: ss, color: INK, seed: 5.2, alpha: 0.82, slope: -0.02 });
     }
   }
 
-  // ---- pencil note helper (Ton's hand: slanted, light, Thai over a small English line) ----
-  const pencil = (n, x, y, { arrow = 'left' } = {}) => {
-    const o = { font: fonts.pTh, size: pTh, color: GRAPHITE, seed: x * 0.01 + y * 0.003, alpha: 0.92, skew: -0.2, rot: 0.08, jy: 2.4, wave: 2.2, sj: 0.1, track: -0.4, pressure: 0.8 };
+  // ---- Ton's pencil: slanted, light, Thai then a smaller English ----
+  const pencil = (row, rng) => {
+    const { a: n, x, y, arrow } = row;
+    const o = { font: f.pTh, size: pTh, color: GRAPHITE, seed: x * 0.01 + y * 0.003, alpha: 0.95, skew: -0.2, rot: 0.06, wave: 1.8, track: -0.2, pressure: 0.84 };
+    const ln = (x0, y0, x1, y1) => handLine(pen, rng, x0, y0, x1, y1, { width: 1.7, color: GRAPHITE, alpha: 0.85, wave: 0.4 });
+    const my = y - pTh * 0.32;
     if (arrow === 'left') {
-      handLine(pen, rng, x - 34, y - 9, x - 9, y - 11, { width: 1.3, color: GRAPHITE, alpha: 0.75, wave: 0.4 });
-      handLine(pen, rng, x - 34, y - 9, x - 27, y - 15, { width: 1.3, color: GRAPHITE, alpha: 0.75, wave: 0.2 });
-      handLine(pen, rng, x - 34, y - 9, x - 27, y - 3, { width: 1.3, color: GRAPHITE, alpha: 0.75, wave: 0.2 });
+      ln(x - 34, my + 1, x - 9, my - 1);
+      ln(x - 34, my + 1, x - 27, my - 5);
+      ln(x - 34, my + 1, x - 27, my + 7);
     } else if (arrow === 'hook') {
-      handLine(pen, rng, x - 40, y - 30, x - 40, y - 8, { width: 1.3, color: GRAPHITE, alpha: 0.75, wave: 0.2 });
-      handLine(pen, rng, x - 40, y - 8, x - 12, y - 8, { width: 1.3, color: GRAPHITE, alpha: 0.75, wave: 0.2 });
-    } else if (arrow === 'dash') {
-      handLine(pen, rng, x - 22, y - 8, x - 10, y - 8, { width: 2, color: GRAPHITE, alpha: 0.75, wave: 0.1 });
-    }
-    const twoTier = n.th && n.en;
-    const maxW = XR + 14 - x;
-    if (n.th) write(pen, rng, truncate(pen, n.th, fonts.pTh, maxW), x, twoTier ? y - 8 : y, o);
-    if (n.en) write(pen, rng, truncate(pen, n.en, fonts.pEn, maxW), x + 4, twoTier ? y + 8 : y, { ...o, font: fonts.pEn, size: pEn, alpha: 0.82, jy: 1.6 });
+      ln(x - 38, my - pTh * 0.7, x - 38, my);
+      ln(x - 38, my, x - 12, my);
+    } else ln(x - 22, my, x - 10, my);
+    let xe = x;
+    if (n.th) xe = write(pen, rng, truncate(pen, n.th, f.pTh, m.xr + 30 - x), x, y, o).x + 14;
+    if (n.en && xe < m.xr - 40) write(pen, rng, truncate(pen, n.en, f.pEn, m.xr + 34 - xe), xe, y, { ...o, font: f.pEn, size: pEn, alpha: 0.78 });
   };
 
-  // ---- rows ---------------------------------------------------------------------
-  const emphasisFor = (id) => EMPHASIS[id] || [];
-  rows.forEach((row, i) => {
-    const y = rowY(i);
+  // ---- the lines ----
+  const place = new Map(); // rule -> its position on the page (numbered by place, not by id)
+  (data.fit?.length > rules.length ? data.fit : rules).forEach((r, i) => place.set(r.id, i + 1));
+  let lineKey = 0;
+  for (const row of L.rows) {
+    if (row.kind === 'th') lineKey = place.get(row.r.id) * 40;
+    const rng = lineRng(100 + lineKey++);
+    const y = row.y;
     if (row.kind === 'th') {
       const r = row.r;
-      const num = /^r(\d+)$/.exec(r.id || '') ? parseInt(r.id.slice(1), 10) : rules.indexOf(r) + 1;
-      const isThree = num === 3;
+      const num = place.get(r.id);
+      const key3 = r.id === 'r3'; // the one rule without an exception
       if (row.first) {
-        write(ink, rng, `${num}.`, num >= 10 ? 58 : 72, y, { font: `400 ${Math.round(thSize + 3)}px ${FONTS.hand}`, size: thSize, color: INK, seed: num * 1.7, alpha: 0.95, heavy: isThree });
-        if (isThree) {
+        const label = `${num}.`;
+        const nf = `400 ${Math.round(th * 1.06)}px ${FONTS.hand}`;
+        const nw = measure(ink, label, nf);
+        const nx = m.x0 - 16 - nw;
+        write(ink, rng, label, nx, y, { font: nf, size: th, color: INK, seed: num * 1.7, alpha: 0.95, heavy: key3 });
+        if (key3) {
           for (let k = 0; k < 2; k++) {
             ink.save();
             ink.strokeStyle = INK;
             ink.globalAlpha = 0.75 - k * 0.2;
-            ink.lineWidth = 2.1 - k * 0.5;
+            ink.lineWidth = 2.2 - k * 0.5;
             ink.beginPath();
-            ink.ellipse(84 + k * 2, y - thSize * 0.32, 31 + k * 3, 22 + k * 2, -0.12 + k * 0.1, 0.3, Math.PI * 2 + 0.6);
+            ink.ellipse(nx + nw * 0.42 + k * 2, y - th * 0.34, th * 0.62 + k * 3, th * 0.54 + k * 2, -0.12 + k * 0.1, 0.3, Math.PI * 2 + 0.6);
             ink.stroke();
             ink.restore();
           }
         }
-        if (revealed.has(r.id)) {
-          handLine(pen, rng, 30, y - 12, 38, y - 3, { width: 2.4, color: GRAPHITE, alpha: 0.85, wave: 0.3 });
-          handLine(pen, rng, 38, y - 3, 54, y - 26, { width: 2.2, color: GRAPHITE, alpha: 0.85, wave: 0.5 });
-        }
       }
-      let x = X0 + (row.first ? 0 : 6);
-      const slope = (rng() - 0.6) * 0.018;
+      let x = m.x0 + (row.first ? 0 : 7) + (rng() - 0.5) * 7;
+      const slope = (rng() - 0.62) * 0.013;
       for (const tok of row.toks) {
-        const o = { font: fonts.th, size: thSize, color: INK, seed: i * 3.3 + 0.7, slope, blob: true, alpha: 0.96, heavy: isThree, track: 0.4 };
-        if (tok.strike) x += 7;
+        const o = { font: f.th, size: th, color: INK, seed: num * 3.3 + (row.first ? 0.7 : 1.9), slope, blob: true, alpha: 0.97, heavy: key3, track: 0.3 };
+        if (tok.strike) x += th * 0.2;
         const res = write(ink, rng, tok.t, x, y, o);
-        if (isThree) write(ink, rng, tok.t, x + 0.5, y + 0.4, { ...o, alpha: 0.35, heavy: false, blob: false });
         if (tok.strike) {
-          const yy = y - thSize * 0.3;
+          const yy = y - th * 0.3;
           for (let pass = 0; pass < 2; pass++) {
             ink.save();
             ink.strokeStyle = INK;
             ink.globalAlpha = 0.85;
-            ink.lineWidth = 1.7;
+            ink.lineWidth = Math.max(1.4, th * 0.055);
             ink.lineJoin = 'round';
             ink.beginPath();
-            let px = x - 3;
+            let px = x - 3, up = pass === 0;
             ink.moveTo(px, yy + (rng() - 0.5) * 4);
-            let up = pass === 0;
             while (px < res.x + 2) {
-              px += 3.5 + rng() * 2.5;
-              ink.lineTo(px, yy + (up ? -1 : 1) * (thSize * 0.16 + rng() * 3));
+              px += th * (0.11 + rng() * 0.08);
+              ink.lineTo(px, yy + (up ? -1 : 1) * th * (0.16 + rng() * 0.1));
               up = !up;
             }
             ink.stroke();
@@ -990,143 +556,57 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
           }
           res.x += 5;
         } else {
-          for (const e of emphasisFor(r.id)) {
+          for (const e of EMPHASIS[r.id] || []) {
             let k = tok.t.indexOf(e.w);
             while (k >= 0) {
-              const xa = res.xs.get(k) ?? x;
-              const xb = res.xs.get(k + e.w.length) ?? res.x;
-              for (let u = 0; u < e.n; u++) handLine(ink, rng, xa - 2, y + 7 + u * 5, xb + 3, y + 6 + u * 5 + (rng() - 0.5) * 2, { width: 2 - u * 0.4, alpha: 0.8 });
+              const xa = res.xs.get(k) ?? x, xb = res.xs.get(k + e.w.length) ?? res.x;
+              const dy = ((xa + xb) / 2 - x) * slope + th * 0.16;
+              for (let u = 0; u < e.n; u++) handLine(ink, rng, xa - 2, y + dy + u * th * 0.13, xb + 3, y + dy + u * th * 0.13 + (rng() - 0.7) * 3, { width: Math.max(1.5, th * 0.055) - u * 0.4, alpha: 0.82 });
               k = tok.t.indexOf(e.w, k + 1);
             }
           }
         }
         x = res.x;
       }
-      if (isThree && row.last) x = write(ink, rng, '!!', x + 10, y, { font: `400 ${Math.round(thSize + 4)}px ${FONTS.hand}`, size: thSize, color: INK, seed: 9, heavy: true }).x;
-      if (row.ann) pencil(row.ann, Math.max(x + 52, XR + 4 - (Math.max(measure(pen, row.ann.th || '', fonts.pTh), measure(pen, row.ann.en || '', fonts.pEn)))), y - 2);
-    } else if (row.kind === 'en') {
-      const res = write(ink, rng, row.text, X0 + 24, y - 2, { font: fonts.en, size: enSize, color: INK_EN, seed: i * 2.1 + 5, alpha: 0.8, pressure: 0.78, jy: 1.2, wave: 1.0, rot: 0.04, track: 0.2 });
-      if (row.ann) {
-        const aw = Math.max(measure(pen, row.ann.th || '', fonts.pTh), measure(pen, row.ann.en || '', fonts.pEn));
-        pencil(row.ann, Math.max(res.x + 50, XR + 4 - aw), y - 2);
+      if (key3 && row.last) x = write(ink, rng, '!!', x + th * 0.25, y, { font: `400 ${Math.round(th * 1.1)}px ${FONTS.hand}`, size: th, color: INK, seed: 9, heavy: true }).x;
+      if (row.last && revealed.has(r.id)) {
+        // proven by experience: Ton's pencil tick at the end of the line
+        const tx = Math.min(x + th * 0.35, W - 74);
+        handLine(pen, rng, tx, y - th * 0.36, tx + th * 0.2, y - th * 0.06, { width: 2.8, color: GRAPHITE, alpha: 0.9, wave: 0.3 });
+        handLine(pen, rng, tx + th * 0.2, y - th * 0.06, tx + th * 0.66, y - th * 0.82, { width: 2.5, color: GRAPHITE, alpha: 0.9, wave: 0.5 });
       }
-    } else if (row.kind === 'ann') {
-      pencil(row.ann, X0 + 96 + rng() * 30, y - 2, { arrow: 'hook' });
-    } else if (row.kind === 'hidden') {
-      // Ah Kong's faint pencil, pressed lightly: only legible up close / when wet
-      const hAlpha = 0.52 * (data.hiddenAlpha ?? 1);
-      write(pen, rng, hidden.th, X0 + 30, y, { font: `400 ${Math.round(thSize - 2)}px ${FONTS.hand}`, size: thSize - 2, color: '#5d5f66', seed: 21, alpha: hAlpha, pressure: 0.7, jy: 1, wave: 1, rot: 0.03, slope: -0.006 });
-    } else if (row.kind === 'hiddenEn') {
-      const hAlpha = 0.52 * (data.hiddenAlpha ?? 1);
-      const res = write(pen, rng, hidden.en, X0 + 54, y - 4, { font: `400 ${Math.round(enSize - 1)}px ${FONTS.hand}`, size: enSize - 1, color: '#5d5f66', seed: 22, alpha: hAlpha * 0.85, pressure: 0.7, jy: 1, wave: 0.8 });
-      if (row.ann) pencil(row.ann, Math.max(res.x + 50, 640), y - 2);
-    } else if (row.kind === 'notes') {
-      row.items.forEach((n, k) => pencil(n, X0 + 30 + k * ((XR - X0) / 2 + 10), y - 2, { arrow: 'dash' }));
+    } else if (row.kind === 'en') write(ink, rng, row.text, m.x0 + 16, y, { font: `400 ${en * row.k}px ${FONTS.hand}`, size: en * row.k, color: INK, seed: y * 0.01 + 5, alpha: 0.56, pressure: 0.86, rot: 0.03, track: 0.2, slope: (rng() - 0.6) * 0.008 });
+    else if (row.kind === 'ann') pencil(row, rng);
+    else if (row.kind === 'hidden' || row.kind === 'hiddenEn') {
+      // Ah Kong's faint pencil, pressed lightly: only legible up close or when wet
+      const isTh = row.kind === 'hidden', size = isTh ? th * 0.92 : en;
+      write(pen, rng, isTh ? hidden.th : hidden.en, m.x0 + (isTh ? 24 : 44), y, { font: `400 ${size}px ${FONTS.hand}`, size, color: GRAPHITE, seed: 21, alpha: (isTh ? 0.6 : 0.5) * (data.hiddenAlpha ?? 1), pressure: 0.76, rot: 0.03, slope: -0.006 });
+      if (!isTh && hiddenNote) pencil({ a: hiddenNote, x: 640, y, arrow: 'left' }, rng);
     }
-  });
+  }
 
-  // ---- signature (bottom right) and the little fork map ------------------------------
-  {
-    const sigRow = Math.max(rows.length, capacity - 1);
-    const sy0 = Math.min(rowY(capacity - 1), rowY(sigRow));
-    const foot = paper.footer || PAPER_DEFAULT.footer;
-    const parts = String(foot.th || '').split('—');
-    const lineTh = parts.length > 1 ? parts[0].trim() : '';
+  // ---- his goodbye, under the last line, and his name ----
+  const room = L.bottom - L.end;
+  if (hasHeader && room > 0) {
+    const rng = lineRng(7);
+    const parts = String((paper.footer || PAPER_DEFAULT.footer).th || '').split('—');
+    const line = parts.length > 1 ? parts[0].trim() : '';
     const name = (parts.length > 1 ? parts[parts.length - 1] : parts[0]).trim() || 'อากง';
-    const roomRows = capacity - 1 - rows.length;
-    if (lineTh && roomRows >= 2) {
-      write(ink, rng, lineTh, 560, sy0 - 46, { font: `400 ${Math.round(thSize - 3)}px ${FONTS.hand}`, size: thSize - 3, color: INK, seed: 33, alpha: 0.9, slope: -0.02 });
+    const fs = Math.min(40, Math.max(24, th * 0.95));
+    const sf = `400 ${fs}px ${FONTS.hand}`;
+    let y = Math.min(L.bottom - 4, L.end + fs * (room > fs * 5 ? 2.1 : 0.9));
+    if (line && room > fs * 3.2) {
+      const lx = m.xr - 40 - measure(ink, line, sf);
+      write(ink, rng, line, lx, y, { font: sf, size: fs, color: INK, seed: 33, alpha: 0.93, slope: -0.014 });
+      const fe = String(paper.footer?.en || '').split('—')[0].trim();
+      if (fe) write(ink, rng, fe, lx + 8, y + fs * 0.8, { font: `400 ${fs * 0.5}px ${FONTS.hand}`, size: fs * 0.5, color: INK, seed: 34, alpha: 0.54, slope: -0.01 });
+      y += fs * 2.1;
     }
-    ink.save();
-    ink.translate(800, sy0);
-    ink.rotate(-0.06);
-    const r = write(ink, rng, `— ${name}`, 0, 0, { font: `400 38px ${FONTS.hand}`, size: 38, color: INK, seed: 31, alpha: 0.95, rot: 0.06 });
-    ink.strokeStyle = INK;
-    ink.globalAlpha = 0.75;
-    ink.lineWidth = 1.8;
-    ink.beginPath();
-    ink.moveTo(30, 12);
-    ink.bezierCurveTo(90, 26, r.x - 10, 2, r.x + 26, -18);
-    ink.bezierCurveTo(r.x + 30, -26, r.x + 6, -20, r.x + 14, 4);
-    ink.stroke();
-    ink.restore();
-    if (roomRows >= 5) {
-      const fs = paper.forkSketch || PAPER_DEFAULT.forkSketch;
-      forkDoodle(ink, rng, 330, Math.max(rowY(rows.length + 1) + 30, sy0 - 80), 1.4, fs);
-    }
+    const nm = `— ${name}`;
+    const ns = fs * 1.18, nx = m.xr - 60 - measure(ink, nm, `400 ${ns}px ${FONTS.hand}`);
+    write(ink, rng, nm, nx, Math.min(y, L.bottom), { font: `400 ${ns}px ${FONTS.hand}`, size: ns, color: INK, seed: 31, alpha: 0.96, slope: -0.05 });
   }
 
-  // ---- texture the ink (ballpoint skips) and pencil (graphite grain) -------------
-  ink.setTransform(1, 0, 0, 1, 0, 0);
-  ink.globalCompositeOperation = 'destination-out';
-  ink.fillStyle = noisePattern(ink, 0.07, 3);
-  ink.fillRect(0, 0, w, h);
-  pen.setTransform(1, 0, 0, 1, 0, 0);
-  pen.globalCompositeOperation = 'destination-out';
-  pen.fillStyle = noisePattern(pen, 0.27, 5);
-  pen.fillRect(0, 0, w, h);
-
-  // ---- composite onto the page --------------------------------------------------
-  ctx.save();
-  ctx.setTransform(sx, 0, 0, sy, 0, 0);
-  ctx.clip(shape.path);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.96;
-  ctx.drawImage(inkC, 0, 0);
-  ctx.globalAlpha = 0.9;
-  ctx.drawImage(penC, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  // a faint ink halo (ballpoint ink slightly feathers into old paper): offset copies
-  ctx.globalAlpha = 0.06;
-  ctx.globalCompositeOperation = 'multiply';
-  const hs = Math.max(0.6, w / W);
-  for (const [dx, dy] of [[hs, 0], [-hs, 0], [0, hs], [0, -hs]]) ctx.drawImage(inkC, dx, dy);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.restore();
-
-  // ---- stains, burn, folds, wear (over the writing): only on the old drawn page; the scan
-  //      page is real paper and carries no painted marks (owner: no 2D art drawn in code)
-  if (base.scan) {
-    ctx.restore();
-    return;
-  }
-  ctx.save();
-  ctx.setTransform(sx, 0, 0, sy, 0, 0);
-  ctx.clip(shape.path);
-  const drng = makeRng(4242);
-  // water stain: the ink under it bled
-  {
-    const cx = 300, cy = 668, r = 96;
-    const p = blobPath(drng, cx, cy, r, 0.3, 2.2);
-    ctx.save();
-    ctx.clip(p);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = 0.16;
-    const bs = 1.6 * Math.max(0.6, w / W);
-    for (const [dx, dy] of [[bs, 0], [-bs, 0], [0, bs], [0, -bs], [bs, bs], [-bs, -bs]]) ctx.drawImage(inkC, dx, dy);
-    ctx.globalAlpha = 1;
-    ctx.restore();
-    ctx.globalCompositeOperation = 'source-over';
-    waterStain(ctx, drng, cx, cy, r, 2.2);
-  }
-  waterStain(ctx, drng, 905, 1210, 52, 8.1);
-  ctx.globalCompositeOperation = 'multiply';
-  coffeeRing(ctx, drng, 770, 1030, 92, 1, 0.8);
-  coffeeRing(ctx, drng, 802, 1062, 90, 0.55, 1.4);
-  thumbprint(ctx, drng, 942, 560, 0.5);
-  ctx.globalCompositeOperation = 'source-over';
-  folds(ctx, drng, shape);
-  cigaretteBurn(ctx, drng, 70, 1322);
-  edgeWear(ctx, shape);
-  tornFibres(ctx, drng, shape);
-  ctx.restore();
-  ctx.save();
-  ctx.setTransform(sx, 0, 0, sy, 0, 0);
-  dogEar(ctx, shape);
-  ctx.restore();
+  setInk(ctx, w, h, sheet, inkC, penC);
   ctx.restore();
 }

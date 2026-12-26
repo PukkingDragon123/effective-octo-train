@@ -69,6 +69,8 @@
 //              tyres_gravel(loop) tyres_gravel_roll bike_idle(loop) bike_ride_away gong wind_chime_loop(loop)
 //              fluorescent_hum(loop) electric_arc(loop) breath scream_close rumble_rise drone_low(loop) rumble_sub
 //              radio_static(loop) ranat_note khim_phrase khaen_phrase ching
+//              the seven monsters: tiger_roar tiger_growl tiger_call buffalo_bellow bamboo_creak hooves_run(loop)
+//              barefoot_run(loop) lullaby_hum(loop) wet_squelch(loop)
 // Served by recordings with the current manifest: 59 of the 80 ids above (engine_stall = engine_off pitched down,
 // handbrake 0/1 = handbrake_pull/_release, wiper/heartbeat one-shots = one beat sliced from the loop recording).
 // Still synthesized: key_turn radio_click radio_tune meter_beep switch_click seat_creak collision_thud

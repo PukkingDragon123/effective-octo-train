@@ -15,6 +15,7 @@ import { clamp, damp, smoothstep } from '../../core/math.js';
 import { HumanoidGLB } from './Humanoid.js';
 import { PRESETS } from '../Presets.js';
 import { noMouthView } from './mhperson.js';
+import { measureTube, heldSheet } from './grip.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
@@ -192,7 +193,10 @@ export class PlayerBodyGLB {
         y.crossVectors(z, x);
         g.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, z));
         this._grips.push(g);
-        h.setHandTarget(side, g, { grip: 1, blend: 0.35 });
+        const tan = new THREE.Vector3(-Math.sin(ang), Math.cos(ang), 0);
+        const tb = measureTube(spin, g.position, tan);
+        if (tb) g.position.copy(tb.c);
+        h.setHandTarget(side, g, { grip: 1, blend: 0.35, tube: { r: tb ? tb.r : 0.0155, axis: tan.applyQuaternion(g.quaternion.clone().invert()), bend: radial.clone().multiplyScalar(-0.5 / R).applyQuaternion(g.quaternion.clone().invert()) } });
       }
       if (A.pedalThrottle) h.setFootTarget('R', A.pedalThrottle, { blend: 0.4, orient: false });
       if (A.pedalClutch) h.setFootTarget('L', A.pedalClutch, { blend: 0.4, orient: false });
@@ -211,7 +215,10 @@ export class PlayerBodyGLB {
         y.crossVectors(z, x);
         g.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, z));
         this._grips.push(g);
-        h.setHandTarget(side, g, { grip: 1, blend: 0.3 });
+        const bar = new THREE.Vector3(1, 0, 0);
+        const tb = measureTube(A[k], g.position, bar);
+        if (tb) g.position.copy(tb.c);
+        h.setHandTarget(side, g, { grip: 1, blend: 0.3, tube: { r: tb ? tb.r : 0.016, axis: bar.applyQuaternion(g.quaternion.clone().invert()) } });
       }
       if (A.footL) h.setFootTarget('L', A.footL, { orient: false });
       if (A.footR) h.setFootTarget('R', A.footR, { orient: false });
@@ -434,7 +441,7 @@ export class PlayerBodyGLB {
       const p = h._target(R.target, new THREE.Vector3());
       const w = R.t < R.dur ? smoothstep(0, R.dur, R.t) : R.t < R.dur + R.hold ? 1 : 1 - smoothstep(R.dur + R.hold, R.dur + R.hold + 0.4, R.t);
       if (p) {
-        h.reachReq = { side: R.side, pos: p, w, fingers: R.press ? 'point' : 'grip' };
+        h.reachReq = { side: R.side, pos: p, w, fingers: heldSheet.root && R.target.parent === heldSheet.root ? 'sheet' : R.press ? 'point' : 'grip' };
       }
       if (!R.done && R.t >= R.dur) { R.done = true; R.resolve(true); }
       if (R.t > R.dur + R.hold + 0.4) { this._reach = null; h.reachReq = null; }

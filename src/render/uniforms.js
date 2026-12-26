@@ -35,6 +35,8 @@ export const GLOBAL_UNIFORMS = {
   uHeadlightColor: { value: new THREE.Color(0.88, 0.94, 1.0).multiplyScalar(0.13) },
   /** x = cos(outer half-angle), y = cos(inner half-angle), z = range (m), w = ray-march steps. */
   uHeadlightCone: { value: new THREE.Vector4(Math.cos(0.5), Math.cos(0.2), 46, 8) },
+  /** 0 = low beam, 1 = high beam (shape of the headlight scatter in fog and on leaves). */
+  uHeadlightHigh: { value: 0 },
   /** Direction TOWARD the sun / moon (world) and the colour they scatter into fog (forward lobe). */
   uSunDir: { value: new THREE.Vector3(0.3, -0.2, -1).normalize() },
   uSunScatter: { value: new THREE.Color(0, 0, 0) },
@@ -79,6 +81,7 @@ export const SHADER_GLOBALS = {
   dlbHeadlightOn: GLOBAL_UNIFORMS.uHeadlightOn,
   dlbHeadlightColor: GLOBAL_UNIFORMS.uHeadlightColor,
   dlbHeadlightCone: GLOBAL_UNIFORMS.uHeadlightCone,
+  dlbHeadlightHigh: GLOBAL_UNIFORMS.uHeadlightHigh,
   dlbSunDir: GLOBAL_UNIFORMS.uSunDir,
   dlbSunScatter: GLOBAL_UNIFORMS.uSunScatter,
   dlbMoonDir: GLOBAL_UNIFORMS.uMoonDir,

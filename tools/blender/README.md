@@ -10,8 +10,10 @@ run in Blender 4.2 LTS. Nothing is hand-edited, so every model can be rebuilt fr
 | `taxi_exterior.py` | cuts the surface into real panels (4 doors, hood, trunk lid, bumpers, fuel flap) with true gaps, rolled edges, arch lips, lamp openings; glass, sashes, seals, drip and belt mouldings |
 | `taxi_parts.py` | lamps (housing, reflector bowl, bulb, fluted lens), grille + original badge, bumper inserts, plates, mirrors, handles, keyholes, mouldings, fuel filler, wipers, wheels (tread, steel rim, vented hubcap), TAXI-METER sign on a gutter rack, antenna, mud flaps, exhaust, underbody |
 | `taxi_interior.py` | right-hand-drive interior: dashboard with binnacle hood, cluster (gauge faces + needles), centre stack, glovebox, 4-spoke wheel, stalks, ignition, meter box, vacant lamp, seats (bolsters, piping, stitched channels, wooden-bead cover on the driver seat), rear bench, door cards, pillars, sagging headliner, visors, mirror, belts, carpet, console, levers, pedals |
+| `taxi_cabin.py` | hero cabin parts over `taxi_interior.py` (class `Cabin`): worn seats and rear bench from the CC BY seat sculpt in `assets/seat_front.glb` (sagged, creased, welt cords, stitching), staggered bead cover, fused steering wheel, glass-mounted slim mirror, thin visors folded flat, padded door-card inserts, glass garnish; owns the `driverEye` point |
 | `build_taxi.py` | assembles nodes / pivots / anchors, applies the triangle budget, unwraps atlases, bakes + paints them, exports `taxi.glb` and `taxi_lod.glb` (gltfpack) |
 | `weather.py` | texture painter: bakes AO / curvature / cavity + position / normal / material-id maps, then paints the weathered albedo + ORM atlases (CC0 photo detail, chips, rust, grime, fading) and swaps in the export materials |
+| `driver_view.py` | ray-cast share of the driver's screen per class (windshield, headliner, dash, mirrors ...) for a GLB, at any eye / pitch / FOV; use it before and after every change of roof, header, pillars, dash or eye |
 | `sightlines.py` | driver's-seat check of a GLB: headliner clearance, nearest visible road ahead, % of each mirror visible from `driverEye` |
 | `render_glb.py` | review renders of an exported GLB (`.shots/blender-<name>-<cam>.png`), exterior and cabin cameras |
 | `build_moto.py` | intro step-through motorbike, exports `moto.glb` |
@@ -146,11 +148,15 @@ B = metalness; `occlusionTexture` + `metallicRoughnessTexture`). Export material
 | `lens` (blend 0.82) | lens_clear, lens_red, lens_amber | ext_parts |
 | `sign_lamp` | sign_panel, sign_text (roof sign) | ext_parts |
 | `plastic_dash` | plastic_dash, plastic_trim (tan pillar / header trim) | int_hard (2048) |
-| `fabric_carpet` | fabric_headliner, carpet | int_hard |
-| `vinyl_seat` | vinyl_seat (seat fabric), wood_beads | int_soft (1024) |
+| `cloth_headliner` | fabric_headliner | int_hard |
+| `carpet_floor` | carpet | int_hard |
+| `vinyl_seat` | vinyl_seat (seats, door inserts), wood_beads | int_soft (2048) |
 | `glass` | glass (removed / rebuilt by the game) | - |
 | `display` | gauge / meter / radio / plate quads, dome lens (skinned by the game) | - |
 | `mirror` | mirror surfaces (replaced by the game's mirrors) | - |
+
+`vinyl_seat`, `plastic_dash`, `cloth_headliner` and `carpet_floor` also get a tiling CC0 material scan at
+run time (`cabin_*.jpg`, `DETAIL` in `src/vehicle/VehicleAssets.js`), so grain and cracks stay sharp up close.
 
 Lens and roof-sign nodes keep the atlas as `map`, so the game's emissive lens materials glow in
 the painted colours. The bike uses `paint_moto`, `chrome`, `rubber_black`, `lens`, `vinyl_seat`
@@ -168,11 +174,14 @@ cabin) is a decimated copy with 512 px atlases.
 `taxi_interior.inner_trim()` duplicates every greenhouse face of the body sheet (pillars, windshield
 header, roof rails, rear header; above the belt line, between the windshield base and the rear
 window) 12 mm inside the sheet: tan worn `plastic_trim` on the pillars, headliner cloth where it
-faces down. It follows the window cut-outs and wraps the pinch-weld flanges, so no bare paint is
-visible from the cabin. The headliner sits 26 mm under the roof skin (1.32 m above the driver's
-head point); `driverEye` is at 1.215 m (seated eye, 10.5 cm headliner clearance). Visibility pass:
-cowl and dash top 4.5 cm lower, beltline 2.5 cm lower, slimmer A-pillars (wider windshield, side-glass
-front edge further forward, thinner trim), side mirrors lower and further back (seen under the A-pillar).
+faces down. It follows the window cut-outs and wraps the pinch-weld flanges; `Cabin.inner_trim` adds
+a moulded garnish around both glass openings.
+
+The driver must see the road (owner's hard requirement). `taxi_body.py` holds the constants that
+decide it: `RISE` (roof 4 cm higher than the donor sedan), `HDR_BACK` (windshield header 8.5 cm further
+back), `RAIL_OUT`, `WS_CORNER` (wider greenhouse and windshield corners). `Cabin.EYE` is `driverEye`; the
+game pins the camera to it, so keep the anchor's three.js z under 0.21 (PlayerActions.js). Check with
+`driver_view.py`: windshield at least 50 %, headliner at most 12 % at the neutral pitch (-2.3 deg, 72 deg FOV, 16:9).
 
 ## Weathering in geometry
 

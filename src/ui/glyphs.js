@@ -1,6 +1,7 @@
 // Key / button glyphs (keyboard + gamepad, switched by the root's data-device attr)
 // and the tiny line icons used by the interaction prompt.
 import { KEY_BINDINGS } from '../core/Input.js';
+import './keybinds.js'; // (registers pray / door lock / high beam, applies the player's own keys)
 import { h } from './dom.js';
 
 // ---------------------------------------------------------------- keyboard ----
@@ -51,6 +52,7 @@ export const PAD_FOR_ACTION = {
   leanLeft: ['LB'], leanRight: ['RB'], run: [],
   interact: ['A'], handbrake: ['B'], amulet: ['X'], paper: ['Y'], pause: ['Start'], vehicle: ['Back'],
   gearUp: ['DU'], gearDown: ['DD'], indicatorLeft: ['DL'], indicatorRight: ['DR'],
+  pray: ['LB', 'RB'], doorLock: ['LB', 'DD'], highBeam: ['LB', 'DU'],
   headlights: ['L3'], horn: ['R3'], skip: ['A'], confirm: ['A'], back_ui: ['B'],
   // UI-only pseudo actions
   navigate: ['DPAD'], select: ['A'], cancel: ['B'], tabs: ['LB', 'RB'], delete: ['X'],
@@ -172,9 +174,10 @@ export const CONTROL_GROUPS = [
   {
     th: 'การขับรถ', en: 'Driving',
     rows: [
-      { a: 'forward', th: 'คันเร่ง / เดินหน้า', en: 'Throttle / walk forward', kb: ['KeyW', 'ArrowUp'], pad: ['RT', 'LS'] },
-      { a: 'back', th: 'เบรก / ถอยหลัง', en: 'Brake / reverse / walk back', kb: ['KeyS', 'ArrowDown'], pad: ['LT'] },
-      { a: 'steer', th: 'เลี้ยว / เดินซ้าย-ขวา', en: 'Steer / strafe', kb: ['KeyA', 'KeyD'], pad: ['LS'] },
+      { a: 'forward', th: 'คันเร่ง / เดินหน้า', en: 'Throttle / walk forward', pad: ['RT', 'LS'] },
+      { a: 'back', th: 'เบรก / ถอยหลัง', en: 'Brake / reverse / walk back', pad: ['LT'] },
+      { a: 'left', th: 'เลี้ยวซ้าย / เดินซ้าย', en: 'Steer / step left' },
+      { a: 'right', th: 'เลี้ยวขวา / เดินขวา', en: 'Steer / step right' },
       { a: 'look', th: 'มองรอบ ๆ', en: 'Look around', kb: [], kbText: 'Mouse', pad: ['RS'] },
       { a: 'handbrake', th: 'เบรกมือ', en: 'Handbrake' },
       { a: 'gearUp', th: 'เข้าเกียร์สูงขึ้น', en: 'Gear up', all: true },
@@ -182,7 +185,8 @@ export const CONTROL_GROUPS = [
       { a: 'indicatorLeft', th: 'ไฟเลี้ยวซ้าย', en: 'Left indicator' },
       { a: 'indicatorRight', th: 'ไฟเลี้ยวขวา', en: 'Right indicator' },
       { a: 'horn', th: 'บีบแตร', en: 'Horn' },
-      { a: 'headlights', th: 'ไฟหน้า', en: 'Headlights' },
+      { a: 'headlights', th: 'ไฟหน้า เปิด/ปิด', en: 'Headlights on / off' },
+      { a: 'highBeam', th: 'ไฟสูง', en: 'High beams' },
     ],
   },
   {
@@ -199,6 +203,8 @@ export const CONTROL_GROUPS = [
       { a: 'cabinLight', th: 'ไฟในห้องโดยสาร', en: 'Cabin light' },
       { a: 'meter', th: 'มิเตอร์ / ไฟว่าง', en: 'Meter / vacancy lamp' },
       { a: 'window', th: 'หมุนกระจก', en: 'Wind the window' },
+      { a: 'doorLock', th: 'ล็อกประตู', en: 'Lock the doors' },
+      { a: 'pray', th: 'ไหว้ขอพร', en: 'Pray (wai)' },
       { a: 'vehicle', th: 'ขึ้น / ลงจากรถ', en: 'Get in / out' },
     ],
   },

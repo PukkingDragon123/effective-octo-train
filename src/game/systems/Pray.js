@@ -16,6 +16,9 @@ const passed = new Set();
 
 export const prayCalm = () => (g.prayCalm || 0) > (g.engine?.time || 0);
 
+/** Somebody on the road expects a wai: the cooldown never stands in the way of it. */
+export const readyToPray = () => (last = -1e9);
+
 export async function pray() {
   const now = g.engine.time;
   if (busy || now - last < COOLDOWN || g.actions?.busy || g.isDying?.()) return false;
@@ -46,12 +49,9 @@ export async function pray() {
         }
       }, 46);
     });
-    // the night holds its breath
-    const wasActive = g.fsm?.is('shift');
-    if (wasActive) {
-      g.director?.setActive?.(false);
-      setTimeout(() => g.fsm?.is('shift') && g.director?.setActive?.(true), CALM * 1000);
-    }
+    // the night holds its breath: no new scare for a while (what is already there stays: a wai is an
+    // answer for some of it, not an off switch)
+    if (g.fsm?.is('shift')) g.calmUntil = Math.max(g.calmUntil || 0, g.engine.time + CALM);
   } finally {
     if (A?.inTaxi) A.holdAmulet?.(false);
     else if (g.player?.held === 'amulet') g.player.hold(null);

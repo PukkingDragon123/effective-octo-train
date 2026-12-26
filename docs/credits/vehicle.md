@@ -1,16 +1,35 @@
 # Vehicle asset credits
 
 `public/assets/vehicle/taxi.glb`, `taxi_lod.glb` and `moto.glb` are **original models**,
-built procedurally in code by `tools/blender/*.py` (Blender 4.2 LTS, headless). No third-party
-mesh or scan is included. Their painted, weathered texture atlases (albedo + ORM) are baked by
+built in code by `tools/blender/*.py` (Blender 4.2 LTS, headless), with **one third-party mesh**:
+the seat sculpt below. Their painted, weathered texture atlases (albedo + ORM) are baked by
 `tools/blender/weather.py` from Cycles AO / curvature / cavity bakes of the models themselves,
 procedural noise, and detail sampled from the game's own CC0 photo texture library (below).
 Both vehicles are generic and unbadged: no manufacturer names, logos or badges. The grille
 emblem (an oval ring around a stylised lotus bud) is an original fictional design.
 
-Free-model check (owner's allowance): Poly Haven has no 1990s sedan (only a covered car),
+## Third-party mesh (CC BY)
+
+| asset | author | licence | source | how it is used |
+|---|---|---|---|---|
+| "Front Car Seats" | D0uble_Zer0 | CC BY 4.0 | https://sketchfab.com/3d-models/b9ac688d07e94f41bdb3e0de4a434c48 | geometry only, in `tools/blender/assets/seat_front.glb` and `taxi.glb`: scaled, sagged, creased, simplified; front seats and (cut and widened) the rear bench. Original textures not used. Welt cords, stitching, bead cover and vinyl are ours |
+
+## Cabin surface scans (CC0, shipped as `public/assets/vehicle/cabin_*.jpg`)
+
+Repacked per file as normal (RG) + albedo contrast (B); all ambientCG, CC0 1.0.
+
+| file | source |
+|---|---|
+| `cabin_leather.jpg` (also `tools/blender/assets/leather033c_color.jpg`, painted into the atlas) | Leather033C, https://ambientcg.com/a/Leather033C |
+| `cabin_plastic.jpg` | Plastic012A, https://ambientcg.com/a/Plastic012A |
+| `cabin_cloth.jpg` | Fabric086, https://ambientcg.com/a/Fabric086 |
+| `cabin_carpet.jpg` | Carpet012, https://ambientcg.com/a/Carpet012 |
+
+## Notes
+
+Free-model check for the car itself (owner's allowance): Poly Haven has no 1990s sedan (only a covered car),
 OpenGameArt only offers low-poly / PSX car packs, and Sketchfab downloads need a login. None met
-the quality bar, so nothing was downloaded or used.
+the quality bar, so the car body is our own model.
 
 ## Look-only references (proportions, details; never shipped)
 

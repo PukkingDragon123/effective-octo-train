@@ -67,6 +67,17 @@ SIDE_ANCHORS = [A_SIDE0, A_HOOD, A_ABASE, A_BELT0, A_CBASE0, A_CBASE1, A_TRUNK, 
 
 
 # ---------------------------------------------------------------------------------------
+# driver's view (owner: "I cannot see out"): the roof is RISE higher, the windshield header sits
+# HDR_BACK further back over the driver, the roof rails are RAIL_OUT wider and the windshield base
+# corners are at WS_CORNER, so the glass, not the headliner, fills the first-person view.
+# ---------------------------------------------------------------------------------------
+RISE = 0.040
+HDR_BACK = 0.085
+RAIL_OUT = 0.022
+WS_CORNER = 0.676
+RAIL_Z = 1.283 + RISE
+
+# ---------------------------------------------------------------------------------------
 # heightfields
 # ---------------------------------------------------------------------------------------
 # cowl lowered ~4.5 cm (owner: better forward view from the driver's seat)
@@ -85,7 +96,7 @@ def T_deck(x, y):
 
 
 def T_roof(x, y):
-    return 1.373 - 0.058 * (abs(x) / 0.6) ** 2.1 - 0.042 * ((y + 0.44) / 0.55) ** 2
+    return 1.373 + RISE - 0.058 * (abs(x) / (0.6 + RAIL_OUT)) ** 2.1 - 0.042 * ((y + 0.44 + HDR_BACK / 2) / (0.55 - HDR_BACK / 2)) ** 2
 
 
 # ---------------------------------------------------------------------------------------
@@ -128,7 +139,7 @@ def O(u):
     return _interp_poly(_RQ, _RQ_S, clamp(u - 2.0))
 
 
-_xtb = Spline1D([(1.70, 0.665), (A_HOOD, 0.665), (A_ABASE, 0.640), (A_BELT0, 0.715), (0.0, 0.716),
+_xtb = Spline1D([(1.70, 0.665), (A_HOOD, 0.672), (A_ABASE, WS_CORNER), (A_BELT0, 0.717), (0.0, 0.716),
                  (A_CBASE0, 0.716), (-1.30, 0.700), (A_CBASE1, 0.640), (-1.70, 0.640)])
 _ztb_belt = Spline1D([(A_BELT0, 0.859), (0.0, 0.865), (A_CBASE0, 0.871)])   # beltline 2.5 cm lower
 
@@ -353,7 +364,7 @@ def ws_base(n):
     xs = np.linspace(0, 1, 400)
     pts = []
     for s in xs:
-        x = 0.640 * s
+        x = WS_CORNER * s
         y = 0.978 - 0.098 * s ** 2.2
         pts.append((x, y, T_hood(x, y) + 0.004))
     return resample(np.array(pts), n)
@@ -371,39 +382,39 @@ def rw_base(n):
 def ws_top(n):
     pts = []
     for s in np.linspace(0, 1, 400):
-        x = 0.55 * s
-        y = 0.075 - 0.068 * s ** 2.2
-        pts.append((x, y, 1.300 - 0.016 * s ** 2))
+        x = (0.55 + RAIL_OUT) * s
+        y = 0.075 - HDR_BACK - 0.068 * s ** 2.2
+        pts.append((x, y, 1.300 + RISE - 0.016 * s ** 2))
     return resample(np.array(pts), n)
 
 
 def a_top(n):
     pts = []
     for th in np.linspace(0, math.pi / 2, 200):
-        pts.append((0.55 + 0.053 * math.sin(th), -0.06 + 0.067 * math.cos(th), 1.284 - 0.001 * math.sin(th)))
+        pts.append((0.55 + RAIL_OUT + 0.053 * math.sin(th), -0.06 - HDR_BACK + 0.067 * math.cos(th), 1.284 + RISE - 0.001 * math.sin(th)))
     return resample(np.array(pts), n)
 
 
 def side_top(n):
     pts = []
     for s in np.linspace(0, 1, 200):
-        pts.append((0.603, lerp(-0.06, -0.885, s), 1.283 + 0.004 * math.sin(math.pi * s)))
+        pts.append((0.603 + RAIL_OUT, lerp(-0.06 - HDR_BACK, -0.885, s), RAIL_Z + 0.004 * math.sin(math.pi * s)))
     return resample(np.array(pts), n)
 
 
 def c_top(n):
     pts = []
     for th in np.linspace(0, math.pi / 2, 200):
-        pts.append((0.55 + 0.053 * math.cos(th), -0.885 - 0.07 * math.sin(th), 1.283 + 0.010 * math.sin(th)))
+        pts.append((0.55 + RAIL_OUT + 0.053 * math.cos(th), -0.885 - 0.07 * math.sin(th), RAIL_Z + 0.010 * math.sin(th)))
     return resample(np.array(pts), n)
 
 
 def rw_top(n):
     pts = []
     for s in np.linspace(1, 0, 400):
-        x = 0.55 * s
+        x = (0.55 + RAIL_OUT) * s
         y = -0.975 + 0.020 * s ** 2.2
-        pts.append((x, y, 1.317 - 0.024 * s ** 2))
+        pts.append((x, y, 1.317 + RISE - 0.024 * s ** 2))
     return resample(np.array(pts), n)
 
 

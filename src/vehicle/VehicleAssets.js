@@ -47,6 +47,7 @@ export function loadVehicleAssets(opts = {}) {
       return base + f;
     }
   };
+  _detailBase = abs('');
   _loading = Promise.all([fetchGLB(abs('taxi.glb')), fetchGLB(abs('moto.glb'))]).then(([taxi, moto]) => {
     ASSETS.taxi = taxi;
     ASSETS.moto = moto;
@@ -80,8 +81,67 @@ function tune(name) {
   if (n.includes('paint')) return { brush: 0.35, wet: 0.7, dirt: 0.15 };
   if (n.includes('chrome') || n.includes('metal')) return { brush: 0.2, wet: 0.5 };
   if (n.includes('rubber') || n.includes('tyre') || n.includes('tire')) return { brush: 0.2, wet: 0.6 };
-  if (n.includes('fabric') || n.includes('seat') || n.includes('carpet') || n.includes('headliner')) return { brush: 0.5 };
+  if (n.includes('fabric') || n.includes('cloth') || n.includes('seat') || n.includes('carpet') || n.includes('headliner')) return { brush: 0.5 };
   return { brush: 0.3 };
+}
+
+// ---------------------------------------------------------------------------
+// cabin surface detail: CC0 material scans (vinyl hide, dash grain, headliner knit, carpet) laid
+// over the baked atlases in object space, so leather cracks and grain stay sharp at arm's length.
+// One JPEG each: RG = normal, B = albedo contrast (128 = neutral).
+// ---------------------------------------------------------------------------
+const DETAIL = {
+  // tiles per metre, normal strength, albedo contrast, roughness swing
+  vinyl_seat: ['cabin_leather.jpg', 2.9, 0.95, 0.85, 0.3],
+  plastic_dash: ['cabin_plastic.jpg', 6.0, 0.6, 0.35, 0.22],
+  cloth_headliner: ['cabin_cloth.jpg', 5.0, 0.6, 0.3, 0.05],
+  carpet_floor: ['cabin_carpet.jpg', 3.6, 1.1, 0.8, 0.05],
+};
+const _detailTex = new Map();
+let _detailBase = 'assets/vehicle/';
+function detailTexture(file) {
+  if (_detailTex.has(file)) return _detailTex.get(file);
+  const t = new THREE.TextureLoader().load(_detailBase + file, undefined, undefined, () => console.warn('[vehicle] missing', file));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = maxAnisotropy();
+  _detailTex.set(file, t);
+  return t;
+}
+function detailPatch([file, scale, bump, contrast, rough]) {
+  const uniforms = { cabTex: { value: detailTexture(file) }, cabK: { value: new THREE.Vector4(scale, bump, contrast, rough) } };
+  return (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCabP;\nvarying vec3 vCabN;\nvarying mat3 vCabM;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        // metres in the part's own frame (meshes are quantised: the node carries the scale)
+        vCabP = position * vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );
+        vCabN = normal;
+        vCabM = mat3( normalize( modelViewMatrix[ 0 ].xyz ), normalize( modelViewMatrix[ 1 ].xyz ), normalize( modelViewMatrix[ 2 ].xyz ) );`);
+    const FN = `
+      uniform sampler2D cabTex;
+      uniform vec4 cabK;
+      varying vec3 vCabP;
+      varying vec3 vCabN;
+      varying mat3 vCabM;
+      vec3 cabNrm = vec3( 0.0 );
+      float cabLum = 0.0;
+      void cabinDetail() {
+        vec3 w = pow( abs( normalize( vCabN ) ), vec3( 6.0 ) );
+        w /= w.x + w.y + w.z;
+        vec3 p = vCabP * cabK.x;
+        vec3 a = texture2D( cabTex, p.zy ).xyz - 0.502;
+        vec3 b = texture2D( cabTex, p.xz + 0.37 ).xyz - 0.502;
+        vec3 c = texture2D( cabTex, p.xy + 0.71 ).xyz - 0.502;
+        cabNrm = vCabM * ( vec3( 0.0, a.y, a.x ) * w.x + vec3( b.x, 0.0, b.y ) * w.y + vec3( c.x, c.y, 0.0 ) * w.z );
+        cabLum = a.z * w.x + b.z * w.y + c.z * w.z;
+      }`;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FN)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  cabinDetail();\n  diffuseColor.rgb *= clamp( 1.0 + cabLum * 2.0 * cabK.z, 0.25, 1.8 );')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp( roughnessFactor - cabLum * cabK.w, 0.08, 1.0 );')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize( normal + cabNrm * cabK.y * faceDirection );');
+  };
 }
 
 /** paintedMaterial equivalent of a glTF material (shared between instances). */
@@ -100,8 +160,10 @@ export function convertMaterial(m) {
       t.needsUpdate = true;
     }
   }
+  const det = DETAIL[m.name];
   const p = paintedMaterial({
     ...tune(m.name),
+    ...(det ? { _patch: detailPatch(det), _key: 'cabinDetail' } : {}),
     color: m.color ? m.color.clone() : 0xffffff,
     map: m.map || null,
     normalMap: m.normalMap || null,

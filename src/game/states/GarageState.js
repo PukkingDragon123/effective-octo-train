@@ -23,7 +23,7 @@ import { KONG_REACT, KONG_TAKEOVER, KONG_ASK, CHORES_ALREADY, OBJECTIVES } from 
 import { kongTurn, kongWalk, kongSit, kongSay, kongIdle, kongAsk, scold, Nag, kongAway, offTheRoad } from '../opening/kong.js';
 import { setObjective, objectiveDone, clearObjective, setChecklist, tickObjective, setObjectiveTarget } from '../systems/Objectives.js';
 import { ensureOffRoad } from '../systems/OffRoad.js';
-import { teachRule, isRuleGiven, nextRule, RULE_ORDER } from '../systems/Fairness.js';
+import { teachRule, isRuleGiven, nextRule, writeMonsterRules, RULE_ORDER } from '../systems/Fairness.js';
 import { Stage, CineCam, guard, isAbort, lm, wpos, runLines, resolve, music, sfx, ground, yawTo, roadPoint, roadYaw, roadLen, releaseSky, hidePlayer, waitFor, logic, taxiPoint, quietDirector } from '../opening/common.js';
 
 const _v = new THREE.Vector3();
@@ -555,6 +555,7 @@ export const GarageState = {
       const want = Math.min(RULE_ORDER.length, 3 + Math.min(13, loops * 2 - (loops > 4 ? loops - 4 : 0)));
       const have = RULE_ORDER.filter((id) => isRuleGiven(id)).length;
       for (let k = 0; k < Math.min(2, want - have) && this.active; k++) await teachRule(nextRule());
+      if (this.active) writeMonsterRules(); // and what he met out there last night
       S.chk();
     }
     // before the keys: the spirit house, every night
@@ -738,7 +739,7 @@ export const GarageState = {
       this.walkT = (this.walkT || 0) + dt;
       if (this.walkT > 7 && !this._walkHint) {
         this._walkHint = true;
-        g.ui.hint({ th: 'เดิน', en: 'Walk', keys: ['W', 'A', 'S', 'D'], duration: 7 });
+        g.ui.hint({ th: 'เดิน', en: 'Walk', keys: ['forward', 'left', 'back', 'right'], duration: 7 });
       }
       this._idleNudge(dt, 24);
       g.ahKong.lookAt(g.player.eye, { weight: 0.7, speed: 2 });
@@ -746,7 +747,7 @@ export const GarageState = {
       this.freeT += dt;
       if (this.freeT > 14 && !this._carHint && !this.refused) {
         this._carHint = true;
-        g.ui.hint({ th: 'ขึ้นรถ', en: 'Get in', keys: ['V'], duration: 7 });
+        g.ui.hint({ th: 'ขึ้นรถ', en: 'Get in', keys: ['vehicle'], duration: 7 });
       }
       this._idleNudge(dt, 30);
       // never stranded: after a long while the night simply carries him to the wheel

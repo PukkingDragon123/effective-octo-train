@@ -362,6 +362,12 @@ export class Terrain {
       const t = smoothstep(e0, e0 + Math.min(wv, 32), e);
       h = hEdge + delta * t + detail * smoothstep(e0, e0 + 2.5, e);
       if (e < sh) h = hEdge + detail * 0.08;
+      // banks and cuttings are weathered: gullies, slumps and ledges instead of a smooth ramp
+      const steep = 4 * t * (1 - t) * Math.min(1, Math.abs(delta) / 2.5);
+      if (steep > 0.02) {
+        const g1 = this.noise2.noise2D(x / 3.1 + 11, z / 3.1 - 7), g2 = this.noise2.noise2D(x / 6.7 - 3, z / 6.7 + 19);
+        h += steep * (0.34 * g1 - 0.42 * Math.pow(1 - Math.abs(g2), 3) + 0.2);
+      }
       // ditch profile (V/U shaped, 0.55 m deep)
       if (dFlag > 0.01 && e > sh && e < sh + 2.1 * dFlag) {
         const f = (e - sh) / (2.1 * dFlag);

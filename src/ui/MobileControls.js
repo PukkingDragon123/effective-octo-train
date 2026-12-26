@@ -170,6 +170,7 @@ export function installMobileControls(root) {
   el.appendChild(row);
   const small = (label, action) => button(label, action, 't-small', null, { parent: row });
   small('ไฟ', 'headlights');
+  small('ไฟสูง', 'highBeam');
   small('ไฟใน', 'cabinLight');
   small('ปัด', 'wipers');
   small('วิทยุ', 'radio');
@@ -177,6 +178,7 @@ export function installMobileControls(root) {
   small('มิเตอร์', 'meter');
   small('แตร', 'horn');
   small('กระจก', 'window');
+  small('ล็อก', 'doorLock');
   small('เลี้ยว◀', 'indicatorLeft');
   small('เลี้ยว▶', 'indicatorRight');
   small('พัก', 'pause');

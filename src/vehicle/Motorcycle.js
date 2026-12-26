@@ -2,7 +2,7 @@
 // front basket, leg shield, worn seat, round headlight (SpotLight + soft beam),
 // spoked wheels that rotate, simple lean physics along the road, autopilot, audio hooks.
 import * as THREE from 'three';
-import { paintedMaterial, GLOBAL_UNIFORMS, createVolumetricBeam } from '../render/index.js';
+import { paintedMaterial, GLOBAL_UNIFORMS, createVolumetricBeam, setHeadlightBeam } from '../render/index.js';
 import { tex } from '../textures/index.js';
 import { engine } from '../core/Engine.js';
 import { input } from '../core/Input.js';
@@ -271,9 +271,9 @@ export class Motorcycle {
     this.leanGroup.add(this.rearWheel);
 
     // ---- headlight SpotLight + beam ------------------------------------------------------------
-    this.spot = new THREE.SpotLight(0xffe0b0, 0, 50, 0.5, 0.6, 1.4);
+    this.spot = setHeadlightBeam(new THREE.SpotLight(0xffd8a4, 0, 60), 0, true); // one weak halogen lamp, aimed level
     this.spot.position.set(0, 0.04, -0.24);
-    this.spot.target.position.set(0, -0.9, -10);
+    this.spot.target.position.set(0, 0.0, -10);
     steerYaw.add(this.spot, this.spot.target);
     if (settings.get('shadows') && ['high', 'ultra'].includes(settings.get('graphicsPreset'))) {
       this.spot.castShadow = true;
@@ -422,7 +422,7 @@ export class Motorcycle {
     yaw.updateMatrixWorld(true);
     yaw.add(this.spot, this.spot.target);
     this.spot.position.copy(yaw.worldToLocal(hp.clone()));
-    this.spot.target.position.copy(yaw.worldToLocal(hp.clone().add(new THREE.Vector3(0, -0.9, -10))));
+    this.spot.target.position.copy(yaw.worldToLocal(hp.clone().add(new THREE.Vector3(0, -0.05, -10))));
     if (this.beam) {
       yaw.add(this.beam);
       this.beam.position.copy(this.spot.position);
@@ -614,7 +614,7 @@ export class Motorcycle {
     this._apply();
     // lights
     const on = this.state.headlight && engine_;
-    this.spot.intensity = on ? 70 : 0;
+    this.spot.intensity = on ? 420 : 0;
     this._headMat.emissiveIntensity = on ? 3 : 0;
     this._tailMat.emissiveIntensity = on ? (brake > 0.05 ? 3 : 1) : 0;
     if (this.beam) {
@@ -651,7 +651,7 @@ export class Motorcycle {
     this.wheelRot += (this._spinDown = (this._spinDown ?? 6) * Math.exp(-dt * 0.6)) * dt;
     this._apply();
     const on = this.state.headlight && Math.sin(engine.time * 31) + Math.sin(engine.time * 7.3) > -1.2;
-    this.spot.intensity = on ? 45 : 4;
+    this.spot.intensity = on ? 280 : 20;
     this._headMat.emissiveIntensity = on ? 2.4 : 0.3;
     this._tailMat.emissiveIntensity = 0.6;
     if (this.beam) this.beam.visible = false;

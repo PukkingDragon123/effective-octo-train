@@ -53,7 +53,7 @@ let hlScore = Infinity;
  * src: any key object; level 0..1; pos/dir world Vector3; cone [cosOuter, cosInner, range] or null;
  * bias: subtracted from the camera distance (player-driven vehicles pass a large bias).
  */
-export function submitHeadlight(src, level, pos, dir, cone = null, bias = 0) {
+export function submitHeadlight(src, level, pos, dir, cone = null, bias = 0, high = 0) {
   const U = GLOBAL_UNIFORMS;
   const score = level > 0.01 ? pos.distanceTo(engine.camera.position) - bias : Infinity;
   if (src === hlOwner) hlScore = score;
@@ -71,6 +71,7 @@ export function submitHeadlight(src, level, pos, dir, cone = null, bias = 0) {
   U.uHeadlightPos.value.copy(pos);
   U.uHeadlightDir.value.copy(dir).normalize();
   U.uHeadlightOn.value = level;
+  U.uHeadlightHigh.value = high;
   if (cone && U.uHeadlightCone) U.uHeadlightCone.value.set(cone[0], cone[1], cone[2], U.uHeadlightCone.value.w || 8);
 }
 /** Drop a vehicle from the arbitration (dispose). */
@@ -81,6 +82,11 @@ export function releaseHeadlight(src) {
   GLOBAL_UNIFORMS.uHeadlightOn.value = 0;
 }
 const _cone = [0, 0, 0];
+const _fwd = new THREE.Vector3();
+/** Halogen lamp colour (about 3100 K after the eye's white balance) and beam strengths. */
+const HALOGEN = 0xffdcae;
+const LOW_CD = 900;
+const HIGH_CD = 2100;
 
 export class TaxiLights {
   constructor(taxi, body, lenses, interiorParts) {
@@ -91,9 +97,11 @@ export class TaxiLights {
     // positions follow the anchors (overridden by the GLB's empties / light nodes)
     const hl = taxi.anchorLocal('headlightL'), hr = taxi.anchorLocal('headlightR');
     const tl = taxi.anchorLocal('taillightL'), tr = taxi.anchorLocal('taillightR');
-    const spot = new THREE.SpotLight(0xffe6c0, 0, 70, 0.5, 0.55, 1.35);
+    // one light for the lamp pair: the beam pattern (render/ShaderPatches.js setHeadlightBeam) blends
+    // two halogen lamps 1.1 m apart, so it is aimed level and the pattern lays the light on the road
+    const spot = R.setHeadlightBeam(new THREE.SpotLight(HALOGEN, 0, 90), 0);
     spot.position.set((hl.x + hr.x) / 2, (hl.y + hr.y) / 2 + 0.025, Math.min(hl.z, hr.z) - 0.12);
-    spot.target.position.set(spot.position.x, 0.0, spot.position.z - 13.7);
+    spot.target.position.set(spot.position.x, spot.position.y, spot.position.z - 16);
     body.add(spot, spot.target);
     const shadows = !!settings.get('shadows') && ['high', 'ultra'].includes(settings.get('graphicsPreset'));
     spot.castShadow = shadows;
@@ -124,6 +132,17 @@ export class TaxiLights {
       high.rotation.x = -0.02;
       this.beams.push({ low, high });
     }
+    // --- lamp glare: a small halo on each headlamp, only seen from in front of the car -----------
+    this.glare = [];
+    for (const hp of [hl, hr]) {
+      const g = new THREE.Sprite(R.glowMaterial(0xffdcae, 0));
+      g.position.set(hp.x, hp.y, hp.z - 0.07);
+      g.scale.setScalar(0.5);
+      g.visible = false;
+      g.raycast = () => {}; // sprites need raycaster.camera; glare is never a target
+      body.add(g);
+      this.glare.push(g);
+    }
     // --- taillight road glow -----------------------------------------------------------------
     const poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xff2010, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.2).rotateX(-Math.PI / 2), poolMat);
@@ -131,11 +150,6 @@ export class TaxiLights {
     pool.renderOrder = 2;
     taxi.chassis.add(pool);
     this.tailPool = pool;
-    const headPoolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xffd8a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const hp = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5).rotateX(-Math.PI / 2), headPoolMat);
-    hp.position.set(spot.position.x, 0.035, spot.position.z - 2.3);
-    taxi.chassis.add(hp);
-    this.headPool = hp;
     // --- contact shadow: soft ground occlusion under the body and each tyre (night scenes
     // have few shadow-casting lights, without it the car floats) ---------------------------
     const aoMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, fog: false });
@@ -165,7 +179,7 @@ export class TaxiLights {
     // night-adapted eyes: a very faint cool fill that only exists while the camera is in the
     // cabin, so the dark interior stays readable (never counted in cabinBrightness)
     const fill = new THREE.PointLight(0x8094a8, 0, 2.6, 2);
-    fill.position.set(0.0, 1.18, -0.2);
+    fill.position.set(0.05, 1.24, 0.42); // over the seat backs: clear of the garland and the mirror
     body.add(fill);
     this.fill = fill;
     // the dashboard monitor's glow (HeadUnit.js moves it in front of the screen and sets colour + level)
@@ -177,6 +191,7 @@ export class TaxiLights {
     this.domeLevel = 0;
     this.dashLevel = 0;
     this.headLevel = 0;
+    this.highLevel = 0;
     this.blink = 0;
     this.blinkOn = false;
     this.override = { cabin: null, flicker: 0 };
@@ -198,21 +213,33 @@ export class TaxiLights {
     this.headLevel = damp(this.headLevel, headTarget, 14, dt);
     const high = mode === 'high';
     const hl = this.headLevel;
-    this.spot.intensity = hl * (high ? 1500 : 750); // low beam lights 30–50 m of road, high beam further
-    this.spot.angle = high ? 0.42 : 0.55;
-    this.spot.distance = high ? 120 : 80;
-    this.spot.target.position.set(0, high ? 0.45 : -0.2, -16);
+    // relay click, then the second filament comes up over ~80 ms
+    this.highLevel = damp(this.highLevel, high ? 1 : 0, 26, dt);
+    const hi = this.highLevel < 0.004 ? 0 : this.highLevel > 0.996 ? 1 : this.highLevel;
+    this.spot.intensity = hl * lerp(LOW_CD, HIGH_CD, hi); // low: road + verges to ~45 m; high: trunks and canopy to ~120 m
+    this.spot.distance = lerp(90, 150, hi);
+    R.setHeadlightBeam(this.spot, hi);
     L.head.emissiveIntensity = hl * (high ? 5 : 3.2) + (mode !== 'off' ? 0.12 : 0);
     const gy = (phys.groundY ?? 0) + 0.03;
     for (const b of this.beams) {
       b.low.visible = hl > 0.01 && !high;
       b.high.visible = hl > 0.01 && high;
-      b.low.userData.setIntensity?.(hl * 0.55);
-      b.high.userData.setIntensity?.(hl * 0.75);
+      b.low.userData.setIntensity?.(hl * 0.34);
+      b.high.userData.setIntensity?.(hl * 0.6);
       b.low.userData.setGroundY?.(gy);
       b.high.userData.setGroundY?.(gy);
     }
-    this.headPool.material.opacity = hl * (high ? 0.08 : 0.12);
+    // glare grows as you look into the lamp (cutoff: the low beam dazzles less from standing height)
+    for (const g of this.glare) {
+      g.getWorldPosition(this._tmp);
+      this._dir.copy(engine.camera.position).sub(this._tmp);
+      const d = this._dir.length() || 1;
+      const f = this._dir.divideScalar(d).dot(_fwd.set(0, 0, -1).transformDirection(this.taxi.bodyInner.matrixWorld));
+      const k = hl * clamp((f - 0.12) / 0.88, 0, 1) ** 1.5 * (high ? 1 : 0.6);
+      g.visible = k > 0.01 && d > 0.6;
+      g.material.opacity = k * 0.85;
+      g.scale.setScalar(0.42 + 0.035 * Math.min(d, 40) * (high ? 1.5 : 1));
+    }
     // tail / brake / reverse
     const lightsOn = mode !== 'off';
     const braking = phys.input.brake > 0.05 && elec;
@@ -241,7 +268,7 @@ export class TaxiLights {
     L.indL.emissiveIntensity = lOn ? 3 : 0;
     L.indR.emissiveIntensity = rOn ? 3 : 0;
     // roof sign + vacant lamp (taxi electrics: roof sign follows headlights, vacant lamp when not hired)
-    L.roofSign.emissiveIntensity = damp(L.roofSign.emissiveIntensity, (lightsOn ? 1.6 : 0) * Math.max(elec, 0), 10, dt);
+    L.roofSign.emissiveIntensity = damp(L.roofSign.emissiveIntensity, (lightsOn ? 0.42 : 0) * Math.max(elec, 0), 10, dt);
     L.vacant.emissiveIntensity = damp(L.vacant.emissiveIntensity, state.vacantLamp && elec ? 2.4 : 0, 10, dt);
     // dome light (cabinLight or any door open), with override / flicker
     let domeT = state.cabinLight ? 1 : 0;
@@ -259,7 +286,7 @@ export class TaxiLights {
     this.dash.intensity = this.dashLevel * 0.16;
     const inside = this.taxi.isCameraInside?.() ? 1 : 0;
     this.fillLevel = damp(this.fillLevel, inside * (1 - this.domeLevel * 0.8), 3, dt);
-    this.fill.intensity = this.fillLevel * 0.42;
+    this.fill.intensity = this.fillLevel * 0.32;
     const gIntensity = this.dashLevel * 1.15;
     for (const k in this.parts.im.gauges) this.parts.im.gauges[k].emissiveIntensity = gIntensity;
     this.parts.im.needle.emissiveIntensity = 0.15 + this.dashLevel * 1.4;
@@ -267,10 +294,10 @@ export class TaxiLights {
     this.parts.im.radio.emissiveIntensity = state.radioOn && elec ? 1.3 : 0.0;
     this.parts.im.meter.emissiveIntensity = elec ? 1.5 : 0;
     // global headlight uniforms (owner = nearest taxi with lights on)
-    this._updateGlobals(hl, high);
+    this._updateGlobals(hl, high, hi);
   }
 
-  _updateGlobals(hl, high) {
+  _updateGlobals(hl, high, hi) {
     this.spot.getWorldPosition(this._tmp);
     this.spot.target.getWorldPosition(this._dir).sub(this._tmp);
     _cone[0] = Math.cos(high ? 0.36 : 0.48);
@@ -278,7 +305,7 @@ export class TaxiLights {
     _cone[2] = high ? 70 : 46;
     const t = this.taxi;
     const bias = t.controlsEnabled || t.isCameraInside?.() ? 1e4 : t.autopilotSpec ? 50 : 0;
-    submitHeadlight(this, hl, this._tmp, this._dir, _cone, bias);
+    submitHeadlight(this, hl, this._tmp, this._dir, _cone, bias, hi);
   }
 
   dispose() {
@@ -293,6 +320,6 @@ export class TaxiLights {
       b.high.removeFromParent();
     }
     this.tailPool.removeFromParent();
-    this.headPool.removeFromParent();
+    for (const g of this.glare) g.removeFromParent();
   }
 }

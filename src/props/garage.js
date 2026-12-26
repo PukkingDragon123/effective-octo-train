@@ -10,13 +10,15 @@ import { lightSpec, attachFlicker, LIGHT_PRESETS } from './lib/lights.js';
 import { G, PAL, rag, bottle, can, oilCan, cup, teacup, bowl, plate, plasticChair, plasticStool, foldTable, shelfUnit, tire, oilDrum, crate, coil, candle, garland, waterJar } from './lib/small.js';
 import { addAsset, hasAsset, assetShelves, assetSize } from './lib/assets.js';
 import { useAsset } from './lib/small.js';
+import { hasBuilding } from './lib/buildings.js';
+import { modelledGarage } from './garageModelled.js';
 import { card, findPrint, snackBag, noodleCup, posterStack, litter, printedPack } from './lib/print.js';
 import { hangingFluorescent } from './sala.js';
 import { hangCloth } from './lib/cloth.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const sagCurveG = (a, b) => { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; const p = new THREE.Vector3().lerpVectors(a, b, t); p.y -= 4 * t * (1 - t) * 0.12; pts.push(p); } return pts; };
-function anchor(parent, name, x, y, z, yaw = 0) {
+export function anchor(parent, name, x, y, z, yaw = 0) {
   const a = new THREE.Object3D();
   a.name = name;
   a.position.set(x, y, z);
@@ -29,7 +31,7 @@ function anchor(parent, name, x, y, z, yaw = 0) {
  * A loose prop the world can knock about (LooseProps): built in its own small kit at the origin,
  * placed at p / r in the garage and listed in out.looseProps.
  */
-function looseItem(out, group, seed, p, r, build, cls = 'nudge') {
+export function looseItem(out, group, seed, p, r, build, cls = 'nudge') {
   const lk = new Kit(seed, { grime: 0.5, grimeH: 0.4, vary: 0.25, dust: 0.3 });
   if (build(lk) === false) return null;
   const obj = lk.build({ name: 'garageLoose' });
@@ -49,14 +51,14 @@ function looseItem(out, group, seed, p, r, build, cls = 'nudge') {
  * Put a hand-tool scan down the way it would really lie: models authored standing up (pliers,
  * screwdrivers, ratchets) are laid on their side, resting on the surface at p.
  */
-function layTool(k, id, p, yaw, extra = {}) {
+export function layTool(k, id, p, yaw, extra = {}) {
   const sz = assetSize(id);
   if (sz && sz.y > Math.max(sz.x, sz.z) * 1.2) return useAsset(k, id, { p: [p[0], p[1] + sz.z / 2, p[2]], r: [Math.PI / 2, yaw, 0, 'YXZ'] }, extra);
   return useAsset(k, id, { p, r: yaw }, extra);
 }
 
 /** Fill a shelf (kit space: x0..x0+w at height y, depth z0±d/2) with random garage stuff. */
-function fillShelf(k, x0, y, z0, w, d, rng, theme = 'mixed') {
+export function fillShelf(k, x0, y, z0, w, d, rng, theme = 'mixed') {
   let x = x0 + 0.04;
   while (x < x0 + w - 0.08) {
     const r = rng();
@@ -118,7 +120,7 @@ function fillShelf(k, x0, y, z0, w, d, rng, theme = 'mixed') {
 }
 
 /** Wrench / screwdriver / hammer silhouettes hung on a pegboard (kit space, board facing +Z). */
-function pegTools(k, x0, y0, z, rng) {
+export function pegTools(k, x0, y0, z, rng) {
   // real (CC0) hand tools hung flat on the pegboard when the models are loaded
   if (hasAsset('cross_pein_hammer') && hasAsset('combination_wrench')) {
     const hang = [
@@ -185,6 +187,84 @@ function engine(k, p, r) {
   });
 }
 
+/** Table, chairs, tea things, fan and mosquito coil of the old man (+ their anchors and colliders). */
+export function oldManCorner(k, group, out, seed, rng, tx, tz) {
+  k.at([tx, 0, tz], 0.12, null, () => {
+    foldTable(k, { w: 0.9, d: 0.62, h: 0.72, color: 0xd8b8a0 });
+    k.details(() => {
+      // tea set + glass ashtray with butts + newspaper + a pack of cigarettes
+      k.add(mat('ceramic'), G('teapot', () => lathe([[0, 0], [0.05, 0], [0.07, 0.04], [0.065, 0.08], [0.03, 0.1], [0.02, 0.12], [0, 0.12]], 12)), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
+      k.add(mat('ceramic'), tube([V(0.07, 0.04, 0), V(0.12, 0.08, 0), V(0.14, 0.1, 0)], 0.009, 5), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
+      teacup(k, { p: [0.08, 0.72, -0.05] });
+      useAsset(k, 'vintage_electric_kettle', { p: [0.36, 0.72, 0.16], r: -2.3 }, { fit: { h: 0.22 }, w: { grime: 0.2, dust: 0.3 } });
+      teacup(k, { p: [0.12, 0.72, 0.12] });
+      k.add(mat('glass_bottle'), G('ashtray', () => lathe([[0, 0], [0.06, 0], [0.065, 0.025], [0.05, 0.025], [0.045, 0.008], [0, 0.008]], 14)), { p: [-0.2, 0.72, 0.05], color: 0x8a9a90, w: false });
+      for (let i = 0; i < 6; i++) k.add(mat('ceramic'), G('butt', () => cyl(0.004, 0.004, 0.025, 5, 0).rotateZ(Math.PI / 2)), { p: [-0.2 + (rng() - 0.5) * 0.06, 0.733, 0.05 + (rng() - 0.5) * 0.06], r: rng() * 6, color: rng() < 0.5 ? 0xd8c890 : 0xe8e4dc, w: false });
+      const news = findPrint([['newspaper']], rng);
+      if (!(news && card(k, news.kind, news.opts, { p: [-0.18, 0.727, -0.15], r: [-Math.PI / 2, 0, -0.3, 'XYZ'], scale: 0.8, fold: 0.08, seed: 4, wt: { vary: 0.3, dust: 0.2 } })))
+        k.add(mat('paper'), G('newspaper', () => bevelBox(0.38, 0.012, 0.28, 0.003, 0.1)), { p: [-0.18, 0.725, -0.15], r: -0.3, color: 0xc8c0a8, w: { vary: 0.3 }, colorFn: (p, n, c, lp) => { if (n.y > 0.5 && Math.abs(Math.sin(lp.z * 120)) > 0.7 && Math.abs(lp.x) < 0.16) c.multiplyScalar(0.55); } });
+      // lottery tickets fanned by the ashtray (Ah Kong never wins)
+      const lot = findPrint([['lottery']], rng);
+      if (lot) for (let i = 0; i < 3; i++) card(k, lot.kind, lot.opts, { p: [0.05 + i * 0.03, 0.7215 + i * 0.0012, 0.05 + i * 0.012], r: [-Math.PI / 2, 0, 0.5 + i * 0.25, 'XYZ'], curl: 0.006, seed: 9 + i, wt: false });
+      // a real printed cigarette pack lying on the table
+      if (!printedPack(k, 'cigarette_pack', { p: [0.0, 0.7305, 0.18], r: [-Math.PI / 2, 0, 0.5, 'XYZ'], d: 0.021, seed: 11 }))
+        k.add(mat('paper'), G('cigpack', () => bbox(0.055, 0.02, 0.085, 0.003, 0.05)), { p: [0.0, 0.725, 0.18], r: 0.5, color: 0xc83a2a, w: false });
+      useAsset(k, 'vintage_lighter', { p: [-0.07, 0.72, 0.25], r: 0.9 }, { w: { grime: 0.1 } }); // his old flip lighter (CC0 scan)
+    });
+  });
+  out.tableAnchor = anchor(group, 'table', tx, 0.73, tz);
+  out.ashtrayAnchor = anchor(group, 'ashtray', tx - 0.18, 0.745, tz + 0.07);
+  out.keysAnchor = anchor(group, 'keys', tx + 0.02, 0.73, tz + 0.05);
+  out.colliders.push({ x: tx, z: tz, hx: 0.5, hz: 0.36, yaw: 0.12 });
+  // the old man's chair (front-left of the table, facing the road/entrance) + a spare chair
+  looseItem(out, group, seed + 41, [tx - 0.12, 0, tz + 0.62], Math.PI + 0.12, (lk) => plasticChair(lk, { color: PAL.chairRed, dust: 0.3 }));
+  out.oldManSeat = anchor(group, 'oldManSeat', tx - 0.12, 0.44, tz + 0.66, 0.12);
+  looseItem(out, group, seed + 42, [tx + 0.75, 0, tz - 0.25], -Math.PI / 2 + 0.4, (lk) => plasticChair(lk, { color: PAL.chairBlue, dust: 0.5 }));
+  out.guestSeat = anchor(group, 'guestSeat', tx + 0.75, 0.44, tz - 0.25, -Math.PI / 2 + 0.4 + Math.PI);
+  looseItem(out, group, seed + 43, [tx - 0.75, 0, tz - 0.55], 0.3, (lk) => plasticStool(lk, { color: PAL.chairGreen }));
+  // standing fan (blades spin in their own little group)
+  const fx = tx - 1.0, fz = tz - 0.9;
+  k.at([fx, 0, fz], 0.9, null, () => {
+    k.add(mat('plastic'), G('fanbase', () => cyl(0.18, 0.2, 0.05, 16, 0.01)), { color: 0xd8d0c0, w: { dust: 0.5, grime: 0.4 } });
+    k.add(mat('galv'), G('fanpole', () => cyl(0.018, 0.018, 1.05, 8, 0.002)), { p: [0, 0.05, 0], color: 0xb8b8b0, w: false });
+    k.add(mat('plastic'), G('fanmotor', () => cyl(0.07, 0.08, 0.16, 12, 0.02).rotateX(Math.PI / 2)), { p: [0, 1.15, -0.08], color: 0xd8d0c0, w: { dust: 0.5 } });
+    // cage: rings + spokes
+    for (const [z, r] of [[0.06, 0.2], [0.0, 0.21]]) k.add(mat('galv'), G('fanring:' + r, () => torus(r, 0.004, 3, 28)), { p: [0, 1.15, z], color: 0xc8c8c0, w: false });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      k.add(mat('galv'), tube([V(0, 0, 0.09), V(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0.085), V(Math.cos(a) * 0.205, Math.sin(a) * 0.205, 0.04)], 0.0025, 3), { p: [0, 1.15, 0], color: 0xc8c8c0, w: false });
+    }
+  });
+  const fanKit = new Kit(seed + 1, { grime: 0, dust: 0.3 });
+  for (let i = 0; i < 3; i++) fanKit.add(mat('plastic'), G('fanblade', () => sphere(0.5, 10, 4).scale(0.1, 0.17, 0.012).translate(0, 0.1, 0)), { r: [0, 0, (i / 3) * Math.PI * 2], color: 0x6a9ab0, w: false });
+  const blades = fanKit.build({ name: 'fanBlades', shadows: false });
+  const fanPivot = new THREE.Group();
+  fanPivot.name = 'fanPivot';
+  fanPivot.position.set(fx, 1.15, fz);
+  fanPivot.rotation.y = 0.9;
+  const spin = new THREE.Group();
+  spin.position.z = 0.035;
+  spin.add(blades);
+  fanPivot.add(spin);
+  group.add(fanPivot);
+  out.fanAnchor = fanPivot;
+  out.fanBlades = spin;
+  out.fanOn = true;
+  let lastT = -1;
+  blades.children[0].onBeforeRender = () => {
+    const t = performance.now() * 0.001;
+    if (lastT >= 0 && out.fanOn) spin.rotation.z -= Math.min(0.1, t - lastT) * 14;
+    lastT = t;
+  };
+  // mosquito coil near the table
+  k.details(() => {
+    k.add(mat('ash'), G('mcoil', () => torus(0.045, 0.004, 4, 20).rotateX(Math.PI / 2)), { p: [tx - 0.4, 0.01, tz + 0.95], color: 0x3a5a2a, w: false });
+    k.add(glowMat('ember'), G('mcoilember', () => sphere(0.005, 5, 4)), { p: [tx - 0.4 + 0.045, 0.012, tz + 0.95], color: 0xffffff, w: false });
+  });
+  out.dogBowlAnchor = anchor(group, 'dogBowl', tx + 0.6, 0.0, tz + 0.75);
+  out.mosquitoCoilAnchor = anchor(group, 'mosquitoCoil', tx - 0.4 + 0.045, 0.03, tz + 0.95);
+}
+
 /**
  * อู่ กม.9 (intro garage).
  * -> { object, oldManSeat (sit facing the anchor's −Z), taxiSpot (taxi origin; yaw so the
@@ -194,6 +274,11 @@ function engine(k, p, r) {
  *      lampControllers, walkSurfaces }
  */
 export function createGarage(opts = {}) {
+  return hasBuilding('garage') ? modelledGarage(opts) : proceduralGarage(opts);
+}
+
+/** Fallback when the modelled building could not be loaded. */
+function proceduralGarage(opts = {}) {
   const seed = opts.seed ?? 9;
   const rng = makeRng(seed * 37 + 11);
   const group = new THREE.Group();
@@ -358,84 +443,9 @@ export function createGarage(opts = {}) {
 
   // (no wall altar: the garage's shrine is the spirit house outside)
 
-  // ---- old man's corner: plastic table + chairs, ashtray, tea, newspaper, fan, dog bowl -------
+  // ---- old man's corner: plastic table + chairs, ashtray, tea, newspaper, fan -------
   const tx = -2.35, tz = 1.35;
-  k.at([tx, 0, tz], 0.12, null, () => {
-    foldTable(k, { w: 0.9, d: 0.62, h: 0.72, color: 0xd8b8a0 });
-    k.details(() => {
-      // tea set + glass ashtray with butts + newspaper + a pack of cigarettes
-      k.add(mat('ceramic'), G('teapot', () => lathe([[0, 0], [0.05, 0], [0.07, 0.04], [0.065, 0.08], [0.03, 0.1], [0.02, 0.12], [0, 0.12]], 12)), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
-      k.add(mat('ceramic'), tube([V(0.07, 0.04, 0), V(0.12, 0.08, 0), V(0.14, 0.1, 0)], 0.009, 5), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
-      teacup(k, { p: [0.08, 0.72, -0.05] });
-      useAsset(k, 'vintage_electric_kettle', { p: [0.36, 0.72, 0.16], r: -2.3 }, { fit: { h: 0.22 }, w: { grime: 0.2, dust: 0.3 } });
-      teacup(k, { p: [0.12, 0.72, 0.12] });
-      k.add(mat('glass_bottle'), G('ashtray', () => lathe([[0, 0], [0.06, 0], [0.065, 0.025], [0.05, 0.025], [0.045, 0.008], [0, 0.008]], 14)), { p: [-0.2, 0.72, 0.05], color: 0x8a9a90, w: false });
-      for (let i = 0; i < 6; i++) k.add(mat('ceramic'), G('butt', () => cyl(0.004, 0.004, 0.025, 5, 0).rotateZ(Math.PI / 2)), { p: [-0.2 + (rng() - 0.5) * 0.06, 0.733, 0.05 + (rng() - 0.5) * 0.06], r: rng() * 6, color: rng() < 0.5 ? 0xd8c890 : 0xe8e4dc, w: false });
-      const news = findPrint([['newspaper']], rng);
-      if (!(news && card(k, news.kind, news.opts, { p: [-0.18, 0.727, -0.15], r: [-Math.PI / 2, 0, -0.3, 'XYZ'], scale: 0.8, fold: 0.08, seed: 4, wt: { vary: 0.3, dust: 0.2 } })))
-        k.add(mat('paper'), G('newspaper', () => bevelBox(0.38, 0.012, 0.28, 0.003, 0.1)), { p: [-0.18, 0.725, -0.15], r: -0.3, color: 0xc8c0a8, w: { vary: 0.3 }, colorFn: (p, n, c, lp) => { if (n.y > 0.5 && Math.abs(Math.sin(lp.z * 120)) > 0.7 && Math.abs(lp.x) < 0.16) c.multiplyScalar(0.55); } });
-      // lottery tickets fanned by the ashtray (Ah Kong never wins)
-      const lot = findPrint([['lottery']], rng);
-      if (lot) for (let i = 0; i < 3; i++) card(k, lot.kind, lot.opts, { p: [0.05 + i * 0.03, 0.7215 + i * 0.0012, 0.05 + i * 0.012], r: [-Math.PI / 2, 0, 0.5 + i * 0.25, 'XYZ'], curl: 0.006, seed: 9 + i, wt: false });
-      // a real printed cigarette pack lying on the table
-      if (!printedPack(k, 'cigarette_pack', { p: [0.0, 0.7305, 0.18], r: [-Math.PI / 2, 0, 0.5, 'XYZ'], d: 0.021, seed: 11 }))
-        k.add(mat('paper'), G('cigpack', () => bbox(0.055, 0.02, 0.085, 0.003, 0.05)), { p: [0.0, 0.725, 0.18], r: 0.5, color: 0xc83a2a, w: false });
-      useAsset(k, 'vintage_lighter', { p: [-0.07, 0.72, 0.25], r: 0.9 }, { w: { grime: 0.1 } }); // his old flip lighter (CC0 scan)
-    });
-  });
-  out.tableAnchor = anchor(group, 'table', tx, 0.73, tz);
-  out.ashtrayAnchor = anchor(group, 'ashtray', tx - 0.18, 0.745, tz + 0.07);
-  out.keysAnchor = anchor(group, 'keys', tx + 0.02, 0.73, tz + 0.05);
-  out.colliders.push({ x: tx, z: tz, hx: 0.5, hz: 0.36, yaw: 0.12 });
-  // the old man's chair (front-left of the table, facing the road/entrance) + a spare chair
-  looseItem(out, group, seed + 41, [tx - 0.12, 0, tz + 0.62], Math.PI + 0.12, (lk) => plasticChair(lk, { color: PAL.chairRed, dust: 0.3 }));
-  out.oldManSeat = anchor(group, 'oldManSeat', tx - 0.12, 0.44, tz + 0.66, 0.12);
-  looseItem(out, group, seed + 42, [tx + 0.75, 0, tz - 0.25], -Math.PI / 2 + 0.4, (lk) => plasticChair(lk, { color: PAL.chairBlue, dust: 0.5 }));
-  out.guestSeat = anchor(group, 'guestSeat', tx + 0.75, 0.44, tz - 0.25, -Math.PI / 2 + 0.4 + Math.PI);
-  looseItem(out, group, seed + 43, [tx - 0.75, 0, tz - 0.55], 0.3, (lk) => plasticStool(lk, { color: PAL.chairGreen }));
-  // standing fan (blades spin in their own little group)
-  const fx = tx - 1.0, fz = tz - 0.9;
-  k.at([fx, 0, fz], 0.9, null, () => {
-    k.add(mat('plastic'), G('fanbase', () => cyl(0.18, 0.2, 0.05, 16, 0.01)), { color: 0xd8d0c0, w: { dust: 0.5, grime: 0.4 } });
-    k.add(mat('galv'), G('fanpole', () => cyl(0.018, 0.018, 1.05, 8, 0.002)), { p: [0, 0.05, 0], color: 0xb8b8b0, w: false });
-    k.add(mat('plastic'), G('fanmotor', () => cyl(0.07, 0.08, 0.16, 12, 0.02).rotateX(Math.PI / 2)), { p: [0, 1.15, -0.08], color: 0xd8d0c0, w: { dust: 0.5 } });
-    // cage: rings + spokes
-    for (const [z, r] of [[0.06, 0.2], [0.0, 0.21]]) k.add(mat('galv'), G('fanring:' + r, () => torus(r, 0.004, 3, 28)), { p: [0, 1.15, z], color: 0xc8c8c0, w: false });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      k.add(mat('galv'), tube([V(0, 0, 0.09), V(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0.085), V(Math.cos(a) * 0.205, Math.sin(a) * 0.205, 0.04)], 0.0025, 3), { p: [0, 1.15, 0], color: 0xc8c8c0, w: false });
-    }
-  });
-  const fanKit = new Kit(seed + 1, { grime: 0, dust: 0.3 });
-  for (let i = 0; i < 3; i++) fanKit.add(mat('plastic'), G('fanblade', () => sphere(0.5, 10, 4).scale(0.1, 0.17, 0.012).translate(0, 0.1, 0)), { r: [0, 0, (i / 3) * Math.PI * 2], color: 0x6a9ab0, w: false });
-  const blades = fanKit.build({ name: 'fanBlades', shadows: false });
-  const fanPivot = new THREE.Group();
-  fanPivot.name = 'fanPivot';
-  fanPivot.position.set(fx, 1.15, fz);
-  fanPivot.rotation.y = 0.9;
-  const spin = new THREE.Group();
-  spin.position.z = 0.035;
-  spin.add(blades);
-  fanPivot.add(spin);
-  group.add(fanPivot);
-  out.fanAnchor = fanPivot;
-  out.fanBlades = spin;
-  out.fanOn = true;
-  let lastT = -1;
-  blades.children[0].onBeforeRender = () => {
-    const t = performance.now() * 0.001;
-    if (lastT >= 0 && out.fanOn) spin.rotation.z -= Math.min(0.1, t - lastT) * 14;
-    lastT = t;
-  };
-  // dog bowl + water jar + mosquito coil near the table
-  k.details(() => {
-    bowl(k, { p: [tx + 0.6, 0.0, tz + 0.75], rad: 0.1, metal: true, color: 0xb8b8b0 });
-    k.add(mat('ceramic'), G('bowlwater', () => cyl(0.075, 0.075, 0.005, 14, 0)), { p: [tx + 0.6, 0.04, tz + 0.75], color: 0x3a4a48, w: false });
-    k.add(mat('ash'), G('mcoil', () => torus(0.045, 0.004, 4, 20).rotateX(Math.PI / 2)), { p: [tx - 0.4, 0.01, tz + 0.95], color: 0x3a5a2a, w: false });
-    k.add(glowMat('ember'), G('mcoilember', () => sphere(0.005, 5, 4)), { p: [tx - 0.4 + 0.045, 0.012, tz + 0.95], color: 0xffffff, w: false });
-  });
-  out.dogBowlAnchor = anchor(group, 'dogBowl', tx + 0.6, 0.0, tz + 0.75);
-  out.mosquitoCoilAnchor = anchor(group, 'mosquitoCoil', tx - 0.4 + 0.045, 0.03, tz + 0.95);
+  oldManCorner(k, group, out, seed, rng, tx, tz);
   waterJar(k, { p: [xL + 0.55, 0, zF - 0.7], size: 1.05, lid: true, moss: 0.4 });
   out.colliders.push({ x: xL + 0.55, z: zF - 0.7, r: 0.4 });
 

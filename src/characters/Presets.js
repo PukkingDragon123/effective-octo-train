@@ -3,8 +3,9 @@
 export const PRESETS = {
   ton: {
     id: 'ton', sex: 'm', age: 27, height: 1.72, build: 'thin', skinTone: 0.5,
-    hair: { style: 'messy' }, outfit: { type: 'tshirt-pants', top: 0x4a5560, shoes: 'sandals' },
-    face: { seed: 9101, jaw: 1.0 },
+    // the same clothes as in the story (src/game/data/characters.js)
+    hair: { style: 'messy', color: '#1a1512' }, outfit: { type: 'hoodie-jeans', top: '#3b4048', bottom: '#2a3140', accent: '#8a8f96', shoes: 'shoes' },
+    face: { seed: 5601, wrinkles: 0.05, jaw: 1.02, cheek: 0.95 },
   },
   ahKong: {
     id: 'ahKong', sex: 'm', age: 78, height: 1.62, build: 'thin', skinTone: 0.28,

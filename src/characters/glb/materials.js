@@ -19,19 +19,19 @@ export function makeCharUniforms(t) {
   const e = t.eyes;
   return {
     uFat: { value: 0 },
-    uFaceA: { value: new THREE.Vector4() }, // jaw, smile, frown, mouthStretch
-    uFaceB: { value: new THREE.Vector4() }, // browRaise, browFurrow, browSad, creepy
+    uFaceA: { value: new THREE.Vector4(0, 0, 0, 0) }, // jaw, smile, frown, mouthStretch
+    uFaceB: { value: new THREE.Vector4(0, 0, 0, 0) }, // browRaise, browFurrow, browSad, creepy
     uEye: { value: new THREE.Vector4(1, 1, 0, 0) }, // openL, openR, squint (lower lid up), wide
     uEyeShape: { value: new THREE.Vector4(0.0128, 0.0052, 0.0036, 0.06) }, // halfW, upH, loH, tilt
-    uGhost: { value: new THREE.Vector4() }, // pale, sockets dark, wet, black eyes
+    uGhost: { value: new THREE.Vector4(0, 0, 0, 0) }, // pale, sockets dark, wet, black eyes
     uLmEyeL: { value: e[0].clone() },
     uLmEyeR: { value: e[1].clone() },
     uLmMouth: { value: new THREE.Vector3(0.024, f.mouth.y, f.mouth.z) }, // half width, y, z (front)
     uLmJaw: { value: new THREE.Vector4(e[0].y - 0.035, t.Gp[t.index.Head].z + 0.005, f.chinY, 0) }, // pivot y, pivot z, chin y
     uTwistO: { value: new THREE.Vector4(0, 0, 0, 0) }, // neck base (mesh space) xyz, angle
     uTwistD: { value: new THREE.Vector4(0, 1, 0, 0.12) }, // axis dir xyz, neck length
-    uGore: { value: new THREE.Vector4() }, // bleedEyes, bleedMouth, wound amount, reduced (0/1)
-    uGoreW: { value: new THREE.Vector4() }, // wound centre (bind) xyz, type 1 neck | 2 head | 3 chest
+    uGore: { value: new THREE.Vector4(0, 0, 0, 0) }, // bleedEyes, bleedMouth, wound amount, reduced (0/1)
+    uGoreW: { value: new THREE.Vector4(0, 0, 0, 0) }, // wound centre (bind) xyz, type 1 neck | 2 head | 3 chest
     uLmNeck: { value: new THREE.Vector4(0, t.Gp[t.index.neck_01].y + 0.04, t.Gp[t.index.neck_01].z + 0.012, 0.058) }, // -, y, z, radius
     uCrush: { value: 0 },
     uFaceMap: { value: null },

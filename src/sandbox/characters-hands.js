@@ -3,6 +3,7 @@
 //   middle: Ah Kong smokes (the burning cigarette, hand to the lips)
 //   right:  Somchai sits, hands on the knees, talking (gestures)
 //   player: Ton at a test wheel: steering sweeps, reach requests, held items (paper, keys, coffee, phone)
+//   stills: ?cam=fp|fpdown|wheelL|wheelR|npc|kong|palm|holdL  &hold=paper|keys|coffee|phone|amulet|none  &steer=0.4  &light=studio|night
 // Metrics per hand and frame: wrist bend (hand vs forearm), hand-orientation jumps (flips), finger-joint
 // jumps (snaps), wrist inside the torso (penetration). ?hour=22 &cam=npc|wheel
 import * as THREE from 'three';
@@ -18,10 +19,20 @@ export default async function ({ engine, cameraRig, params }) {
   await loadCharacterAssets();
   const scene = engine.scene;
   sky.setHour(+(params.get('hour') || 22));
-  scene.add(new THREE.HemisphereLight(0x5a6a80, 0x1a1612, 0.9));
-  const key = new THREE.DirectionalLight(0xffe2c0, 1.6);
+  const night = params.get('light') === 'night';
+  scene.add(new THREE.HemisphereLight(0x5a6a80, 0x1a1612, night ? 0.25 : 0.9));
+  const key = new THREE.DirectionalLight(0xffe2c0, night ? 0.12 : 1.6);
   key.position.set(2, 4, 3);
   scene.add(key);
+  if (night) {
+    // the taxi at night: dash glow from below, a street lamp through the windscreen
+    const dash = new THREE.PointLight(0xffa860, 0.35, 2.5, 2);
+    dash.position.set(3.95, 0.95, -0.62);
+    const lamp = new THREE.SpotLight(0xffb070, 14, 8, 0.6, 0.6, 1.6);
+    lamp.position.set(5.2, 3.2, -2.4);
+    lamp.target.position.set(4, 0.8, -0.3);
+    scene.add(dash, lamp, lamp.target);
+  }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), paintedMaterial({ color: 0x2a2724, roughness: 0.9 }));
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
@@ -60,6 +71,50 @@ export default async function ({ engine, cameraRig, params }) {
   scene.add(player.root);
   player.enterVehicle({ kind: 'taxi', anchors: { driverSeat: seat, steeringWheel: pivot }, parts: { steering: { spin } }, steeringRadius: 0.19 });
 
+  // ---- ?sheet=<rules>: the real rules sheet, held up exactly as PlayerActions does it
+  if (params.get('sheet')) {
+    const { rulesSheetGeometry, rulesSheetMaterial, registerHeldSheet, SHEET_TEX } = await import('../characters/glb/rulesSheet.js');
+    const { drawRulesPaper } = await import('../ui/RulesPaper.js');
+    const { loadFonts } = await import('../ui/fonts.js');
+    const { RULES } = await import('../game/data/index.js');
+    await loadFonts();
+    const W = 0.205, H = 0.282, geo = rulesSheetGeometry(W, H), grp = new THREE.Group(), root = new THREE.Group();
+    const mk = (rules) => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = SHEET_TEX;
+      drawRulesPaper(c.getContext('2d', { willReadFrequently: true }), c.width, c.height, { rules, paper: rules.length ? undefined : { title: '', footer: '' } });
+      const tx = new THREE.CanvasTexture(c);
+      tx.colorSpace = THREE.SRGBColorSpace;
+      return rulesSheetMaterial(tx);
+    };
+    const F = new THREE.Mesh(geo, mk(RULES.slice(0, Number(params.get('sheet')))));
+    const bm = mk([]);
+    bm.side = THREE.BackSide;
+    const B = new THREE.Mesh(geo, bm);
+    B.position.z = -0.0003;
+    grp.add(F, B);
+    root.add(grp);
+    const corner = new THREE.Object3D();
+    corner.position.set(W * 0.42, -H * 0.4, 0.004);
+    root.add(corner);
+    scene.add(root);
+    registerHeldSheet(root, W, H);
+    const qE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, 0.025)), v = new THREE.Vector3();
+    player.reach(corner, { hand: 'R', duration: 0.3, hold: 1e6, press: false });
+    engine.onUpdate(() => {
+      const h = player.humanoid;
+      h.holdReq = { side: 'L', at: 'read' };
+      // the driver's eye, looking a little down
+      player.eye.getWorldPosition(v);
+      root.quaternion.setFromEuler(new THREE.Euler(-0.32, 0, 0));
+      root.position.copy(v).add(new THREE.Vector3(0.006, -0.02, -0.33).applyQuaternion(root.quaternion));
+      window.__eyeQ = root.quaternion.clone();
+      window.__eyeP = v.clone();
+      root.quaternion.multiply(qE);
+      root.updateMatrixWorld(true);
+    }, 17);
+  }
+
   // ---- cycle
   let t = 0, ai = -1, hi = -1;
   const all = [sri, kong, som, player.humanoid];
@@ -67,6 +122,12 @@ export default async function ({ engine, cameraRig, params }) {
     t += dt;
     const a = Math.floor(t / 3.2) % ACTS.length;
     if (a !== ai) { if (ai >= 0) sri.stop(ACTS[ai]); ai = a; sri.play(ACTS[a]); }
+    if (params.has('steer') || params.has('hold')) {
+      spin.rotation.z = Number(params.get('steer') || 0);
+      const hi2 = params.get('hold') || 'none';
+      if (hi !== hi2) { hi = hi2; player.hold(hi2 === 'none' ? null : hi2); }
+      return;
+    }
     spin.rotation.z = Math.sin(t * 0.9) * 1.1;
     const hidx = Math.floor(t / 4) % HOLD.length;
     if (hidx !== hi) { hi = hidx; player.hold(HOLD[hidx]); }
@@ -108,6 +169,48 @@ export default async function ({ engine, cameraRig, params }) {
 
   // ---- camera
   const eye = new THREE.Object3D();
+  let cam = params.get('cam');
+  window.__hp = params; // several stills per boot: change the parameters between frames
+  const STILL = { read: 1, orbit: 1, fp: 1, fpdown: 1, wheelL: 1, wheelR: 1, kong: 1, palm: 1, holdL: 1 };
+  if (STILL[cam]) {
+    // close-ups: placed every frame from the hands themselves
+    const T = new THREE.Vector3(), E = new THREE.Vector3(), M = new THREE.Matrix4();
+    const cm = engine.camera || cameraRig.camera;
+    scene.add(eye);
+    cameraRig.attach(eye, scene, { yaw: 0, pitch: 0 });
+    cameraRig.lookEnabled = false;
+    const mid = (h, s, out) => h.rig.worldPos(h.t.index['middle_01_' + s], out);
+    engine.onUpdate(() => {
+      const P = player.humanoid;
+      cam = params.get('cam');
+      let fov = 40;
+      if (cam === 'fp' || cam === 'fpdown') { player.eye.getWorldPosition(E); T.set(4, cam === 'fp' ? 0.86 : 0.74, -0.45); fov = 68; }
+      else if (cam === 'wheelL' || cam === 'wheelR') { const s = cam === 'wheelL' ? 'l' : 'r'; mid(P, s, T); player.eye.getWorldPosition(E).lerp(T, 0.55); E.x += s === 'l' ? -0.04 : 0.04; }
+      else if (cam === 'read') {
+        cm.position.copy(window.__eyeP);
+        cm.quaternion.copy(window.__eyeQ);
+        cm.fov = Number(params.get('fov') || 58);
+        cm.updateProjectionMatrix();
+        cm.updateMatrixWorld(true);
+        return;
+      } else if (cam === 'orbit') {
+        const who = { player: P, kong, som, sri }[params.get('who') || 'player'];
+        mid(who, params.get('s') || 'l', T);
+        const az = (Number(params.get('az') || 0) * Math.PI) / 180, el = (Number(params.get('el') || 20) * Math.PI) / 180, r = Number(params.get('d') || 0.35);
+        E.set(T.x + Math.sin(az) * Math.cos(el) * r, T.y + Math.sin(el) * r, T.z + Math.cos(az) * Math.cos(el) * r);
+      } else if (cam === 'holdL') { mid(P, 'l', T); player.eye.getWorldPosition(E); fov = 50; }
+      else if (cam === 'kong') { mid(kong, 'r', T); E.copy(T).add(new THREE.Vector3(0.12, 0.08, 0.34)); }
+      else { mid(som, 'r', T); E.copy(T).add(new THREE.Vector3(0.1, 0.3, 0.12)); }
+      cm.fov = fov;
+      cm.updateProjectionMatrix();
+      cm.position.copy(E);
+      cm.quaternion.setFromRotationMatrix(M.lookAt(E, T, new THREE.Vector3(0, 1, 0)));
+      cm.updateMatrixWorld();
+    }, 55);
+    window.__chars = all;
+    window.__player = player;
+    return;
+  }
   if (params.get('cam') === 'wheel') eye.position.set(4.9, 1.35, -1.2);
   else eye.position.set(0, 1.35, 3.4);
   scene.add(eye);

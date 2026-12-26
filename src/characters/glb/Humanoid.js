@@ -31,6 +31,7 @@ import { GhostLayer, GHOST_MOTIONS } from './ghost.js';
 import { MH } from './mhpack.js';
 import { buildPerson, personTemplate, personLod, personNoMouth, releasePerson } from './mhperson.js';
 import { mhRecipe, mhSkinKey, mhDefaults } from './mhrecipe.js';
+import { solveTubeGrip, solveSheetGrip, heldSheet, handSize, flexAxis } from './grip.js';
 import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace } from './mhmaterials.js';
 import { sharedMHClips } from './assets.js';
 
@@ -47,6 +48,9 @@ const MOUTH_DISTANCE = 6; // teeth / tongue are never drawn beyond this (screen-
 const REF_TAN = Math.tan((72 * Math.PI) / 360);
 
 let _camPos = new THREE.Vector3();
+
+const _gm = new THREE.Matrix4(), _ga = new THREE.Vector3(), _gb = new THREE.Vector3(); // tube grip scratch
+const _tf = {}; // thumb flexion axes
 
 export class HumanoidGLB {
   constructor(spec = {}, internal = {}) {
@@ -201,7 +205,10 @@ export class HumanoidGLB {
     const lx = recipe.look || {};
     const male = look.sex === 'm' ? 1 : 0;
     U.uLook.value.set((lx.stubble || 0) * male * (look.child > 0.3 ? 0 : 1), lx.thin || 0, lx.bald || 0, lx.sweat || 0);
+    U.uRoots.value = recipe.hair && !lx.shaved ? 1 - (lx.thin || 0) * 0.4 : 0;
     U.uLook2.value.set(look.old, (lx.moustache || 0) * male, male, look.face.wrinkles);
+    // hand relief: smooth on children, softer on young women, deeper with age and hard work
+    U.uHandK.value.x = (look.child > 0.3 ? 0.35 : male ? 0.95 : 0.7) + look.old * 0.45;
     this._placeMarks(lx.marks || [], person, t);
     const gh = look.ghost;
     const eyeStyle = gh?.eyes && gh.eyes !== 'normal' ? gh.eyes : 'normal';
@@ -436,6 +443,8 @@ export class HumanoidGLB {
     s.along = opts.along || null; // optional world dirs (Vector3) for the fingers / palm
     s.palm = opts.palm || null;
     s.fingers = opts.fingers || null;
+    // a real tube in the hand: { r, axis } with the axis in the target's own frame (grip.js closes on it)
+    s.tube = opts.tube || null;
   }
   setFootTarget(side, target, opts = {}) {
     const s = this.ik.foot[side];
@@ -696,7 +705,7 @@ export class HumanoidGLB {
     if (this.isMH) {
       this.person = null;
       this.U = makeMHUniforms(this.t, src.person);
-      for (const k of ['uFat', 'uFaceMap', 'uMaskMap', 'uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFabTop', 'uFabBot', 'uFabShoe', 'uFabOn']) this.U[k] = src.U[k];
+      for (const k of ['uFat', 'uFaceMap', 'uMaskMap', 'uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFabTop', 'uFabBot', 'uFabShoe', 'uFabOn', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
       this.materials = {
         body: mhBodyMaterial(this.U, { map: src._atlas.map, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
         eyes: src.person?.eyeGeo ? mhEyeMaterial(this.U, src.materials.eyes.map) : eyeMaterial(this.U, src.materials.eyes.map),
@@ -866,6 +875,15 @@ export class HumanoidGLB {
       this.rig.addAxis(c.i, c.axis, c.a);
     }
     acc.clear();
+    // contact grips replace the preset curls
+    for (const s of ['L', 'R']) {
+     for (const G of [this._gripS?.[s], this._sheetS?.[s]]) {
+      if (!G || !G.set) continue;
+      if (!G.live) G.w = Math.max(0, G.w - dt * 5);
+      G.live = false;
+      if (G.w > 0.001) for (const e of G.set) this.rig.bones[e.i].quaternion.slerp(e.q, G.w);
+     }
+    }
   }
 
   /**
@@ -1169,19 +1187,17 @@ export class HumanoidGLB {
       let yaw = Math.atan2(_v2.x, _v2.z);
       let pitch = Math.atan2(_v2.y, Math.hypot(_v2.x, _v2.z));
       if (!unl) { yaw = clamp(yaw, -1.35, 1.35); pitch = clamp(pitch, -0.8, 0.65); }
-      // shortest way round when crossing behind
-      let dy = yaw - L.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
       // critically damped head turn: eases in and out (eyes lead; the head follows); a big gaze shift
-      // brings a blink, as it does in people
-      const om = L.speed * 1.35, h = Math.min(dt, 0.05), n = Math.ceil(dt / h - 1e-6);
+      // brings a blink, as it does in people. Solved exactly, so it is stable at any speed and frame time
+      // (a stepped spring blew up on slow frames at jumpscare speeds, and wrapping its yaw never ended)
+      if (!Number.isFinite(L.yaw + L.pitch) || Math.abs(L.yaw) > 50) L.yaw = L.pitch = L.vy = L.vp = 0;
+      const dy = Math.atan2(Math.sin(yaw - L.yaw), Math.cos(yaw - L.yaw));
+      const om = L.speed * 1.35, e = Math.exp(-om * dt);
       L.vy = L.vy || 0; L.vp = L.vp || 0;
-      const ty = L.yaw + dy;
-      for (let i = 0; i < n; i++) {
-        L.vy += (om * om * (ty - L.yaw) - 2 * om * L.vy) * h; L.yaw += L.vy * h;
-        L.vp += (om * om * (pitch - L.pitch) - 2 * om * L.vp) * h; L.pitch += L.vp * h;
-      }
+      const ty = L.yaw + dy, x0 = L.yaw - ty, k0 = L.vy + om * x0;
+      L.yaw = ty + (x0 + k0 * dt) * e; L.vy = (L.vy - om * k0 * dt) * e;
+      const x1 = L.pitch - pitch, k1 = L.vp + om * x1;
+      L.pitch = pitch + (x1 + k1 * dt) * e; L.vp = (L.vp - om * k1 * dt) * e;
       if (Math.abs(dy) > 0.6 && Math.abs(L.vy) < 0.4 && this.faceS.blinking <= 0) this.faceS.blinkT = Math.min(this.faceS.blinkT, 0.05);
     } else { L.yaw = damp(L.yaw, 0, 3, dt); L.pitch = damp(L.pitch, 0, 3, dt); L.vy = L.vp = 0; }
     this.ghostLayer.lookTwist = 0;
@@ -1294,13 +1310,25 @@ export class HumanoidGLB {
     this.req[side] = m;
   }
 
+  /** where a hand takes the sheet held up to read (world): { pos, along, palm }, or null */
+  _sheetEdge(sd) {
+    const S = heldSheet, a = S[sd];
+    if (!a || !S.root?.visible || !this.isMH) return null;
+    S.root.updateWorldMatrix(true, false);
+    const pos = a.pos.clone().applyMatrix4(S.root.matrixWorld);
+    S.root.getWorldQuaternion(_fq1);
+    const palm = new THREE.Vector3(0, 0, 1).applyQuaternion(_fq1), along = a.along.clone().applyQuaternion(_fq1);
+    return { pos, along, palm };
+  }
+
   _extraReqs(dt = 1 / 60) {
     const R = this.reachReq;
     if (R && R.w > 0.001) {
       this.boneFrame(this.t.index.spine_03, _q);
       const along = _v.set(R.side === 'L' ? 0.3 : -0.3, -0.1, 1).normalize().applyQuaternion(_q).clone();
       const palm = _v2.set(0, -0.3, 1).normalize().applyQuaternion(_q).clone();
-      this._mergeReq(R.side, { w: R.w, pos: R.pos.clone(), along, palm, fingers: R.fingers });
+      const ed = R.fingers === 'sheet' ? this._sheetEdge(R.side) : null;
+      this._mergeReq(R.side, ed ? { w: R.w, ...ed, fingers: 'sheet' } : { w: R.w, pos: R.pos.clone(), along, palm, fingers: R.fingers === 'sheet' ? 'pinch' : R.fingers });
     }
     // held items in view: each hand fades in / out over ~0.35 s (switching items or hands never snaps)
     const H = this.holdReq;
@@ -1317,7 +1345,9 @@ export class HumanoidGLB {
       const pt = (x, y, z) => this.rig.worldPos(I.spine_03, new THREE.Vector3()).add(_v.set(x, y, z).multiplyScalar(this.scale).applyQuaternion(_q));
       const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(_q);
       const w = smoothstep(0, 1, st.w);
-      if (st.at === 'read') this._mergeReq('L', { w, pos: pt(0.02, 0.22, 0.36), along: dir(-0.1, 0.9, -0.2), palm: dir(0, 0.2, -1), fingers: 'pinch' });
+      const ed = st.at === 'read' ? this._sheetEdge('L') : null;
+      if (ed) this._mergeReq('L', { w, ...ed, fingers: 'sheet' });
+      else if (st.at === 'read') this._mergeReq('L', { w, pos: pt(0.02, 0.22, 0.36), along: dir(-0.1, 0.9, -0.2), palm: dir(0, 0.2, -1), fingers: 'pinch' });
       else if (st.at === 'clasp') this._mergeReq('R', { w, pos: pt(-0.02, 0.1, 0.24), along: dir(0.2, 0.9, 0.2), palm: dir(0.8, 0, -0.2), fingers: 'grip' });
       else this._mergeReq(sd, { w, pos: pt(sd === 'L' ? 0.08 : -0.08, 0.02, 0.34), along: dir(0, 0.3, 1), palm: dir(0, 1, 0.2), fingers: 'pinch' });
     }
@@ -1442,15 +1472,18 @@ export class HumanoidGLB {
         // a target that TELEPORTS (> 12 cm in one frame: a new request, a respawned prop) is eased in; a grip
         // riding a moving wheel / bar (a few cm a frame) is followed exactly, so hands never float off it
         const prev = this._ikPrev[s];
-        if (prev.has && prev.p.distanceTo(pos) > 0.12 * this.scale) pos = _vb[s].copy(prev.p).lerp(pos, 0.45);
+        // (pos may already be _vb[s]: ease from the old place through prev.p, never by copying onto itself)
+        if (prev.has && prev.p.distanceTo(pos) > 0.12 * this.scale) pos = _vb[s].lerpVectors(prev.p, pos, 0.45);
         prev.p.copy(pos);
         prev.has = true;
         // wrist target: back off from the grip point along the hand
         _v.copy(pos);
         if (along) {
-          const hl = 0.085 * this.scale;
-          _v.addScaledVector(along, -hl);
-          if (palm) _v.addScaledVector(palm, -0.02 * this.scale);
+          const hs = this.isMH ? (this._handSize ||= handSize(this.t)) : 1;
+          const tube = ext && slot.tube && this.isMH ? slot.tube : null;
+          _v.addScaledVector(along, -(tube ? 0.082 * hs : 0.085) * this.scale);
+          // the tube lies against the palm (its skin is ~20 mm under the wrist-knuckle line)
+          if (palm) _v.addScaledVector(palm, tube ? -(0.0195 * hs * this.scale + tube.r) * (1 - reqK) - 0.02 * this.scale * reqK : -0.02 * this.scale);
         }
         this._clearTorso(_v);
         rig.worldPos(ch.ia, _v2);
@@ -1473,6 +1506,7 @@ export class HumanoidGLB {
           this._spreadTwist(s, w);
           this._limitWrist(s);
         }
+        if (ext && slot.tube && this.isMH) this._tubeGrip(s, slot, slot.gripW * slot.w * (1 - reqK));
       }
       const fw = grip > 0.01 || fingers || reqK > 0;
       if (reqK > 0) {
@@ -1482,6 +1516,29 @@ export class HumanoidGLB {
       } else if (fw) this._fingers(s, fingers || 'grip', grip || (req?.w ?? 1), req?.phase || 0);
       (this._fingerSet || (this._fingerSet = {}))[s] = !!fw;
     }
+  }
+
+  /** close the hand on the slot's tube (contact solve in the hand's rest frame, re-solved when it moves) */
+  _tubeGrip(s, slot, w) {
+    const G = (this._gripS || (this._gripS = {}))[s] || (this._gripS[s] = { C: new THREE.Vector3(9, 9, 9), U: new THREE.Vector3(), w: 0, set: null });
+    const t = this.t, ih = t.index[s === 'L' ? 'hand_l' : 'hand_r'];
+    const hb = this.rig.bones[ih];
+    hb.updateWorldMatrix(true, false);
+    const inv = _gm.copy(hb.matrixWorld).invert();
+    const C = _ga.copy(slot.pos).applyMatrix4(inv).applyQuaternion(t.Gq[ih]).add(t.Gp[ih]);
+    const U = _gb.copy(slot.tube.axis).applyQuaternion(slot.target.getWorldQuaternion(_q)).transformDirection(inv).applyQuaternion(t.Gq[ih]);
+    if (!G.set || G.C.distanceToSquared(C) > 1e-6 || Math.abs(G.U.dot(U)) < 0.9998) {
+      G.C.copy(C);
+      G.U.copy(U);
+      let bend = null;
+      if (slot.tube.bend) {
+        const L = slot.tube.bend.length();
+        bend = (this._bendV ||= new THREE.Vector3()).copy(slot.tube.bend).applyQuaternion(slot.target.getWorldQuaternion(_q)).transformDirection(inv).applyQuaternion(t.Gq[ih]).multiplyScalar(L * this.scale);
+      }
+      G.set = solveTubeGrip(t, s, C, U, slot.tube.r / this.scale, bend);
+    }
+    G.w = w;
+    G.live = true;
   }
 
   /**
@@ -1558,7 +1615,7 @@ export class HumanoidGLB {
     // every curl goes into this frame's TARGET (accumulated per joint); _applyFingers() eases the joints
     // toward it, so presets cross-fade instead of snapping
     const acc = this._fAcc || (this._fAcc = new Map());
-    const rig = { addAxis: (i, axis, a) => { if (i === undefined || !a) return; const key = i * 2 + (axis === ax ? 0 : 1); const e = acc.get(key); if (e) e.a += a; else acc.set(key, { i, axis, a }); } };
+    const rig = { addAxis: (i, axis, a) => { if (i === undefined || !a) return; const key = i * 3 + (axis === ax ? 0 : axis === _tf[s] ? 2 : 1); const e = acc.get(key); if (e) e.a += a; else acc.set(key, { i, axis, a }); } };
     const curl = (f, a1, a2, a3) => {
       const n = (k) => I[`${f}_0${k}_${s.toLowerCase()}`];
       rig.addAxis(n(1), ax, a1 * w); rig.addAxis(n(2), ax, a2 * w); rig.addAxis(n(3), ax, a3 * w);
@@ -1566,7 +1623,8 @@ export class HumanoidGLB {
     const thumb = (a1, a2, a3) => {
       const n = (k) => I[`thumb_0${k}_${s.toLowerCase()}`];
       const tax = _ta[s] || (_ta[s] = new THREE.Vector3(sx * 0.6, 0.2, 0.4).normalize());
-      rig.addAxis(n(1), tax, a1 * w); rig.addAxis(n(2), ax, a2 * w); rig.addAxis(n(3), ax, a3 * w);
+      const tf = _tf[s] || (_tf[s] = flexAxis('thumb', s));
+      rig.addAxis(n(1), tax, a1 * w); rig.addAxis(n(2), tf, a2 * w); rig.addAxis(n(3), tf, a3 * w);
     };
     const F = ['index', 'middle', 'ring', 'pinky'];
     switch (preset) {
@@ -1585,6 +1643,13 @@ export class HumanoidGLB {
       case 'spread': for (const f of F) curl(f, -0.3, -0.2, -0.1); break;
       case 'claw': for (const f of F) curl(f, 0.3, 0.9, 1.0); thumb(0.3, 0.5, 0.6); break;
       case 'phone': for (const f of F) curl(f, 0.85, 0.75, 0.35); thumb(0.35, 0.15, 0.05); break;
+      case 'sheet': {
+        // absolute pose (grip.js), laid over the clip in _applyFingers
+        const G = (this._sheetS || (this._sheetS = {}))[s] || (this._sheetS[s] = { set: solveSheetGrip(this.t, s), w: 0 });
+        G.w = w;
+        G.live = true;
+        break;
+      }
       case 'pinch': curl('index', 0.6, 0.6, 0.4); for (const f of F.slice(1)) curl(f, 0.9, 1.0, 0.7); thumb(0.5, 0.3, 0.3); break;
       default: break;
     }

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { g } from '../context.js';
 import { bus } from '../../core/Events.js';
 import { clamp } from '../../core/math.js';
+import { MONSTER_RULES } from '../data/monsters.js';
 
 export const RULE_ORDER = ['r3', 'r2', 'r1', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11', 'r12', 'r13', 'r14', 'r15', 'r16'];
 const START = 3; // r3 don't look back · r2 left for the dead, right for the living · r1 pick up whoever waves
@@ -20,6 +21,33 @@ export function rulesGiven() {
   const f = flags();
   if (!Array.isArray(f['k.rulesGiven'])) f['k.rulesGiven'] = RULE_ORDER.slice(0, START);
   return f['k.rulesGiven'];
+}
+// ---- the seven monsters (data/monsters.js): their rules reach the paper only after Ton has met them -----
+const met = () => (Array.isArray(flags()['k.monstersMet']) ? flags()['k.monstersMet'] : (flags()['k.monstersMet'] = []));
+export const hasMet = (id) => met().includes(id);
+/** Remember a meeting. Returns true the first time. */
+export function meetMonster(id) {
+  if (hasMet(id)) return false;
+  met().push(id);
+  g.persist?.();
+  return true;
+}
+/** At the garage: Ah Kong writes the rules of the monsters met since the last visit. -> ids written */
+export function writeMonsterRules() {
+  const have = rulesGiven();
+  const add = met().filter((id) => !have.includes(id) && MONSTER_RULES.some((r) => r.id === id));
+  if (!add.length) return [];
+  have.push(...add);
+  g.persist?.();
+  g.actions?.refreshPaper?.();
+  bus.emit('rules:given', { ids: add });
+  try {
+    g.audio?.play?.('paper_rustle', { volume: 0.5, rate: 0.9 });
+    g.ui?.hint?.({ th: add.length > 1 ? 'กฎข้อใหม่ ๆ' : 'กฎข้อใหม่', en: add.length > 1 ? 'New rules' : 'New rule', keys: ['paper'], duration: 5, tutorial: true, force: true });
+  } catch (e) {
+    /* cosmetic */
+  }
+  return add;
 }
 export const isRuleGiven = (id) => !/^r\d+$/.test(id || '') || rulesGiven().includes(id);
 /** Rules given but not yet seen on the paper (drawn with a "new" mark). */
@@ -44,7 +72,7 @@ export function giveRulesUpTo(n) {
   try {
     g.audio?.play?.('paper_rustle', { volume: 0.5, rate: 0.9 });
     g.ui?.subtitle?.({ speakerTH: 'ต้น', speakerEN: 'Ton', th: 'กระดาษกฎ… มีลายมืออากงเขียนเพิ่มมาอีกข้อ', en: 'The rules paper… Ah Kong’s hand has added another line.', tone: 'thought', duration: 4.5 });
-    g.ui?.hint?.({ th: 'กฎข้อใหม่', en: 'New rule', keys: ['Tab'], duration: 4, tutorial: true, force: true });
+    g.ui?.hint?.({ th: 'กฎข้อใหม่', en: 'New rule', keys: ['paper'], duration: 4, tutorial: true, force: true });
   } catch (e) {
     /* cosmetic */
   }
@@ -170,7 +198,7 @@ export async function teachRule(id, opts = {}) {
     if (opts.noWait) return true; // (the tutorial's first step is reading the paper anyway)
     setObjective('newRule');
     try {
-      g.ui?.hint?.({ th: 'เปิดกระดาษกฎ', en: 'Open the rules paper', keys: ['Tab'], duration: 5, tutorial: true, force: true });
+      g.ui?.hint?.({ th: 'เปิดกระดาษกฎ', en: 'Open the rules paper', keys: ['paper'], duration: 5, tutorial: true, force: true });
     } catch (e) {
       /* cosmetic */
     }

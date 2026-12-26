@@ -8,18 +8,33 @@ import { OBJECTIVES } from '../data/kongTalk.js';
 
 const fill = (s, vars) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => vars?.[k] ?? '');
 
+let last = null; // what the line says now (so a flash can put it back)
+let flashT = 0;
+/** A line shown for a few seconds in place of the current objective, which then comes back. */
+export function flashObjective(text, seconds = 11) {
+  install();
+  clearTimeout(flashT);
+  const back = last;
+  objective.setBoth((g.settings?.get?.('language') ?? 'th') === 'both');
+  objective.set({ th: text.th, en: text.en });
+  flashT = setTimeout(() => (last === back ? (back ? setObjective(back.key, back.vars) : objective.clear()) : null), seconds * 1000);
+}
+
 export function setObjective(key, vars = {}) {
   install();
+  last = OBJECTIVES[key] ? { key, vars } : null;
   const o = OBJECTIVES[key];
   if (!o) return objective.clear();
   objective.setBoth((g.settings?.get?.('language') ?? 'th') === 'both');
   objective.set({ th: fill(o.th, vars.th ? { dest: vars.th } : vars), en: fill(o.en, vars.en ? { dest: vars.en } : vars) });
 }
 export const objectiveDone = () => {
+  last = null;
   target = null;
   objective.done();
 };
 export const clearObjective = () => {
+  last = null;
   target = null;
   objective.clear();
 };

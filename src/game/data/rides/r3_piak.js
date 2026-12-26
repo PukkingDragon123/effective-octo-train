@@ -29,11 +29,8 @@ export const RIDE_PIAK = {
     { rule: 'r3', lookBack: 'warn' },
   ],
   encounters: [
-    { id: 'wireCrawler', at: 0.25 },
     { id: 'radioName', at: 0.31 }, // switches the radio on itself if he hasn't
-    { id: 'yaiSpeed', at: 0.51 },
     { id: 'trunkKnocks', at: 0.69 },
-    { id: 'somethingEnormous', at: 0.88, optional: true },
   ],
   deathOnWrong: 'giantHand',
   memoryHooks: ['m_noodle'],
@@ -88,14 +85,6 @@ export const RIDE_PIAK = {
               silent: [P('...จากสามคน', '...out of three.', { pause: 0.5 })],
             },
           }),
-        ],
-      },
-      {
-        id: 'wireThing',
-        trigger: { type: 'event', event: 'encounter:wireCrawler' },
-        lines: [
-          P('นั่นอะไรบนสายไฟวะ... ลิงเหรอ', "What's that on the wires... a monkey?", { action: 'point' }),
-          P('ช่างมัน ลุงเมา คืนนี้ลุงเห็นทุกอย่างแหละ', "Forget it. I'm drunk. I see everything tonight."),
         ],
       },
       {

@@ -27,6 +27,8 @@ import { DEATHS, registerCreatureDeaths, playDeath } from './deaths.js';
 import * as S from './stage.js';
 import { prewarmCreatures, repairAllPanes } from '../../creatures/index.js';
 import { stalker } from './Stalker.js';
+import { installMonsterNight, resetMonsterNight, monsterServed } from './MonsterNight.js';
+import { MONSTER_NIGHT, CREATURE_SCARES } from '../data/monsters.js';
 
 const MODULES = import.meta.glob('./list/*.js', { eager: true });
 const RUNNERS = {};
@@ -45,6 +47,11 @@ const PACE = {
 };
 const MAX_RULE_EVENTS = 4; // kill-capable (rule) encounters a night, all of them together
 const SCARY = new Set(['scare', 'folklore', 'rule']);
+
+/** The ride under way has one of the seven of its own. */
+const monsterRide = () => !!MONSTER_NIGHT[g.ride?.data?.id];
+/** Nothing else while a monster is out, no other creature in a monster's ride. */
+const monsterHolds = (id) => !!g.monster || (monsterRide() && CREATURE_SCARES.has(id));
 
 function inHours(hours, h) {
   if (!hours) return true;
@@ -122,6 +129,7 @@ export class EncounterDirector {
     this._offs.push(bus.on('ride:boarded', (e) => this._guaranteeSmash(e?.index)));
     registerCreatureDeaths();
     stalker.install();
+    installMonsterNight();
     // sculpt the animals / hand / face rat in idle time, well after boot
     setTimeout(() => prewarmCreatures().catch(() => {}), 12000);
     return this;
@@ -157,6 +165,8 @@ export class EncounterDirector {
       this._ruleEvents = (this._ruleEvents || 0) + 1;
       if (this._ruleEvents > MAX_RULE_EVENTS && !ctx.force) return this._nullHandle(id);
     }
+    // one monster a ride: while it is out (or due in this ride), no other creature shows itself
+    if (!ctx.force && !def.monster && SCARY.has(def.kind) && monsterHolds(id)) return this._nullHandle(id);
     const existing = this.running.get(id);
     if (existing?.alive) return existing.handle || this._handle(existing);
     const mod = RUNNERS[id];
@@ -210,6 +220,7 @@ export class EncounterDirector {
       console.warn('[director] repair panes', e);
     }
     stalker.reset();
+    resetMonsterNight();
     this._smash = null;
     this.lastEnd.clear();
     this.onceNight.clear();
@@ -225,7 +236,7 @@ export class EncounterDirector {
   _guaranteeSmash(index) {
     if (index !== 1 && index !== 2) return;
     if ((g.save?.loops || 0) > 0) return;
-    const s = (this._smash ||= { done: false, ride: Math.random() < 0.5 ? 1 : 2 });
+    const s = (this._smash ||= { done: false, ride: 2 }); // (ride 2 has its own monster)
     if (s.done || this.lastEnd.has('windowSmash') || this.running.has('windowSmash')) {
       s.done = true;
       return;
@@ -329,6 +340,8 @@ export class EncounterDirector {
       if (!def.chance || def.chance <= 0) continue;
       const scary = SCARY.has(def.kind);
       if (scary && (scareRunning || sinceScare < pace.gap * (1 + Math.random() * 0.35))) continue;
+      // a monster's ride: nothing else until it has come and gone, and no other creature at all
+      if (scary && (g.monster || (monsterRide() && (CREATURE_SCARES.has(def.id) || !monsterServed(g.ride.data.id))))) continue;
       if (scary && (g.calmUntil || 0) > now) continue; // a rule was just taught: let him practise
       if (def.kind === 'rule' && (this._ruleEvents || 0) >= MAX_RULE_EVENTS) continue;
       if (!scary && beautifulRunning >= 2) continue;

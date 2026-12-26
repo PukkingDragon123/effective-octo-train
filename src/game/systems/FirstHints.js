@@ -7,14 +7,21 @@ import { GLOBAL_UNIFORMS } from '../../render/index.js';
 const GLOBAL_RAIN = () => GLOBAL_UNIFORMS?.uRain?.value || 0;
 
 const HINTS = {
-  drive: { th: 'เร่งเครื่อง', en: 'Throttle', keys: ['W'] },
-  brake: { th: 'เหยียบเบรก', en: 'Brake', keys: ['S'] },
-  reverse: { th: 'กดค้าง ถอยหลัง', en: 'Hold to reverse', keys: ['S'] },
-  talk: { th: 'คุยด้วย', en: 'Talk', keys: ['F'] },
+  drive: { th: 'เร่งเครื่อง', en: 'Throttle', keys: ['forward'] },
+  brake: { th: 'เหยียบเบรก', en: 'Brake', keys: ['back'] },
+  reverse: { th: 'กดค้าง ถอยหลัง', en: 'Hold to reverse', keys: ['back'] },
+  talk: { th: 'คุยด้วย', en: 'Talk', keys: ['interact'] },
   mirror: { th: 'มองกระจก', en: 'Use the mirror', keys: ['Mouse'] },
-  wipers: { th: 'ที่ปัดน้ำฝน', en: 'Wipers', keys: ['3'] },
-  washer: { th: 'กดค้าง ฉีดน้ำ', en: 'Hold: washer', keys: ['3'] },
-  pray: { th: 'ไหว้ขอพร', en: 'Pray', keys: ['R'] },
+  wipers: { th: 'ที่ปัดน้ำฝน', en: 'Wipers', keys: ['wipers'] },
+  washer: { th: 'กดค้าง ฉีดน้ำ', en: 'Hold: washer', keys: ['wipers'] },
+  pray: { th: 'ไหว้ขอพร', en: 'Pray', keys: ['pray'] },
+  // the seven monsters: the control each answer needs, the first time (data/monsters.js `hint`)
+  prayTani: { th: 'ไหว้', en: 'Wai', keys: ['pray'] },
+  lightsOff: { th: 'ดับไฟหน้า', en: 'Headlights off', keys: ['headlights'] },
+  lightsOn: { th: 'เปิดไฟหน้า', en: 'Headlights on', keys: ['headlights'] },
+  doorLock: { th: 'ล็อกประตู', en: 'Lock the doors', keys: ['doorLock'] },
+  windowUp: { th: 'หมุนกระจกขึ้น', en: 'Wind the window up', keys: ['window'] },
+  highBeam: { th: 'ไฟสูง', en: 'High beams', keys: ['highBeam'] },
 };
 
 /** Show a hint once per save (k.hint.<id>). */

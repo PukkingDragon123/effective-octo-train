@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { MH, arr } from './mhpack.js';
 import { EXTRA_BONES } from './assets.js';
+import { HANDS, HAND_FLAG, handPositions, handNormals } from './handpack.js';
 import { MORPH_CHANNELS, NCH, MORPH_TEX_W } from './mhmaterials.js';
 
 const PART = { body: 0, shell: 1, hair: 2, brows: 3, lashes: 4, teeth: 5, tongue: 6, eyes: 7, veil: 8, lod: 0 };
@@ -235,6 +236,59 @@ function enforceGap(fp, px, P, N, minGap) {
 }
 const CLOTH_GAP = 0.004;
 const isShell = (key) => /^shell_/.test(key || '');
+let _cuff = null;
+/** clothes ride the forearm, never the hand: a bent wrist must not drag the cuff along and tear it */
+function cuffBones() {
+  if (!_cuff) {
+    const n = MH.meta.bones.names;
+    _cuff = n.map((x, i) => { const m = /^(?:hand|thumb|index|middle|ring|pinky)_.*?([lr])$/.exec(x); return m ? n.indexOf('lowerarm_' + m[1]) : i; });
+  }
+  return _cuff;
+}
+
+/** long sleeves open a little toward the hand: the scanned wrists are stouter than the base body's, and a
+ *  bent wrist needs room (a tight cuff sank into the skin and came out as shards) */
+function flareCuffs(fp, J) {
+  const n = MH.meta.bones.names;
+  for (const sd of ['l', 'r']) {
+    const e = n.indexOf('lowerarm_' + sd) * 3, w = n.indexOf('hand_' + sd) * 3;
+    if (e < 0 || w < 0) continue;
+    const dx = J[w] - J[e], dy = J[w + 1] - J[e + 1], dz = J[w + 2] - J[e + 2], L = Math.hypot(dx, dy, dz) || 1;
+    for (let i = 0; i < fp.length; i += 3) {
+      const px = fp[i] - J[e], py = fp[i + 1] - J[e + 1], pz = fp[i + 2] - J[e + 2];
+      const u = (px * dx + py * dy + pz * dz) / (L * L);
+      if (u < 0.55 || u > 1.3) continue;
+      const rx = px - dx * u, ry = py - dy * u, rz = pz - dz * u, r = Math.hypot(rx, ry, rz);
+      if (r > 0.09 || r < 1e-5) continue;
+      let k = Math.min(1, (u - 0.55) / 0.4);
+      k = k * k * (3 - 2 * k) * (0.0055 / r + 0.06);
+      fp[i] += rx * k; fp[i + 1] += ry * k; fp[i + 2] += rz * k;
+    }
+  }
+}
+
+/** a sleeve's shoulder end goes under the shirt body: its hem stood up to 16 mm off the skin there and stuck
+ *  out over the shoulder seam as a tab */
+function tuckSleeve(fp, px, P, N) {
+  let x0 = 1e9;
+  for (let i = 0; i < px.nv; i++) x0 = Math.min(x0, Math.abs(fp[i * 3]));
+  for (let i = 0; i < px.nv; i++) {
+    const t = (Math.abs(fp[i * 3]) - x0) / 0.042;
+    if (t >= 1) continue;
+    let bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
+    for (let j = 0; j < 3; j++) {
+      const b = px.bi[i * 3 + j] * 3, w = px.bwd[i * 3 + j];
+      bx += P[b] * w; by += P[b + 1] * w; bz += P[b + 2] * w;
+      nx += N[b] * w; ny += N[b + 1] * w; nz += N[b + 2] * w;
+    }
+    const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-12) continue;
+    nx /= l; ny /= l; nz /= l;
+    const gap = (fp[i * 3] - bx) * nx + (fp[i * 3 + 1] - by) * ny + (fp[i * 3 + 2] - bz) * nz;
+    const d = (Math.min(gap, 0.0012) - gap) * (1 - t * t * (3 - 2 * t));
+    fp[i * 3] += nx * d; fp[i * 3 + 1] += ny * d; fp[i * 3 + 2] += nz * d;
+  }
+}
 
 /** body normals on the base vertices (area-weighted face sums, unnormalised) */
 function baseNormals(P) {
@@ -277,6 +331,45 @@ function normalsOf(pos, tris, weld, nWeld) {
   return out;
 }
 
+// ------------------------------------------------------------------------------------ hands
+/**
+ * The scanned hands: moves the person's hand vertices in P onto the scan's shape (scaled to their own hand)
+ * and returns both hands as extra geometry on the hand atlas. fine = one subdivision level (first person).
+ */
+function buildHands(P, J, recipe) {
+  const d = dec(), H = HANDS.d, M = HANDS.meta, names = MH.meta.bones.names;
+  const level = recipe.fineHands ? 1 : 0;
+  const out = [];
+  const jl = (n, arrJ, i) => { const k = (i ?? names.indexOf(n)) * 3; return [arrJ[k], arrJ[k + 1], arrJ[k + 2]]; };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const refLen = dist(jl(0, H.joints, M.bones.indexOf('hand_l')), jl(0, H.joints, M.bones.indexOf('middle_03_l')));
+  for (const s of ['l', 'r']) {
+    const base = s === 'l' ? H.baseL : H.baseR, mirror = s === 'r';
+    const size = dist(jl('hand_' + s, J), jl('middle_03_' + s, J)) / refLen;
+    // the scan is a grown man's hand: women keep more of their own slimmer shape, children most of it
+    const k = size * (size < 0.82 ? 0.45 : recipe.sex === 'f' ? 0.62 : 0.95);
+    const pos = handPositions((i, a) => P[base[i] * 3 + a], k, level, mirror);
+    for (let i = 0; i < M.n0; i++) for (let a = 0; a < 3; a++) P[base[i] * 3 + a] = pos[i * 3 + a];
+    out.push({ side: s, mirror, level, base, pos, nor: handNormals(pos, level, mirror), tris: level ? H.tris1 : H.tris0, nr: level ? M.nr1 : M.nr0, parent: s === 'l' ? H.triL : H.triR });
+  }
+  // the ring where hand and body meet shares the body's normals (no shading line around the forearm)
+  const inHand = new Set([...H.triL, ...H.triR]);
+  const rim = new Uint8Array(d.nb);
+  const bt = d.body.base;
+  for (let t = 0; t < bt.length / 3; t++) if (!inHand.has(t)) for (let k = 0; k < 3; k++) rim[bt[t * 3 + k]] = 1;
+  return { hands: out, inHand, rim };
+}
+function handSkin(d, base, w, ids, wts) {
+  // skin weights of a welded hand vertex (a midpoint averages its two ends, top 4 kept)
+  const { n0 } = HANDS.meta, { pairs } = HANDS.d;
+  const src = w < n0 ? [base[w]] : [base[pairs[(w - n0) * 2]], base[pairs[(w - n0) * 2 + 1]]];
+  const acc = new Map();
+  for (const b of src) for (let k = 0; k < 4; k++) { const v = d.skinW[b * 4 + k]; if (v) acc.set(d.skinI[b * 4 + k], (acc.get(d.skinI[b * 4 + k]) || 0) + v); }
+  const top = [...acc.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4);
+  const tot = top.reduce((s, e) => s + e[1], 0) || 1;
+  for (let k = 0; k < 4; k++) { ids[k] = top[k] ? top[k][0] : 0; wts[k] = top[k] ? top[k][1] / tot : 0; }
+}
+
 // ------------------------------------------------------------------------------------ build
 const personCache = new Map();
 
@@ -290,6 +383,7 @@ export function buildPerson(recipe) {
   const d = dec();
   const P = positions(recipe);
   const J = jointsOf(recipe);
+  const HD = HANDS.ready ? buildHands(P, J, recipe) : null;
   const chan = channels();
   const rects = MH.tex?.rects || {};
   // ---- parts to merge
@@ -318,9 +412,10 @@ export function buildPerson(recipe) {
   const nbv = B.rv.length;
   const keepTri = [];
   const ntri = B.tris.length / 3;
-  for (let t = 0; t < ntri; t++) if (!hide.has(t)) keepTri.push(t);
+  for (let t = 0; t < ntri; t++) if (!hide.has(t) && !(HD && HD.inHand.has(t))) keepTri.push(t);
   let total = nbv;
   for (const p of parts) total += p.px.nv;
+  if (HD) for (const h of HD.hands) total += h.nr;
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
   const si = new Uint16Array(total * 4), swt = new Float32Array(total * 4);
   const apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1);
@@ -365,8 +460,38 @@ export function buildPerson(recipe) {
     morphOf((ch) => { tmp[0] = ch[b * 3]; tmp[1] = ch[b * 3 + 1]; tmp[2] = ch[b * 3 + 2]; return tmp; }, i);
   }
   for (const t of keepTri) index.push(B.tris[t * 3], B.tris[t * 3 + 1], B.tris[t * 3 + 2]);
-  // ---- proxies
   let base = nbv;
+  // ---- scanned hands (own uvs on the hand atlas, flagged in the vertex mask)
+  if (HD) {
+    const H = HANDS.d, ids = [0, 0, 0, 0], wts = [0, 0, 0, 0], n0 = HANDS.meta.n0;
+    for (const h of HD.hands) {
+      for (let i = 0; i < h.nr; i++) {
+        const v = base + i, w = H.weld[i];
+        const a = w < n0 ? w : H.pairs[(w - n0) * 2], b = w < n0 ? w : H.pairs[(w - n0) * 2 + 1];
+        for (let k = 0; k < 3; k++) pos[v * 3 + k] = h.pos[w * 3 + k];
+        const ba = h.base[a] * 3, bb = h.base[b] * 3;
+        let nx = h.nor[w * 3], ny = h.nor[w * 3 + 1], nz = h.nor[w * 3 + 2];
+        if (HD.rim[h.base[a]] && HD.rim[h.base[b]]) {
+          nx = baseN[ba] + baseN[bb]; ny = baseN[ba + 1] + baseN[bb + 1]; nz = baseN[ba + 2] + baseN[bb + 2];
+          const l = Math.hypot(nx, ny, nz) || 1;
+          nx /= l; ny /= l; nz /= l;
+        }
+        nor[v * 3] = nx; nor[v * 3 + 1] = ny; nor[v * 3 + 2] = nz;
+        uv[v * 2] = H.uvf[i * 2]; uv[v * 2 + 1] = H.uvf[i * 2 + 1];
+        handSkin(d, h.base, w, ids, wts);
+        for (let k = 0; k < 4; k++) { si[v * 4 + k] = ids[k]; swt[v * 4 + k] = wts[k]; }
+        amask[v] = HAND_FLAG + (d.mask[h.base[a]] & d.mask[h.base[b]] & 8);
+      }
+      const T = h.tris, per = h.level ? 4 : 1;
+      for (let t = 0; t < T.length / 3; t++) {
+        if (hide.has(h.parent[Math.floor(t / per)])) continue;
+        const a = T[t * 3] + base, b = T[t * 3 + 1] + base, c = T[t * 3 + 2] + base;
+        if (h.mirror) index.push(a, c, b); else index.push(a, b, c);
+      }
+      base += h.nr;
+    }
+  }
+  // ---- proxies
   const eyeFit = (() => { const px = proxyData('eyes'); return px ? { px, p: fitProxy(px, P) } : null; })();
   let mouthStart = -1;
   const shellFirst = base;
@@ -374,9 +499,9 @@ export function buildPerson(recipe) {
     const px = pt.px;
     if (pt.mouth && mouthStart < 0) mouthStart = index.length;
     const fp = fitProxy(px, P);
-    if (isShell(pt.key)) enforceGap(fp, px, P, baseN, CLOTH_GAP);
+    if (isShell(pt.key)) { enforceGap(fp, px, P, baseN, CLOTH_GAP); flareCuffs(fp, J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, px, P, baseN); }
     const nn = normalsOf(fp, px.trisA, px.weld, px.nv);
-    const rect = pt.rect;
+    const rect = pt.rect, cuff = isShell(pt.key) ? cuffBones() : null;
     for (let i = 0; i < px.nv; i++) {
       const v = base + i;
       pos[v * 3] = fp[i * 3]; pos[v * 3 + 1] = fp[i * 3 + 1]; pos[v * 3 + 2] = fp[i * 3 + 2];
@@ -384,7 +509,7 @@ export function buildPerson(recipe) {
       let u = px.uvd[i * 2], w = px.uvd[i * 2 + 1];
       if (rect) { u = rect[0] + u * (rect[2] - rect[0]); w = rect[1] + w * (rect[3] - rect[1]); }
       uv[v * 2] = u; uv[v * 2 + 1] = w;
-      for (let k = 0; k < 4; k++) { si[v * 4 + k] = px.si[i * 4 + k]; swt[v * 4 + k] = px.sw[i * 4 + k] / 255; }
+      for (let k = 0; k < 4; k++) { si[v * 4 + k] = cuff ? cuff[px.si[i * 4 + k]] : px.si[i * 4 + k]; swt[v * 4 + k] = px.sw[i * 4 + k] / 255; }
       apart[v] = pt.part;
       // morph deltas through the binding (head proxies and shells near the face / neck)
       const a = px.bi[i * 3], b = px.bi[i * 3 + 1], c = px.bi[i * 3 + 2];
@@ -471,21 +596,29 @@ export function buildPerson(recipe) {
     const sl = fitSphere(bl, 1), sr = fitSphere(br, -1);
     eyeCenters = [sl ? sl.c : new THREE.Vector3(0.032, 0, 0), sr ? sr.c : new THREE.Vector3(-0.032, 0, 0)];
     if (sl) eyeRadius = sl.r;
-    // shrink each ball 1.5 % about its centre: the cornea sits a hair behind the lid skin (no z-fighting
-    // with the lids, no white rim poking through a closed blink)
+    // The MakeHuman eye is two shells: a clear cornea lens over the whole ball (its uv sits on a plain swatch
+    // in the corner of the map) and the painted ball with the iris behind it. Drawn opaque, the lens hid the
+    // iris and left every eye blank, so its triangles go; the ball is eased up to where the lens met the lids.
+    const lens = (i) => Math.hypot(px.uvd[i * 2] - 0.935, px.uvd[i * 2 + 1] - 0.067) < 0.085;
+    const ballTris = [];
+    for (let t = 0; t < px.trisA.length; t += 3) if (!(lens(px.trisA[t]) && lens(px.trisA[t + 1]) && lens(px.trisA[t + 2]))) ballTris.push(px.trisA[t], px.trisA[t + 1], px.trisA[t + 2]);
+    const eyeNor = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const c = fp[i * 3] >= 0 ? eyeCenters[0] : eyeCenters[1];
-      fp[i * 3] = c.x + (fp[i * 3] - c.x) * 0.985;
-      fp[i * 3 + 1] = c.y + (fp[i * 3 + 1] - c.y) * 0.985;
-      fp[i * 3 + 2] = c.z + (fp[i * 3 + 2] - c.z) * 0.985;
+      for (const [k, ck] of [[0, c.x], [1, c.y], [2, c.z]]) fp[i * 3 + k] = ck + (fp[i * 3 + k] - ck) * 1.006;
+      // smooth wet surface: the ball's own sphere, and over the iris the steeper bulge of the cornea
+      _p.set(fp[i * 3] - c.x, fp[i * 3 + 1] - c.y, fp[i * 3 + 2] - c.z);
+      const ax = Math.hypot(_p.x, _p.y) / eyeRadius, bulge = _p.z > 0 ? 1 - Math.min(1, Math.max(0, (ax - 0.36) / 0.16)) : 0;
+      _p.z -= eyeRadius * 0.42 * bulge * bulge * (3 - 2 * bulge);
+      _p.normalize().toArray(eyeNor, i * 3);
     }
     eyeGeo = new THREE.BufferGeometry();
     const uvE = new Float32Array(n * 2);
     for (let i = 0; i < n * 2; i++) uvE[i] = px.uvd[i];
     eyeGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3));
-    eyeGeo.setAttribute('normal', new THREE.BufferAttribute(normalsOf(fp, px.trisA, px.weld, n), 3));
+    eyeGeo.setAttribute('normal', new THREE.BufferAttribute(eyeNor, 3));
     eyeGeo.setAttribute('uv', new THREE.BufferAttribute(uvE, 2));
-    eyeGeo.setIndex(new THREE.BufferAttribute(Uint32Array.from(px.trisA), 1));
+    eyeGeo.setIndex(new THREE.BufferAttribute(Uint32Array.from(ballTris), 1));
     eyeGeo.userData.side = Float32Array.from({ length: n }, (_, i) => (fp[i * 3] >= 0 ? 1 : -1));
   }
   const L = MH.meta.landmarks;
@@ -551,13 +684,14 @@ export function personLod(person) {
   const N = baseNormals(person.P);
   for (const pt of parts) {
     const fp = fitProxy(pt.px, person.P);
-    if (isShell(pt.key)) enforceGap(fp, pt.px, person.P, N, CLOTH_GAP);
+    if (isShell(pt.key)) { enforceGap(fp, pt.px, person.P, N, CLOTH_GAP); flareCuffs(fp, person.J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, pt.px, person.P, N); }
+    const cuff = isShell(pt.key) ? cuffBones() : null;
     const nn = normalsOf(fp, pt.px.trisA, pt.px.weld, pt.px.nv);
     pos.set(fp, base * 3);
     nor.set(nn, base * 3);
     for (let i = 0; i < pt.px.nv; i++) {
       uv[(base + i) * 2] = pt.px.uvd[i * 2]; uv[(base + i) * 2 + 1] = pt.px.uvd[i * 2 + 1];
-      for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = pt.px.si[i * 4 + k]; swt[(base + i) * 4 + k] = pt.px.sw[i * 4 + k] / 255; }
+      for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = cuff ? cuff[pt.px.si[i * 4 + k]] : pt.px.si[i * 4 + k]; swt[(base + i) * 4 + k] = pt.px.sw[i * 4 + k] / 255; }
       apart[base + i] = pt.part;
     }
     for (let k = 0; k < pt.px.trisA.length; k++) index.push(pt.px.trisA[k] + base);

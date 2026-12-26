@@ -1,5 +1,5 @@
-// The gigantic ghostly hand at ศาลเจ้ามารวย: a sculpted, skinned forearm + hand (×2.5–4.5) that
-// rises out of the ground mist with twitching, hyper-extended fingers, then closes around a person
+// The gigantic ghostly hand at ศาลเจ้ามารวย: a real scanned hand, starved, elongated and re-sculpted
+// (public/assets/creatures/giantHand.glb, ×2.5–4.5), that rises out of the ground mist with twitching, hyper-extended fingers, then closes around a person
 // (or the taxi) and drags it down into the fog. Also used by A's menu incident.
 //   const h = createGiantHand({ scale: 3.2 }); scene.add(h.root); h.root.position.copy(ground);
 //   await h.rise(4); await h.grab(person.root, { height: 1.7 }); // grab sinks back by default
@@ -8,7 +8,7 @@ import { audio } from '../audio/index.js';
 import { lightPool, particles, postfx } from '../render/index.js';
 import { cameraRig } from '../core/CameraRig.js';
 import { engine } from '../core/Engine.js';
-import { HandRig } from './hand.js';
+import { GlbHandRig } from './hand.js';
 import { Entity, animate, sleep, easeOut, easeIn, easeInOut, noise, worldPos, clamp } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -18,10 +18,7 @@ export class GiantHand extends Entity {
     super('giantHand');
     this.S = opts.scale ?? 3.2;
     this.forearm = 2.6;
-    this.hand = new HandRig({
-      shape: { fingerScale: 1.32, bony: 0.8, nails: 0.17, forearm: this.forearm, thickness: 0.88, cell: opts.cell ?? 0.026 },
-      pale: 0.55, rim: 0.55, emissive: opts.emissive ?? 0x0e1a15, twitch: 0.45, detailScale: 2.4, bump: 1.4,
-    });
+    this.hand = new GlbHandRig({ twitch: 0.45 });
     this.pivot = new THREE.Group();
     this.pivot.name = 'giantHandPivot';
     this.root.add(this.pivot);
@@ -34,11 +31,11 @@ export class GiantHand extends Entity {
     this.risen = 0;
     this.held = null;
     this.tremor = 1;
-    // a cold, sickly light cupped in the palm (the fog glows around it)
+    // a weak, dirty-warm light cupped in the palm: just enough to read the creases (the fog glows around it)
     this.lightAnchor = new THREE.Object3D();
     this.lightAnchor.position.set(0, 0.55, 0.9);
     this.hand.b.wrist.add(this.lightAnchor);
-    this.light = opts.light === false ? null : lightPool.add({ object: this.lightAnchor, color: opts.lightColor ?? 0x9cc4b0, intensity: 0, distance: 6 * this.S, decay: 1.6, flicker: 'none', glow: false, priority: 4 });
+    this.light = opts.light === false ? null : lightPool.add({ object: this.lightAnchor, color: opts.lightColor ?? 0xc9b48c, intensity: 0, distance: 6 * this.S, decay: 1.6, flicker: 'none', glow: false, priority: 4 });
     this.mist = null;
     this._rumble = null;
     this.hand.mesh.visible = false;
@@ -219,9 +216,7 @@ export class GiantHand extends Entity {
   dispose() {
     this._stopFx();
     this.light?.remove();
-    this.hand.rig.skeleton.dispose();
-    this.hand.material.dispose();
-    this._keep = new Set([this.hand.mesh.geometry]);
+    this.hand.dispose();
     super.dispose();
   }
 }

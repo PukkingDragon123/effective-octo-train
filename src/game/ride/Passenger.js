@@ -14,6 +14,7 @@
 // death cinematics (setGore / setGhost).
 import { pickupLandmark } from './pickup.js';
 import * as THREE from 'three';
+import { setLock } from '../systems/CabControls.js';
 import { g } from '../context.js';
 import { createHumanoid } from '../../characters/index.js';
 import { LAYERS } from '../../core/layers.js';
@@ -234,6 +235,7 @@ export class Passenger {
     await this._walk(this.doorOutside(new THREE.Vector3()), 6);
     if (h.disposed) return;
     if (this.reflection === 'only') g.audio?.play?.('door_open', { object: t.anchors['door' + this.doorId.toUpperCase()], volume: 0.4, rate: 0.85 });
+    setLock(false); // (locked doors open for a fare)
     await t.openDoor(this.doorId, 1, this.reflection === 'only' ? 1.6 : 0.8);
     if (h.disposed) return;
     await new Promise((r) => setTimeout(r, 450));
@@ -263,6 +265,7 @@ export class Passenger {
     const h = this.humanoid;
     if (!h || h.disposed) return;
     this.leanIn(0);
+    setLock(false);
     await t.openDoor(this.doorId, 1, 0.8);
     if (h.disposed) return;
     t.setSeatWeight(this.seatId, 0);

@@ -383,6 +383,7 @@
 .dlb-ctl__none { display: inline-flex; align-items: center; }
 .dlb-row.is-ctl .dlb-row__ctl { gap: 18px; }
 .dlb-row.is-ctl .dlb-row__label .th { font-size: 16px; }
+.dlb-row.is-key { cursor: pointer; }
 .dlb-subpreview { margin: 24px 0 6px; padding: 24px 0 12px; text-align: center; position: relative; }
 .dlb-subpreview::before { content: ''; position: absolute; left: 10%; right: 10%; top: 0; height: 1px; background: var(--metal-c); opacity: 0.6; }
 .dlb-subpreview .dlb-sub { position: relative; left: auto; opacity: 1; transform: none; margin: 0 auto; }

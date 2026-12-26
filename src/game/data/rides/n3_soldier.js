@@ -21,7 +21,7 @@ export const RIDE_SOLDIER = {
     extra: ['His boots leave wet prints that do not dry.', 'Mentions a radio show that ended forty years ago.'],
   },
   specialRules: [{ rule: 'r3', lookBack: 'warn', note: 'He sits right behind you.' }, { rule: 'r6', note: 'If he asks for the radio off, turn it off.' }],
-  encounters: [{ id: 'krasue', at: 0.5, optional: true }],
+  encounters: [] /* its monster: data/monsters.js */,
   deathOnWrong: 'dragBack',
   memoryHooks: [],
   pacing: { cruiseKmh: 42, minSeconds: 380, stretch: 'fog' },
@@ -31,6 +31,7 @@ export const RIDE_SOLDIER = {
     greet: [P('ขอบคุณครับพี่ เดินมาตั้งแต่สะพานแล้ว', 'Thank you, sir. I’ve walked from the bridge.'), P('รองเท้าเปียกหมดเลย ขอโทษนะครับ', 'My boots are soaked, sorry.')],
     destination: [P('ค่ายอยู่หลังเขาครับ เลยศาลไปทางซ้าย', 'The camp’s behind the hill. Past the shrine, on the left.')],
     beats: [
+      { id: 'krasue', trigger: { type: 'event', event: 'encounterEnd:krasue' }, lines: [P('ที่ค่ายเรียกว่าไฟผีครับ เห็นทีไรก็รีบดับบุหรี่กันหมด', 'At the camp we called them ghost lights. Everyone put out his cigarette when one came by.')] },
       {
         id: 'home', trigger: { type: 'progress', at: 0.2 },
         lines: [P('พี่มาจากกรุงเทพฯ เหรอครับ', 'Are you from Bangkok?'), C([O('yes', 'ครับ เพิ่งกลับมา', 'Yes, just came back.'), O('here', 'บ้านผมอยู่แถวนี้', 'I’m from round here.'), SIL()], {

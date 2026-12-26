@@ -22,7 +22,7 @@ export const RIDE_KAEW = {
     extra: ['Her watch stopped at 02:14.', 'Talks of the ward that burned down as if it were open tonight.'],
   },
   specialRules: [{ rule: 'r4', note: 'No reflection: do not look at her face.' }, { rule: 'r3', lookBack: 'warn' }],
-  encounters: [{ id: 'krahang', at: 0.6, optional: true }],
+  encounters: [] /* its monster: data/monsters.js */,
   deathOnWrong: 'dragBack',
   memoryHooks: [],
   pacing: { cruiseKmh: 42, minSeconds: 390, stretch: 'mist' },
@@ -35,6 +35,7 @@ export const RIDE_KAEW = {
     ],
     destination: [P('ไปตึกเก่านะคะ ทางเข้าด้านหลัง', 'The old wing, please. The back entrance.')],
     beats: [
+      { id: 'pret', trigger: { type: 'event', event: 'encounterEnd:pret' }, lines: [P('เขาร้องเพราะหิวน่ะค่ะ… น่าสงสาร', 'He cries because he is hungry… poor thing.', { emotion: 'sad' }), P('คนไข้ตึกสามบางคนก็ร้องแบบนี้', 'Some of my patients in ward three cry just like that.')] },
       {
         id: 'watch', trigger: { type: 'progress', at: 0.2 },
         lines: [P('นาฬิกาดิฉันตายอีกแล้ว ตีสองสิบสี่', 'My watch has stopped again. Two-fourteen.'), C([O('time', 'ตอนนี้สี่ทุ่มครึ่งครับ', 'It’s half past ten.'), O('ok', 'เดี๋ยวก็เดินเองครับ', 'It’ll start again.'), SIL()], {

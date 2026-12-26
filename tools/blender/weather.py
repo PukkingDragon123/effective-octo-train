@@ -23,6 +23,7 @@ from vlib import log
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 TEX = os.path.join(REPO, 'public', 'assets', 'textures')
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 # export material -> source (build) materials. Atlas-less ones carry plain PBR values.
 EXPORT = {
@@ -33,7 +34,8 @@ EXPORT = {
     'lens': dict(src=['lens_clear', 'lens_red', 'lens_amber'], alpha=0.82),
     'sign_lamp': dict(src=['sign_panel', 'sign_text']),
     'plastic_dash': dict(src=['plastic_dash', 'plastic_trim']),
-    'fabric_carpet': dict(src=['fabric_headliner', 'carpet']),
+    'cloth_headliner': dict(src=['fabric_headliner']),
+    'carpet_floor': dict(src=['carpet']),
     'vinyl_seat': dict(src=['vinyl_seat', 'wood_beads']),
     'glass': dict(src=['glass'], plain=((0.62, 0.70, 0.68), 0.05, 0.0), alpha=0.25),
     # keep_uv: a white 8 px occlusion texture keeps TEXCOORD_0 through gltfpack (the game paints
@@ -317,6 +319,7 @@ class Painter:
         # headliner: keep the stains / water rings, drop the weave (it aliases into big diamonds)
         self.t_head = photo('vehicle/headliner.webp', 96)
         self.t_carpet = photo('vehicle/carpet.webp', s)
+        self.t_hide = photo(os.path.join(HERE, 'assets', 'leather033c_color.jpg'), 512)
         up = self.t_paint_y[int(512 * 0.3):]
         self.paint_mean = float(lum(up.reshape(-1, 3)).mean())
 
@@ -498,7 +501,7 @@ class Painter:
         n = len(P)
         T = tri(self.t_dash, P, N, 0.35)
         lt = np.clip(lum(T) / max(float(lum(T).mean()), 1e-3), 0.6, 1.5)
-        base = [0.40, 0.375, 0.33] if trim else [0.105, 0.10, 0.093]
+        base = [0.36, 0.335, 0.295] if trim else [0.150, 0.143, 0.134]
         col = np.tile(np.array(base, np.float32), (n, 1)) * (0.82 + 0.18 * lt)[:, None]
         if trim:  # tan trim: nicotine-yellowed, greasy where hands grab the pillars
             col = mix(col, col * np.array([0.92, 0.84, 0.66], np.float32), 0.3 + 0.4 * fbm(P, 3, 3, seed=66))
@@ -507,7 +510,7 @@ class Painter:
         rough = 0.68 + 0.06 * lt
         # sun-bleached, dusty dash top and parcel-shelf-facing surfaces
         sun = sstep(0.4, 0.85, up) * sstep(0.62, 0.8, z) * (0.55 + 0.45 * fbm(P, 5, 3, seed=61))
-        col = mix(col, np.array([0.21, 0.195, 0.175], np.float32), sun * 0.75)
+        col = mix(col, np.array([0.255, 0.238, 0.215], np.float32), sun * 0.7)
         rough = rough + sun * 0.15
         # cracked dash top (branching dark hairlines, worst on the passenger side and near the screen)
         if self.ctx.dash is not None:
@@ -570,25 +573,28 @@ class Painter:
             col = mix(col, col * 0.4, crack)
             rough = 0.5 + 0.3 * wear + tear * 0.4
         else:
-            # woven seat fabric (grey-blue), worn pale on the bolsters and the cushion centres
-            T = tri(self.t_seat, P, N, 0.32)
-            lt = np.clip(lum(T) / max(float(lum(T).mean()), 1e-3), 0.55, 1.6)
-            seatc = np.array([0.23, 0.25, 0.29], np.float32)
-            col = mix(seatc * lt[:, None], T * 0.9, 0.25)
+            # aftermarket vinyl covers: oxblood-brown, cracked and rubbed pale where people sit and
+            # slide in; the crack pattern itself is the runtime detail scan (cabinDetail)
+            T = tri(self.t_hide, P, N, 0.62)
+            lt = np.clip(lum(T) / max(float(lum(T).mean()), 1e-3), 0.6, 1.7)
+            hide = np.array([0.262, 0.178, 0.126], np.float32)
+            col = hide * (0.80 + 0.20 * lt)[:, None]
+            col *= (0.90 + 0.20 * fbm(P, 3.2, 4, seed=88))[:, None]
             wz = np.zeros(n, np.float32)
             for (sx, sy, sz) in self.ctx.seat_centres:
                 d2 = ((P[:, 0] - sx) / 0.17) ** 2 + ((P[:, 1] - sy) / 0.2) ** 2 + ((P[:, 2] - sz) / 0.25) ** 2
                 wz = np.maximum(wz, np.exp(-d2))
             conv = E * sstep(0.65, 0.95, C)
-            wear = np.clip(conv * 0.9 + wz * sstep(0.35, 0.7, fbm(P, 8, 3, seed=84)) * 1.2, 0, 1)
-            col = mix(col, lum(col)[:, None] * 1.3 + 0.07, wear * 0.7)
-            stain = sstep(0.68, 0.76, fbm(P, 5, 4, seed=85))
-            col = mix(col, col * np.array([0.62, 0.55, 0.45], np.float32), stain * 0.6)
-            pill = sstep(0.75, 0.9, fbm(P, 160, 2, seed=86)) * wear
-            col = mix(col, col * 1.25 + 0.04, pill * 0.5)
-            rough = 0.9 - wear * 0.12
-        col = mix(col, col * 0.5, (1 - C) * 0.7)
-        col *= (0.72 + 0.28 * AO)[:, None]
+            wear = np.clip(conv * 0.9 + wz * (0.35 + 0.35 * sstep(0.3, 0.75, fbm(P, 6, 3, seed=84))), 0, 1)
+            col = mix(col, np.array([0.40, 0.305, 0.235], np.float32), wear * 0.5)
+            # splits along the bolsters showing dirty yellow foam
+            split = sstep(0.984, 0.996, ridge(fbm(P, (5, 7, 5), 3, seed=89))) * sstep(0.35, 0.7, conv + wz * 0.5)
+            col = mix(col, np.array([0.55, 0.45, 0.27], np.float32), split * 0.85)
+            stain = sstep(0.66, 0.78, fbm(P, 5, 4, seed=85))
+            col = mix(col, col * np.array([0.62, 0.56, 0.50], np.float32), stain * 0.65)
+            rough = 0.50 + 0.16 * fbm(P, 9, 3, seed=87) + 0.12 * stain - 0.08 * wear + split * 0.35
+        col = mix(col, col * 0.38, (1 - C) * 0.85)
+        col *= (0.66 + 0.34 * AO)[:, None]
         return col, np.clip(rough, 0.2, 1), np.zeros(n, np.float32)
 
     def beads(self, P, N, M):

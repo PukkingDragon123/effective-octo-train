@@ -1,10 +1,10 @@
 // World sandbox: builds the full world and frames a spot on the road network.
 // Params: u (0..1 along spline), spline (main|ghost|human|spur), hour (21..30), cam (drive|side|aerial|walk),
-//   headlights=1, look (deg, + = left), pitch (deg), fov, lat (camera lateral override), h (height override),
+//   headlights=1, beam=high, look (deg, + = left), pitch (deg), fov, lat (camera lateral override), h (height override),
 //   forest=0 / props=0 to skip, density, rain (0..1), fog, wet
 import * as THREE from 'three';
 import { World } from '../world/World.js';
-import { sky, postfx, GLOBAL_UNIFORMS } from '../render/index.js';
+import { sky, postfx, GLOBAL_UNIFORMS, setHeadlightBeam } from '../render/index.js';
 import { LAYOUT } from '../world/layout.js';
 import { preloadTextures } from '../textures/index.js';
 
@@ -82,23 +82,23 @@ export default async function (ctx) {
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       const centre = eye.position.clone().addScaledVector(fwd, 2.1).addScaledVector(right, -0.36);
       centre.y -= 0.5;
-      for (const sx of [-0.62, 0.62]) {
-        const base = centre.clone().addScaledVector(right, sx);
-        const spot = new THREE.SpotLight(0xfff0d2, get('hl', 160), 95, 0.72, 0.5, 1.25);
-        spot.position.copy(base);
-        spot.target.position.copy(base).addScaledVector(fwd, 30).addScaledVector(right, sx * 0.4);
-        spot.target.position.y -= 1.9;
-        spot.castShadow = sx > 0 && !!settings.get('shadows');
-        spot.shadow.mapSize.set(1024, 1024);
-        spot.shadow.camera.near = 0.5;
-        spot.shadow.camera.far = 70;
-        spot.shadow.bias = -0.0004;
-        engine.scene.add(spot, spot.target);
-        spots.push(spot);
-      }
+      // the taxi's own lamp pair (src/vehicle/Lights.js): low beam, or beam=high
+      const high = o.beam === 'high' ? 1 : 0;
+      const spot = setHeadlightBeam(new THREE.SpotLight(0xffdcae, high ? 2100 : 900, high ? 150 : 90), high);
+      spot.position.copy(centre);
+      spot.target.position.copy(centre).addScaledVector(fwd, 16);
+      spot.castShadow = !!settings.get('shadows');
+      spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.camera.near = 0.5;
+      spot.shadow.camera.far = 70;
+      spot.shadow.bias = -0.0004;
+      engine.scene.add(spot, spot.target);
+      spots.push(spot);
       GLOBAL_UNIFORMS.uHeadlightPos.value.copy(centre);
-      GLOBAL_UNIFORMS.uHeadlightDir.value.copy(fwd).multiplyScalar(30).add(new THREE.Vector3(0, -1.9, 0)).normalize();
+      GLOBAL_UNIFORMS.uHeadlightDir.value.copy(fwd);
       GLOBAL_UNIFORMS.uHeadlightOn.value = 1;
+      GLOBAL_UNIFORMS.uHeadlightHigh.value = high;
+      GLOBAL_UNIFORMS.uHeadlightCone.value.set(Math.cos(high ? 0.36 : 0.48), Math.cos(high ? 0.12 : 0.2), high ? 70 : 46, 8);
     }
     world.update(0.016, eye.position);
   };

@@ -14,6 +14,8 @@ import { jossPaper, card, findPrint, litter } from './lib/print.js';
 import { deityHeadGeo, deityBodyGeo, lionGeo } from './lib/figures.js';
 import { chineseRoof } from './shrines.js';
 import { hangCloth } from './lib/cloth.js';
+import { hasBuilding } from './lib/buildings.js';
+import { modelledMaRuay, bulbString } from './maruayModelled.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function anchor(parent, name, x, y, z, yaw = 0) {
@@ -62,11 +64,12 @@ export function createLanternString(a, b, opts = {}) {
   const group = new THREE.Group();
   group.name = 'lanternString';
   const k = new Kit(opts.seed ?? 1, { grime: 0, vary: 0.15 });
-  const centres = lanternString(k, a, b, opts);
+  const bulbs = !opts.white && hasBuilding('maruay'); // the Thai shrine hangs bare warm bulbs, not red lanterns
+  const centres = (bulbs ? bulbString : lanternString)(k, a, b, opts);
   group.add(k.build({ name: 'lanternString', shadows: false }));
   const lanternAnchors = centres.map((c, i) => anchor(group, 'lantern' + i, c.x, c.y, c.z));
   const every = opts.lightEvery ?? 3;
-  const lights = lanternAnchors.filter((_, i) => i % every === 1).map((a) => lightSpec(opts.white ? 'lantern_white' : 'lantern', a));
+  const lights = lanternAnchors.filter((_, i) => i % every === 1).map((a) => (bulbs ? lightSpec('lantern_white', a, { color: 0xffbe78, intensity: 2.0, distance: 6 }) : lightSpec(opts.white ? 'lantern_white' : 'lantern', a)));
   return { object: group, lanternAnchors, lights };
 }
 
@@ -157,7 +160,7 @@ const _gold = new THREE.Color(GOLD);
 // ---------------------------------------------------------------------------
 // Signposts at the Y
 // ---------------------------------------------------------------------------
-function forkSignpost(k, p, side, rng) {
+export function forkSignpost(k, p, side, rng) {
   // weathered old wooden post with an arrow board pointing toward its road
   k.at(p, (rng() - 0.5) * 0.12, null, () => {
     const lean = [(rng() - 0.5) * 0.06, 0, side * 0.04];
@@ -186,6 +189,7 @@ function forkSignpost(k, p, side, rng) {
  *      footprint:{x,z,hx,hz} (area the roads must avoid) }
  */
 export function createShrineMaRuay(opts = {}) {
+  if (hasBuilding('maruay')) return modelledMaRuay(opts);
   const seed = opts.seed ?? 9;
   const rng = makeRng(seed * 131 + 7);
   const SB = opts.setback ?? 14;

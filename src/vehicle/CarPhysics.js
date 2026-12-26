@@ -267,18 +267,22 @@ export class CarPhysics {
 
     // ---- poles, walls, big trees (the world's solid colliders): no driving through them -----------
     if (speed > 0.4) {
-      const res = colliders.resolve(this.pos, 1.0);
-      if (res && res.isVector3) {
-        const push = Math.hypot(res.x - this.pos.x, res.z - this.pos.z);
-        if (push > 1e-3) {
-          this.pos.x = res.x;
-          this.pos.z = res.z;
-          const hitV = Math.abs(this.v);
-          this.v *= 0.35;
-          this.vLat *= 0.4;
-          if (this._collideCooldown <= 0 && hitV > 1.2) {
+      // resolve() moves the vector it is given, so remember where the car was
+      const px = this.pos.x, pz = this.pos.z;
+      colliders.resolve(this.pos, 1.0, this.pos.y, true); // guardrails are the wall above
+      const push = Math.hypot(this.pos.x - px, this.pos.z - pz);
+      if (push > 1e-3) {
+        // lose only the speed that points into the obstacle: head-on stops the car, a graze slides along
+        const nx = (this.pos.x - px) / push, nz = (this.pos.z - pz) / push;
+        const nF = nx * fw.x + nz * fw.z, nR = nx * _r.x + nz * _r.z;
+        const into = -(this.v * nF + this.vLat * nR);
+        if (into > 0) {
+          const along = Math.abs(this.v);
+          this.v += into * nF;
+          this.vLat += into * nR;
+          if (this._collideCooldown <= 0 && into > 1.2) {
             this._collideCooldown = 0.6;
-            this.onCollision?.({ impulse: hitV * mass, point: this.pos.clone().addScaledVector(fw, 2.1).setY(this.groundY + 0.5), speed: hitV, solid: true, along: hitV });
+            this.onCollision?.({ impulse: into * mass, point: this.pos.clone().addScaledVector(fw, 2.1).setY(this.groundY + 0.5), speed: into, solid: true, along });
           }
         }
       }

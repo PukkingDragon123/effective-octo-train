@@ -41,7 +41,6 @@ float wRoadPuddle = 0.0;
 float wRoadMark = 0.0;
 float wRoadPatch = 0.0;
 float wRoadPot = 0.0;
-float wRoadLeaf = 0.0;
 ${GLSL_HASH}
 `;
 
@@ -147,35 +146,6 @@ const ROAD_ALBEDO = /* glsl */ `
   col = mix(col, vec3(0.045, 0.038, 0.026) * (0.8 + nB.g * 0.5), edgeDirt * 0.62);
   col = mix(col, vec3(0.035, 0.05, 0.02), edgeDirt * edgeMoss * smoothstep(0.55, 0.8, nA.a + nB.r * 0.3) * 0.7);
 
-  // ---- fallen leaves and twigs (two jittered layers), denser near the edges
-  {
-    float dens0 = mix(0.07, 0.6, smoothstep(hw - 1.8, hw - 0.2, aLat)) * (0.35 + 1.1 * nA.g);
-    for (int L = 0; L < 2; L++) {
-      float sc = L == 0 ? 2.2 : 3.4;
-      vec2 gp = vec2(lat, s) * sc + float(L) * 7.31;
-      vec2 cell = floor(gp);
-      vec2 f = fract(gp) - 0.5;
-      vec2 h = wHash22(cell + 13.0 + float(L) * 3.0);
-      if (h.x < dens0 * (L == 0 ? 0.7 : 1.0)) {
-        float a = h.y * 6.2832;
-        vec2 o = (wHash22(cell + 71.0) - 0.5) * 0.3;
-        vec2 q = f - o;
-        q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
-        float len = mix(0.2, 0.36, wHash12(cell + 5.0));
-        vec2 qq = q / vec2(len * 0.36, len);
-        float tip = 1.0 - 0.35 * clamp(qq.y, 0.0, 1.0);
-        float d = length(vec2(qq.x / tip, qq.y));
-        float m = 1.0 - smoothstep(0.82, 1.0, d);
-        float hc = wHash12(cell + 29.0);
-        vec3 lc = hc < 0.45 ? vec3(0.16, 0.085, 0.03) : hc < 0.75 ? vec3(0.25, 0.17, 0.05) : hc < 0.9 ? vec3(0.06, 0.08, 0.025) : vec3(0.1, 0.05, 0.03);
-        lc *= 0.75 + 0.5 * wHash12(cell + 3.0);
-        lc *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.05, abs(q.x))); // midrib
-        col = mix(col, lc, m * 0.92);
-        wRoadLeaf = max(wRoadLeaf, m);
-      }
-    }
-  }
-
   // ---- puddles: in ruts, at the crowned edges and in potholes
   {
     float pm = texture2D(wPuddleTex, vec2(lat * 0.105 + 0.31, s * 0.043)).r;
@@ -183,7 +153,7 @@ const ROAD_ALBEDO = /* glsl */ `
     float prof = 0.42 + 0.5 * smoothstep(hw - 1.5, hw - 0.4, aLat) + 0.28 * rut;
     float pv = max(pm, pm2 * 0.92) * prof + wRoadPot * 0.95;
     float thr = mix(0.86, 0.5, clamp(wWetness, 0.0, 1.0));
-    wRoadPuddle = smoothstep(thr, thr + 0.05, pv) * step(0.03, wWetness) * (1.0 - wRoadLeaf * 0.6);
+    wRoadPuddle = smoothstep(thr, thr + 0.05, pv) * step(0.03, wWetness);
     col = mix(col, col * 0.22 + vec3(0.002, 0.003, 0.004), wRoadPuddle);
   }
   diffuseColor.rgb = col;
@@ -193,7 +163,6 @@ const ROAD_ALBEDO = /* glsl */ `
 const ROAD_ROUGH = /* glsl */ `
 roughnessFactor = mix(roughnessFactor, 0.5, wRoadPatch * 0.6);
 roughnessFactor = mix(roughnessFactor, 0.6, wRoadMark);
-roughnessFactor = mix(roughnessFactor, 0.85, wRoadLeaf);
 roughnessFactor *= 1.0 - clamp(wWetness, 0.0, 1.0) * 0.3;
 roughnessFactor = mix(roughnessFactor, 0.03, wRoadPuddle);
 `;
@@ -267,10 +236,16 @@ varying vec3 vTerN;
 const TER_FRAG_DECL = /* glsl */ `
 uniform sampler2D wNoiseTex;
 uniform sampler2D tSoil;
+uniform sampler2D tSoilN;
 uniform sampler2D tLitter;
+uniform sampler2D tLitterN;
 uniform sampler2D tMoss;
 uniform sampler2D tGravel;
+uniform sampler2D tGravelN;
 uniform sampler2D tRock;
+uniform sampler2D tRockN;
+uniform sampler2D tPuddle;
+uniform vec3 wFogColor;
 uniform float wWetness;
 varying vec4 vTer;
 varying vec3 vTerW;
@@ -278,62 +253,128 @@ varying vec3 vTerN;
 float wTerWet = 0.0;
 float wTerRock = 0.0;
 float wTerGravel = 0.0;
+float wTerPool = 0.0;
+vec3 wTerBump = vec3(0.0);
+vec3 wdx, wdy;
+// flat ground: one projection from above; banks: blended side projections (no stretched soil)
+vec3 terTri(sampler2D t, float s, vec3 w) {
+  vec3 p = vTerW * s, dx = wdx * s, dy = wdy * s, c = vec3(0.0);
+  if (w.y > 0.02) c += textureGrad(t, p.xz, dx.xz, dy.xz).rgb * w.y;
+  if (w.x > 0.02) c += textureGrad(t, p.zy, dx.zy, dy.zy).rgb * w.x;
+  if (w.z > 0.02) c += textureGrad(t, p.xy, dx.xy, dy.xy).rgb * w.z;
+  return c;
+}
+// tangent-space normal detail of the three projections as a world-space offset
+vec3 terTriN(sampler2D t, float s, vec3 w) {
+  vec3 p = vTerW * s, dx = wdx * s, dy = wdy * s, c = vec3(0.0);
+  if (w.y > 0.02) { vec2 q = textureGrad(t, p.xz, dx.xz, dy.xz).xy * 2.0 - 1.0; c += vec3(q.x, 0.0, q.y) * w.y; }
+  if (w.x > 0.02) { vec2 q = textureGrad(t, p.zy, dx.zy, dy.zy).xy * 2.0 - 1.0; c += vec3(0.0, q.y, q.x) * w.x; }
+  if (w.z > 0.02) { vec2 q = textureGrad(t, p.xy, dx.xy, dy.xy).xy * 2.0 - 1.0; c += vec3(q.x, q.y, 0.0) * w.z; }
+  return c;
+}
+float terLum(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }
 `;
 const TER_ALBEDO = /* glsl */ `
 {
   vec3 wp = vTerW;
   vec3 n = normalize(vTerN);
+  wdx = dFdx(wp);
+  wdy = dFdy(wp);
   float e = vTer.x * 30.0;
   float pad = vTer.y;
   float wet = vTer.z;
   vec4 nz = texture2D(wNoiseTex, wp.xz * 0.011);
   vec4 nz2 = texture2D(wNoiseTex, wp.xz * 0.06 + 0.3);
-  vec3 soil = texture2D(tSoil, wp.xz * 0.31).rgb;
-  vec3 litter = texture2D(tLitter, wp.xz * 0.27 + vec2(0.13, 0.71)).rgb;
-  vec3 moss = texture2D(tMoss, wp.xz * 0.19).rgb;
-  vec3 gravel = texture2D(tGravel, wp.xz * 0.42).rgb;
-  vec3 bw = pow(abs(n), vec3(4.0));
+  vec4 nz3 = texture2D(wNoiseTex, wp.xz * 0.31 + 0.7);
+  vec3 bw = pow(abs(n), vec3(6.0));
   bw /= (bw.x + bw.y + bw.z);
-  vec3 rock = texture2D(tRock, wp.zy * 0.15).rgb * bw.x + texture2D(tRock, wp.xz * 0.15).rgb * bw.y + texture2D(tRock, wp.xy * 0.15).rgb * bw.z;
   float slope = 1.0 - n.y;
-  vec3 col = mix(soil, litter, smoothstep(0.3, 0.62, nz.g * 0.8 + nz2.r * 0.35 + smoothstep(1.5, 7.0, e) * 0.25));
-  col = mix(col, moss, smoothstep(0.58, 0.82, nz2.b * 0.7 + nz.r * 0.45) * 0.85);
-  // shoulder: compacted gravel and mud, ragged boundary into the litter
-  float sh = 1.0 - smoothstep(0.7, 1.7, e + (nz2.r - 0.5) * 1.1 + (nz2.a - 0.5) * 0.5);
+  vec3 soil = terTri(tSoil, 0.37, bw);
+  vec3 bump = terTriN(tSoilN, 0.37, bw) * 1.1;
+  vec3 col = soil * mix(0.72, 1.12, nz2.g) * mix(vec3(1.0), vec3(1.12, 0.95, 0.8), smoothstep(0.35, 0.75, nz.b)); // laterite tint in places
+
+  // leaf litter lies in drifts on the flatter ground; the drift edge follows the leaves themselves
+  vec2 lUv = wp.xz * 0.52 + vec2(0.13, 0.71);
+  vec3 litter = texture2D(tLitter, lUv).rgb;
+  float lm = nz.g * 0.55 + nz2.r * 0.45 + nz3.g * 0.2 + smoothstep(1.2, 5.0, e) * 0.3 - smoothstep(0.12, 0.4, slope) * 0.55 + (terLum(litter) - 0.1) * 1.4;
+  lm = smoothstep(0.58, 0.72, lm);
+  col = mix(col, litter * mix(0.7, 1.05, nz3.r), lm);
+  bump = mix(bump, vec3(texture2D(tLitterN, lUv).xy * 2.0 - 1.0, 0.0).xzy * 1.3, lm);
+
+  // moss in the shade, on damp banks: broken patches, muted
+  vec3 moss = texture2D(tMoss, wp.xz * 0.33).rgb;
+  float mm = smoothstep(0.62, 0.74, nz2.b * 0.6 + nz.r * 0.35 + nz3.b * 0.22 + smoothstep(0.1, 0.35, slope) * 0.08 + (terLum(moss) - 0.12) * 0.7) * (1.0 - lm * 0.6);
+  col = mix(col, moss * vec3(0.62, 0.58, 0.5), mm * 0.7);
+
+  // shoulder: compacted gravel worked into mud, ragged boundary into the soil
+  float sh = 1.0 - smoothstep(0.55, 1.75, e + (nz2.r - 0.5) * 1.5 + (nz3.g - 0.5) * 0.9);
   wTerGravel = sh;
-  vec3 mud = mix(soil * 0.7, vec3(0.05, 0.04, 0.03), 0.4);
-  col = mix(col, mix(gravel, mud, smoothstep(0.4, 0.8, nz2.g) * 0.6), sh);
-  // rock on cuttings / steep banks
-  float rockM = smoothstep(0.42, 0.62, slope + (nz2.g - 0.5) * 0.3);
+  vec3 gravel = texture2D(tGravel, wp.xz * 0.62).rgb;
+  float gm = smoothstep(0.42, 0.6, nz2.g * 0.55 + nz3.r * 0.35 + (terLum(gravel) - 0.15) * 0.9 + 0.08);
+  vec3 mud = soil * vec3(0.62, 0.56, 0.5);
+  vec3 shc = mix(mud, gravel * 0.8, gm);
+  vec2 gN = texture2D(tGravelN, wp.xz * 0.62).xy * 2.0 - 1.0;
+  col = mix(col, shc, sh);
+  bump = mix(bump, mix(bump * 0.7, vec3(gN.x, 0.0, gN.y) * 1.3, gm), sh);
+
+  // rock showing through on steep cuttings
+  float rockM = smoothstep(0.34, 0.5, slope + (nz2.g - 0.5) * 0.34 + (nz3.b - 0.5) * 0.12);
   wTerRock = rockM;
-  col = mix(col, rock * mix(vec3(1.0), vec3(0.82, 0.82, 0.78), smoothstep(0.5, 0.8, nz.b)), rockM);
+  if (rockM > 0.01) {
+    vec3 rock = terTri(tRock, 0.27, bw) * mix(vec3(1.0), vec3(0.8, 0.74, 0.66), nz.b);
+    col = mix(col, rock, rockM);
+    bump = mix(bump, terTriN(tRockN, 0.27, bw) * 1.4, rockM);
+  }
   // pads under set pieces
-  col = mix(col, mix(gravel, soil * 0.8, 0.3), clamp(pad * 1.5, 0.0, 1.0));
-  // wet ground near water and in ditches
-  wTerWet = wet;
-  col *= mix(1.0, 0.5, wet);
+  float pd = clamp(pad * 1.5, 0.0, 1.0);
+  col = mix(col, mix(gravel, soil * 0.8, 0.3), pd);
+  bump = mix(bump, vec3(gN.x, 0.0, gN.y), pd);
+
+  // water standing in the low spots of the verge, dark damp rims round it
+  float pool = texture2D(tPuddle, wp.xz * 0.083 + 0.21).r + (nz3.a - 0.5) * 0.12;
+  float near = (1.0 - smoothstep(2.2, 5.5, e)) * (1.0 - smoothstep(0.03, 0.12, slope)) * smoothstep(0.05, 0.4, wWetness) * (1.0 - pd * 0.6);
+  float damp = smoothstep(0.38, 0.62, pool) * near;
+  wTerPool = smoothstep(0.68, 0.73, pool) * near;
+  col *= mix(1.0, 0.5, max(wet, damp));
+  col = mix(col, col * 0.5, wTerPool);
+  wTerWet = max(wet, damp * 0.8);
+  // cavities of the photo read deeper under the low light
+  wTerBump = bump * (1.0 - wTerPool);
   diffuseColor.rgb = col;
 }
 `;
 const TER_ROUGH = /* glsl */ `
 roughnessFactor = mix(roughnessFactor, 0.96, wTerGravel * 0.6);
 roughnessFactor = mix(roughnessFactor, 0.78, wTerRock);
-roughnessFactor = mix(roughnessFactor, 0.25, wTerWet * 0.8);
+roughnessFactor = mix(roughnessFactor, 0.5, wTerWet * 0.8);
+roughnessFactor = mix(roughnessFactor, 0.05, wTerPool);
+`;
+const TER_NORMAL = /* glsl */ `
+{
+  float bk = 1.0 - smoothstep(35.0, 90.0, length(vViewPosition));
+  normal = normalize((viewMatrix * vec4(normalize(normalize(vTerN) + wTerBump * bk), 0.0)).xyz);
+}
 `;
 
 export function createTerrainMaterial() {
-  const m = paintedMaterial({ name: 'terrain', color: 0xffffff, roughness: 0.93, brush: 0.55, wet: 0.45, puddles: 0.25, moss: 0 });
+  const m = paintedMaterial({ name: 'terrain', color: 0xffffff, roughness: 0.93, brush: 0.2, wet: 0.45, puddles: 0, moss: 0 });
   const white = worldNoiseTexture();
   const t = {
     tSoil: texOr('soil', white),
+    tSoilN: texOr('soil_normal', white),
     tLitter: texOr('leaf_litter', texOr('soil', white)),
+    tLitterN: texOr('leaf_litter_normal', white),
     tMoss: texOr('moss', white),
     tGravel: texOr('gravel', texOr('soil', white)),
+    tGravelN: texOr('gravel_normal', white),
     tRock: texOr('rock', white),
+    tRockN: texOr('rock_normal', white),
+    tPuddle: texOr('puddle_mask', white),
   };
-  chainPatch(m, 'worldTerrain', (shader) => {
+  chainPatch(m, 'worldTerrain2', (shader) => {
     shader.uniforms.wNoiseTex = { value: worldNoiseTexture() };
     for (const [k, v] of Object.entries(t)) shader.uniforms[k] = { value: v };
+    shader.uniforms.wFogColor = U.uFogColor;
     shader.uniforms.wWetness = U.uWetness;
     let v = shader.vertexShader;
     v = inject(v, '#include <common>', TER_VERT_DECL);
@@ -343,6 +384,9 @@ export function createTerrainMaterial() {
     f = inject(f, '#include <common>', TER_FRAG_DECL);
     f = inject(f, ['#include <map_fragment>', '#include <color_fragment>'], TER_ALBEDO);
     f = inject(f, '#include <roughnessmap_fragment>', TER_ROUGH);
+    f = inject(f, '#include <normal_fragment_maps>', TER_NORMAL);
+    // standing water mirrors the fog and the sky glow, like the puddles on the road
+    f = inject(f, '#include <emissivemap_fragment>', '{ float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0); totalEmissiveRadiance += wFogColor * wTerPool * (0.1 + fr * 0.7); }');
     shader.fragmentShader = f;
   });
   return m;

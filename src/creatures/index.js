@@ -8,9 +8,9 @@
 //
 //   createYaiSpeed()     ยายสปีด: runAlongside(taxi, 'L'|'R', {along, lat}), setAlong(z), turnHead(on),
 //                        landOnHood(taxi), throwOff(taxi), passAndVanish(), stop(), setGaze(target)
-//   createKrasue()       กระสือ: floatTo(pos, speed) -> Promise, placeHead(pos), notice(target), setGlow(v), flee(dir)
+//   createKrasue()       กระสือ: floatTo(pos, speed) -> Promise, placeHead(pos), notice(target), setGlow(v), setHunger(k), sniff(), flee(dir)
 //   createKrahang()      กระหัง: flyPath(points, speed) -> Promise, vanish()
-//   createNangTani()     นางตานี: appear(), vanish(), gaze(target), beckon(target), setGlow(v)
+//   createNangTani()     นางตานี: appear(), vanish(), gaze(target), beckon(target), wai(), setWrong(k), setGlow(v)
 //   createWireCrawler()  crawlAlong(points, speed, {from, to}) -> Promise, vanish()
 //   createForestGiant()  walkPast(from, to, duration) -> Promise, catchLight(seconds), vanish()
 //   createGiantHand({scale})  rise(duration), grab(target, {height, from, lift, sink, humanoid}), sink(), release()
@@ -18,8 +18,14 @@
 //   createWindowGhost({spec}) perform(kind, opts): upsideDownHead fingersDoorFrame faceAgainstGlass roofCrawler
 //                        runBeside treeWatch standInRoad knockWindow; armThroughWindow(taxi, pane); stop()
 //   createFaceRat()      หนูผีหน้าคน: hideAt(taxi, 'footwell'|'headrest'), leapAt({hold, exit}), vanish()
-//   createPret()         เปรต (5 m hungry ghost): standAt(pos, face), lowerHead(target, {duration, dist}), raiseHead(),
+//   createPret()         เปรต (5.5 m hungry ghost): standAt(pos, face), lowerHead(target, {duration, dist}), raiseHead(),
 //                        whistle(), openMouth(k), setGhostMotion(name), lookAt(t), setOpacity(a), vanish(), headPosition
+// The seven monsters (docs/MONSTERS.md) are GLBs: `await preloadMonsters([id])` first; all of them have placeAt(pos, face),
+// setLod(), grabPose(k), headPosition, vanish().
+//   createSueaSaming()   เสือสมิง: setGait('idle'|'creep'|'walk'|'run', mps), stalkTo(pos, mps), charge(target, mps), setLit(on), flinch(k),
+//                        setEyeShine(k), call(s), roar(), pounce(), stand()       (full list at the top of SueaSaming.js)
+//   createKhwaiThanu()   ควายธนู: setGait('idle'|'walk'|'charge', mps), setEmber(k), paw(), toss(), chargeAt(point, mps), dodgeMiss(),
+//                        burst() -> Promise, collapse()                           (full list at the top of KhwaiThanu.js)
 //   createEgretFlock(n)  dawn egrets: takeOff(origin, dir)
 //   createAnimal('elephant'|'elephantCalf'|'dog', {tint, scale, groundFn})
 //                        walkTo(pos,{speed,gait}), followPath(points,{speed}), follow(leader, offset), chase(obj,
@@ -38,9 +44,11 @@ import { WindowGhost } from './WindowGhost.js';
 import { createAnimal, Quadruped, DOG_COATS, animalGeometry } from './Animals.js';
 import { createFaceRat, FaceRat, faceRatGeometry } from './FaceRat.js';
 import { Pret, pretGeometry, PRET_MOTIONS } from './Pret.js';
+import { SueaSaming } from './SueaSaming.js';
+import { KhwaiThanu } from './KhwaiThanu.js';
 import { createEgretFlock, EgretFlock, egretGeometry } from './Birds.js';
 import { HandRig, handGeometry } from './hand.js';
-import { organGeometries } from './Krasue.js';
+import { MonsterGLB, MONSTER_IDS, preloadMonsters, monsterReady } from './MonsterGLB.js';
 import { prebuildSculpts, nextSlice } from './sculpt.js';
 import { detailTextureAsync } from './skin.js';
 import { SPECS, human } from './humans.js';
@@ -82,6 +90,14 @@ export function createPhiTaiHong(opts = {}) {
 export function createPret(opts = {}) {
   return new Pret(opts);
 }
+/** เสือสมิง — the starved old man-eater with human hands and a human brow. */
+export function createSueaSaming(opts = {}) {
+  return new SueaSaming(opts);
+}
+/** ควายธนู — the sorcerer's buffalo of burnt bamboo, rattan and red thread with a fire inside. */
+export function createKhwaiThanu(opts = {}) {
+  return new KhwaiThanu(opts);
+}
 /** Generic window-scare puppet: a ghost humanoid driven by scripted procedural behaviours
  *  (upside-down head at windshield, fingers on the door frame, face pressed to glass, roof crawler). */
 export function createWindowGhost(opts = {}) {
@@ -97,13 +113,13 @@ export function createWindowGhost(opts = {}) {
  */
 export async function prewarmCreatures(kinds = ['hand', 'dog', 'rat', 'elephant', 'elephantCalf', 'egret', 'krasue']) {
   const geo = {
-    hand: () => handGeometry({ fingerScale: 1.32, bony: 0.8, nails: 0.17, forearm: 2.6, thickness: 0.88, cell: 0.026 }),
     dog: () => animalGeometry('dog'), elephant: () => animalGeometry('elephant'), elephantCalf: () => animalGeometry('elephantCalf'),
-    rat: () => faceRatGeometry(), egret: () => egretGeometry(), krasue: () => organGeometries(), pret: () => pretGeometry(),
+    rat: () => faceRatGeometry(), egret: () => egretGeometry(),
   };
-  const detail = { hand: ['ghostSkin'], dog: ['fur'], elephant: ['hide'], elephantCalf: ['hide'], rat: ['fur', 'ghostSkin'], krasue: ['organ'], pret: ['hide'] };
+  const detail = { dog: ['fur'], elephant: ['hide'], elephantCalf: ['hide'], rat: ['fur', 'ghostSkin'], };
   for (const k of kinds) {
     try {
+      if (k === 'hand' || MONSTER_IDS.includes(k)) await preloadMonsters([k === 'hand' ? 'giantHand' : k]); // modelled ones: just the file
       for (const d of detail[k] || []) await detailTextureAsync(d);
       if (geo[k]) await prebuildSculpts(geo[k]);
       await nextSlice();
@@ -122,6 +138,7 @@ export { paneFrame, panePoint, toBody, dirToBody, bodyOf, humanoidFacing };
 export { DynamicTube, Rope, tubeGeometry } from './util.js';
 export { createCoffin, createKrathong, createFloodWater } from './Ritual.js';
 export { breakPane, isPaneBroken, repairAllPanes, PaneBreak } from './Shatter.js';
-export { YaiSpeed, Krasue, Krahang, NangTani, WireCrawler, ForestGiant, GiantHand, PhiTaiHong, WindowGhost, Pret, pretGeometry, PRET_MOTIONS };
+export { MonsterGLB, MONSTER_IDS, preloadMonsters, monsterReady };
+export { YaiSpeed, Krasue, Krahang, NangTani, SueaSaming, KhwaiThanu, WireCrawler, ForestGiant, GiantHand, PhiTaiHong, WindowGhost, Pret, pretGeometry, PRET_MOTIONS };
 export { prebuildSculpts } from './sculpt.js';
 export { whistleBuffer, shriekBuffer, crunchBuffer, playVoice } from './voices.js';

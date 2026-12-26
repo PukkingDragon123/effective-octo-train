@@ -49,6 +49,43 @@ float dlbIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0
 #endif
 `;
 
+/**
+ * Halogen headlamp beam pattern in tangent space (ax = right / forward, ay = up / forward, relative
+ * to a horizontal aim). Left-hand traffic (Thailand): the cutoff is flat ~1.2 % below the horizon on
+ * the right (oncoming) side and kicks up toward the kerb on the left. hi 0..1 blends to high beam.
+ * Peak ~1. Used by the real SpotLights (ShaderPatches.js).
+ */
+export const DLB_BEAM_FN = /* glsl */ `
+#ifndef DLB_BEAM_FN_INCLUDED
+#define DLB_BEAM_FN_INCLUDED
+float dlbLampBeam(float ax, float ay, float hi) {
+  float ax1 = ax + 0.035; // aimed a little toward the kerb
+  float cut = -0.012 + clamp(-ax - 0.01, 0.0, 0.26) * 0.27;
+  float t = cut - ay; // > 0 below the cutoff
+  float b = max(t, 0.0);
+  float spread = 1.0 / (1.0 + pow(abs(ax) * 1.45, 4.0));
+  float foot = 1.0 - smoothstep(0.26, 0.66, b); // fades out toward the bumper, no pool edge
+  float low = 0.0;
+  if (hi < 0.999) {
+    float below = 2.7 * exp(-ax1 * ax1 * 20.0 - b * 30.0) + 0.55 * exp(-ax1 * ax1 * 4.5 - b * 8.5) + 0.10 * spread * exp(-b * 3.0);
+    // glare above the cutoff: just enough to find trunks and low leaves
+    float glare = 0.034 * exp(-max(-t, 0.0) * 4.5 - ax * ax * 1.6);
+    low = smoothstep(-0.005, 0.012, t) * below * foot + glare;
+  }
+  float high = 0.0;
+  if (hi > 0.001) {
+    float y = ay - 0.004;
+    high = 2.5 * exp(-ax * ax * 48.0 - y * y * 170.0) + 0.70 * exp(-ax * ax * 7.0 - (ay - 0.03) * (ay - 0.03) * 22.0)
+         + 0.12 * spread * exp(-max(-ay, 0.0) * 3.5 - max(ay, 0.0) * 5.0);
+    high *= 1.0 - smoothstep(0.26, 0.66, -ay);
+  }
+  // fluted lens: faint vertical bands in the light
+  float flute = 1.0 + 0.045 * sin(ax * 83.0) * sin(ax * 31.0 + 0.8);
+  return mix(low, high, hi) * flute;
+}
+#endif
+`;
+
 /** Uniform declarations for the global dlb* uniforms (fog, wind, headlights, lamps). */
 export const DLB_GLOBALS_PARS = /* glsl */ `
 #ifndef DLB_GLOBALS_INCLUDED
@@ -72,6 +109,7 @@ uniform vec3 dlbHeadlightDir;
 uniform float dlbHeadlightOn;
 uniform vec3 dlbHeadlightColor;
 uniform vec4 dlbHeadlightCone;
+uniform float dlbHeadlightHigh;
 uniform vec3 dlbSunDir;
 uniform vec3 dlbSunScatter;
 uniform vec3 dlbMoonDir;
@@ -129,6 +167,21 @@ float dlbFogOptical(vec3 ro, vec3 rd, float d) {
   vec2 o = dlbFogOptical2(ro, rd, d);
   return o.x + o.y;
 }
+// Soft headlight beam shape along a unit direction from the lamps (fog scatter, particles, leaf
+// glow): low beam stops at the cutoff, high beam reaches up into the canopy.
+float dlbBeamSoft(vec3 l) {
+  vec3 f = dlbHeadlightDir;
+  float z = dot(l, f);
+  if (z < 0.2) return 0.0;
+  vec3 r = normalize(vec3(-f.z, 0.0, f.x));
+  float ax = dot(l, r) / z, ay = (l.y - f.y * z) / z;
+  float h = max(1.0 - ax * ax * 2.6, 0.0);
+  float c = ay - clamp(-ax, 0.0, 0.26) * 0.27;
+  float low = (smoothstep(0.03, -0.03, c) * max(1.0 + ay * 1.8, 0.0) + 0.045 * max(1.0 - abs(ay) * 1.6, 0.0)) * h * h;
+  float hy = max(1.0 - ay * ay * 9.0, 0.0);
+  float high = (0.5 + 0.9 * exp(-(ax * ax + ay * ay) * 40.0)) * h * h * hy * hy;
+  return mix(low, high, dlbHeadlightHigh);
+}
 float dlbPhaseHG(float c, float g) {
   float g2 = g * g;
   return (1.0 - g2) / (12.566 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
@@ -161,7 +214,7 @@ vec3 dlbInscatter(vec3 ro, vec3 rd, float d, float sigma, vec2 fragXY) {
       vec3 lv = ro + rd * t - dlbHeadlightPos;
       float ld = length(lv);
       vec3 l = lv / max(ld, 1e-3);
-      float cone = smoothstep(dlbHeadlightCone.x, dlbHeadlightCone.y, dot(l, dlbHeadlightDir));
+      float cone = dlbBeamSoft(l);
       if (cone <= 0.0) continue; // outside the beam: nothing to scatter
       // no glow wall right in front of the lamps / windshield: the haze builds up a few metres out
       float att = 1.0 / (1.0 + 0.07 * ld * ld) * (1.0 - smoothstep(range * 0.55, range, ld)) * smoothstep(1.5, 8.0, ld) * smoothstep(2.5, 12.0, t);
@@ -274,7 +327,7 @@ float dlbHeadlightAt(vec3 p) {
   if (dlbHeadlightOn < 0.001) return 0.0;
   vec3 lv = p - dlbHeadlightPos;
   float ld = length(lv);
-  float cone = smoothstep(dlbHeadlightCone.x, dlbHeadlightCone.y, dot(lv / max(ld, 1e-3), dlbHeadlightDir));
+  float cone = dlbBeamSoft(lv / max(ld, 1e-3));
   return cone * dlbHeadlightOn / (1.0 + 0.02 * ld * ld) * (1.0 - smoothstep(dlbHeadlightCone.z * 0.6, dlbHeadlightCone.z, ld));
 }
 vec3 dlbLampLightAt(vec3 p) {

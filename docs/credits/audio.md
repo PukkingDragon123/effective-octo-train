@@ -4,9 +4,9 @@ Recorded sound files shipped under `public/assets/audio/`. Everything else in th
 
 Licences accepted: CC0 1.0, public domain, CC BY 3.0 / 4.0. Every licence was checked on the source page itself. Nothing here is NC, ND, Sampling+ or of unknown licence, and there is no copyrighted music. All files were edited (trimmed, faded, loudness-normalised, converted to MP3; per-file changes are listed below).
 
-Summary: 234 files CC0 1.0, 34 files CC BY 4.0, 12 files CC BY 3.0, 1 files Public domain (PD-self), 281 files in total, from 162 source recordings.
+Summary: 239 files CC0 1.0, 34 files CC BY 4.0, 18 files CC BY 3.0, 1 files Public domain (PD-self), 292 files in total, from 171 source recordings.
 
-Freesound files were taken from the public HQ preview (`cdn.freesound.org/previews/...-hq.mp3`) of each sound, which carries the same licence as the original upload.
+Freesound files were taken from the public HQ preview (`cdn.freesound.org/previews/...-hq.mp3`) of each sound, which carries the same licence as the original upload. The recordings of the seven monsters (tiger, bull, hooves, bare feet, humming, creaking wood, slime) were taken from FSD50K (https://doi.org/10.5281/zenodo.4060432), the Freesound team's own dataset; only clips whose own licence is CC0 or CC BY were used, and each clip is credited to its author below.
 
 ## Required attributions (CC BY)
 
@@ -43,6 +43,11 @@ These recordings are licensed under Creative Commons Attribution. Show the follo
 - "Rover 216 GSi handbrake moving up and down.aif" by Tomlija (https://freesound.org/people/Tomlija/sounds/109489/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: car/handbrake_pull_3.mp3, car/handbrake_pull_4.mp3, car/handbrake_release_2.mp3, car/handbrake_release_3.mp3.
 - "Gear Shifts.mp3" by TurboTheSergal (https://freesound.org/people/TurboTheSergal/sounds/523348/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: car/gear_shift_4.mp3, car/gear_shift_5.mp3.
 - "Buddhist Golden Temple Gong" by Veridiansunrise (https://freesound.org/people/Veridiansunrise/sounds/350723/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: temple/gong_4.mp3, temple/gong_5.mp3.
+- "tiger roar" by videog (https://freesound.org/people/videog/sounds/149190/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: animal/tiger_roar.mp3, animal/tiger_growl.mp3.
+- "tiger roards at zoo - edit.wav" by jeremywen (https://freesound.org/people/jeremywen/sounds/347258/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: animal/tiger_call.mp3.
+- "bull 1 (B).wav" by confusion_music (https://freesound.org/people/confusion_music/sounds/103423/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: animal/buffalo_bellow_1.mp3.
+- "bull 6 (C).wav" by confusion_music (https://freesound.org/people/confusion_music/sounds/103428/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: animal/buffalo_bellow_2.mp3.
+- "Horse Gallop & Stop In Dirt.wav" by n_audioman (https://freesound.org/people/n_audioman/sounds/321943/), licensed under CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/). Edited: trimmed, faded, loudness-normalised and converted to MP3. Used in: animal/hooves_run.mp3.
 
 ## Public-domain / CC0 sources (no attribution required, credited anyway)
 
@@ -177,6 +182,10 @@ These recordings are licensed under Creative Commons Attribution. Show the follo
 - "Glove Box Open and Close.mp3" by Yin_Yang_Jake007 (https://freesound.org/people/Yin_Yang_Jake007/sounds/415302/), CC0 1.0. Used in: car/glovebox_1.mp3, car/glovebox_2.mp3.
 - "Night in the Serengeti with elephant rumble" by zachrau (https://freesound.org/people/zachrau/sounds/818986/), CC0 1.0. Used in: animal/elephant_rumble.mp3.
 - "breath" by zagor76 (https://freesound.org/people/zagor76/sounds/619900/), CC0 1.0. Used in: horror/breath_1.mp3, horror/breath_2.mp3, horror/breath_3.mp3, horror/breath_4.mp3.
+- "CHAIR,_WOODEN_SQUEAKS2.wav" by rightpurdy (https://freesound.org/people/rightpurdy/sounds/159645/), CC0 1.0. Used in: foley/bamboo_creak_1.mp3, foley/bamboo_creak_2.mp3.
+- "woman humming" by PSsoundproject (https://freesound.org/people/PSsoundproject/sounds/183565/), CC0 1.0. Used in: horror/lullaby_hum.mp3.
+- "01-29 Footsteps, Wood, Barefoot, Running 1.wav" by SpliceSound (https://freesound.org/people/SpliceSound/sounds/369639/), CC0 1.0. Used in: foley/barefoot_run.mp3.
+- "Eat_Slime_01.wav" by niittymaa (https://freesound.org/people/niittymaa/sounds/365844/), CC0 1.0. Used in: horror/wet_squelch.mp3.
 
 ## Voice banks (realistic gibberish speech)
 
@@ -487,4 +496,14 @@ Edits (all files): decoded to mono 24 kHz, 75 Hz high-pass (f2 also an 8 dB high
 | `temple/wind_chime_2.mp3` | `wind_chime` | https://freesound.org/people/giddster/sounds/437337/ | https://cdn.freesound.org/previews/437/437337_1738686-hq.mp3 | giddster | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, faded, loudness-normalised, converted to mono 44.1 kHz MP3 |
 | `temple/wind_chime_3.mp3` | `wind_chime` | https://freesound.org/people/giddster/sounds/437337/ | https://cdn.freesound.org/previews/437/437337_1738686-hq.mp3 | giddster | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, faded, loudness-normalised, converted to mono 44.1 kHz MP3 |
 | `temple/wind_chime_loop.mp3` | `wind_chime_loop` | https://freesound.org/people/giddster/sounds/437337/ | https://cdn.freesound.org/previews/437/437337_1738686-hq.mp3 | giddster | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, faded, loudness-normalised, made into a seamless loop (tail crossfaded into head), converted to stereo 44.1 kHz MP3 |
-
+| `animal/tiger_roar.mp3` | `tiger_roar` | https://freesound.org/people/videog/sounds/149190/ | FSD50K clip 149190 | videog | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `animal/tiger_growl.mp3` | `tiger_growl` | https://freesound.org/people/videog/sounds/149190/ | FSD50K clip 149190 | videog | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `animal/tiger_call.mp3` | `tiger_call` | https://freesound.org/people/jeremywen/sounds/347258/ | FSD50K clip 347258 | jeremywen | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, noise-reduced, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `animal/buffalo_bellow_1.mp3` | `buffalo_bellow` | https://freesound.org/people/confusion_music/sounds/103423/ | FSD50K clip 103423 | confusion_music | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, pitched down, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `animal/buffalo_bellow_2.mp3` | `buffalo_bellow` | https://freesound.org/people/confusion_music/sounds/103428/ | FSD50K clip 103428 | confusion_music | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, pitched down, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `foley/bamboo_creak_1.mp3` | `bamboo_creak` | https://freesound.org/people/rightpurdy/sounds/159645/ | FSD50K clip 159645 | rightpurdy | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, pitched down, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `foley/bamboo_creak_2.mp3` | `bamboo_creak` | https://freesound.org/people/rightpurdy/sounds/159645/ | FSD50K clip 159645 | rightpurdy | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, pitched down, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `animal/hooves_run.mp3` | `hooves_run` | https://freesound.org/people/n_audioman/sounds/321943/ | FSD50K clip 321943 | n_audioman | [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/) | trimmed, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `horror/lullaby_hum.mp3` | `lullaby_hum` | https://freesound.org/people/PSsoundproject/sounds/183565/ | FSD50K clip 183565 | PSsoundproject | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, noise-reduced, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `foley/barefoot_run.mp3` | `barefoot_run` | https://freesound.org/people/SpliceSound/sounds/369639/ | FSD50K clip 369639 | SpliceSound | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, noise-reduced, faded, peak-normalised, converted to mono 44.1 kHz MP3 |
+| `horror/wet_squelch.mp3` | `wet_squelch` | https://freesound.org/people/niittymaa/sounds/365844/ | FSD50K clip 365844 | niittymaa | [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/) | trimmed, pitched down, faded, peak-normalised, converted to mono 44.1 kHz MP3 |

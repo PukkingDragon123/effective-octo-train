@@ -160,7 +160,26 @@ async function devour(h, opts = {}) {
 }
 
 // ---------------------------------------------------------------- deaths
+/** One of the seven without a scene of its own on screen (debug menu, a kill from outside): it takes the cab. */
+const monsterDeath = (id) => async (ctx = {}) => {
+  const saved = freezeTaxi();
+  const { factoryOf } = await import('./monsters.js');
+  const c = ctx.monster && !ctx.monster.disposed ? ctx.monster : factoryOf(id)?.({ world: g.world });
+  if (c?.root) {
+    if (!c.root.parent) engine.scene.add(c.root);
+    const h = c.humanoid || c;
+    c.grabPose?.(1);
+    const ctl = grab(h, { dist: 0.4, from: 2, lunge: 0.18, hands: !!c.humanoid });
+    await scream(h, 1.1);
+    await eat(h, ctl);
+    c.dispose?.();
+  } else await blackout(0.2);
+  restore([]);
+  unfreezeTaxi(saved);
+};
+
 export const DEATHS = {
+  ...Object.fromEntries(['nangTani', 'krasue', 'kongKoi', 'khwaiThanu', 'sueaSaming'].map((id) => [id, monsterDeath(id)])),
   /** Wrong fork with a living passenger: the hand rises out of the left road's fog and crushes the car. */
   async giantHand(ctx = {}) {
     const t = g.taxi;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Sculpt, skinnedMesh } from './sculpt.js';
 import { creatureMaterial } from './skin.js';
 import { Twitch, clamp, damp } from './util.js';
+import { MonsterGLB } from './MonsterGLB.js';
 
 const FINGERS = [
   // name, base x, base y, splay x, lengths (proximal, middle, distal), radius
@@ -198,6 +199,81 @@ export class HandRig {
     this.mesh.removeFromParent();
     this.material.dispose();
     this.rig.skeleton.dispose();
+  }
+}
+
+// ------------------------------------------------------------------ the modelled hand (GLB)
+const _d = new THREE.Quaternion(), _d2 = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Same controls as HandRig (setCurl, spreadT, wristBend, twitch) on the scanned and re-sculpted hand
+ * `public/assets/creatures/giantHand.glb` (tools/blender/creatures/giantHand_build.py). Same axes and unit: palm
+ * length 1, wrist at the origin, fingers +Y, palm +Z, thumb +X. `mesh` is the object to place and scale;
+ * `anchor` follows the wrist bone (attach what the hand holds to it); both are valid before the file has loaded.
+ */
+export class GlbHandRig {
+  constructor(opts = {}) {
+    this.m = new MonsterGLB(opts.id || 'giantHand', { lodDist: opts.lodDist ?? 45, boundScale: 2, materials: { skin: { sss: 0.35, wet: 0.35, atmoRim: 0.5, detailRepeat: 9, detailStrength: 0.35, ...(opts.skin || {}) } } });
+    this.mesh = this.m.root;
+    this.anchor = new THREE.Group();
+    this.mesh.add(this.anchor);
+    this.b = { wrist: this.anchor };
+    this.curl = { i: 0, m: 0, r: 0, p: 0, t: 0 };
+    this.curlT = { i: 0, m: 0, r: 0, p: 0, t: 0 };
+    this.spread = 0;
+    this.spreadT = 0;
+    this.speed = 4;
+    this.twitchAmt = opts.twitch ?? 0.25;
+    this.tw = { i: new Twitch(1.4, 1), m: new Twitch(1.1, 1), r: new Twitch(1.6, 1), p: new Twitch(2, 1), t: new Twitch(1.2, 1) };
+    this.wristBend = 0;
+    this.wristTwist = 0;
+    this._lag = { i: 0, m: 0, r: 0, p: 0, t: 0 };
+    this.m.whenReady(() => {
+      const r = this.m.lib.rest, dir = r.get('t2').p.clone().sub(r.get('t1').p).normalize();
+      this._thumbAx = new THREE.Vector3().crossVectors(dir, _Z).normalize();
+      this._wristP = r.get('wrist').p.clone();
+    });
+  }
+  setCurl(c, speed = 4) {
+    this.speed = speed;
+    if (typeof c === 'number') for (const k of Object.keys(this.curlT)) this.curlT[k] = c;
+    else Object.assign(this.curlT, c);
+  }
+  /** turn a bone by `d`, given in the hand's own axes at rest */
+  _set(name, d) {
+    const b = this.m.bone(name), r = this.m.lib.rest.get(name);
+    if (b) b.quaternion.copy(r.q).invert().multiply(d).multiply(r.q).premultiply(r.lq);
+  }
+  update(dt) {
+    this.m.step(dt);
+    for (const k of Object.keys(this.curl)) {
+      const prev = this.curl[k];
+      this.curl[k] = damp(prev, this.curlT[k], this.speed, dt);
+      // the end joints trail behind the knuckle, so a closing hand rolls shut instead of folding like a hinge
+      this._lag[k] = damp(this._lag[k], this.curl[k], this.speed * 1.6, dt);
+    }
+    this.spread = damp(this.spread, this.spreadT, 3, dt);
+    if (!this.m.loaded) return;
+    const tw = this.twitchAmt, F = ['i', 'm', 'r', 'p'];
+    for (let f = 0; f < 4; f++) {
+      const n = F[f], j = this.tw[n].update(dt) * tw * 0.35, c = this.curl[n] + j, e = this._lag[n] + j * 1.4, H = Math.PI / 2;
+      // fingers fan with the spread and gather toward the middle finger as they close
+      const fan = ((f - 1.5) * -0.075 * this.spread + (f - 1.2) * 0.045 * Math.max(0, c));
+      _d.setFromAxisAngle(_X, c * H * 0.92).multiply(_d2.setFromAxisAngle(_Z, fan));
+      this._set(n + '1', _d);
+      this._set(n + '2', _d.setFromAxisAngle(_X, e < 0 ? e * H * 0.25 : e * H * 1.12));
+      this._set(n + '3', _d.setFromAxisAngle(_X, e < 0 ? e * H * 0.85 : e * H * 0.72));
+    }
+    const t = this.curl.t + this.tw.t.update(dt) * tw * 0.3, tl = this._lag.t;
+    this._set('t1', _d.setFromAxisAngle(this._thumbAx, t * 0.5).multiply(_d2.setFromAxisAngle(_Y, -t * 0.55)).multiply(_d2.setFromAxisAngle(_Z, t * 0.42)));
+    this._set('t2', _d.setFromAxisAngle(this._thumbAx, tl * 0.6));
+    this._set('t3', _d.setFromAxisAngle(this._thumbAx, tl * 0.9));
+    _d.setFromAxisAngle(_X, this.wristBend).multiply(_d2.setFromAxisAngle(_Y, this.wristTwist));
+    this._set('wrist', _d);
+    this.anchor.quaternion.copy(_d);
+  }
+  dispose() {
+    this.m.dispose();
   }
 }
 

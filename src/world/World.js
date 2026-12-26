@@ -14,7 +14,6 @@ import { sampleTextureRed } from './shaderUtil.js';
 import { Ambience } from './Ambience.js';
 import { loadWorldAssets } from './assets.js';
 import { autoProgressive, menuRoute, nearRoute, storyKey, runInBackground, SYNC_RADIUS, SYNC_PROPS_RADIUS } from './Progressive.js';
-import { prefetchAtlas, atlasReady } from './atlasPrefetch.js';
 import { LooseProps } from './LooseProps.js';
 import { Damage } from './Damage.js';
 import { Moths } from './Moths.js';
@@ -23,8 +22,6 @@ import { engine } from '../core/Engine.js';
 const _fwd3 = new THREE.Vector3();
 export { loadWorldAssets };
 
-// paint the leaf atlas in a worker while the rest of the game boots (see atlasPrefetch.js)
-prefetchAtlas();
 
 export { RoadSpline, RoadNetwork };
 
@@ -184,8 +181,6 @@ export class World {
         lap('assets');
       }
       const { Forest } = await import('./Forest.js');
-      await atlasReady(12000);
-      lap('atlasWait');
       this.forest = new Forest(this, { density: this.density });
       await this.forest.build((f, th, en) => prog(0.4 + f * 0.4, th || 'กำลังปลูกป่า…', en || 'Growing the forest…'));
       this.group.add(this.forest.group);

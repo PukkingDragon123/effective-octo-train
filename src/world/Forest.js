@@ -10,8 +10,7 @@ import { paintedMaterial, foliageMaterial } from '../render/index.js';
 import { tex, hasPhotoTexture, DETAIL_MEAN } from '../textures/index.js';
 import { engine } from '../core/Engine.js';
 import { makeRng, SimplexNoise, smoothstep } from '../core/math.js';
-import { SPECIES, buildVariant, rockGeometry, bambooTexture } from './TreeFactory.js';
-import { foliageAtlas, silhouetteTexture } from './foliageAtlas.js';
+import { SPECIES, buildVariant, rockGeometry } from './TreeFactory.js';
 import { chainPatch, inject } from './shaderUtil.js';
 import { W } from './constants.js';
 import { WORLD_ASSETS } from './assets.js';
@@ -23,6 +22,7 @@ const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pq2 = new THREE.
 const _pa = new THREE.Vector3(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
 const _fn = new THREE.Vector3(), _fq = new THREE.Quaternion(), _UP = new THREE.Vector3(0, 1, 0);
 const FIT_MAX_G = Math.tan(0.42); // flat ground items follow slopes up to ~24 deg
+const FIT_MAX_BANK = Math.tan(1.05); // creeper mats, litter and roots cling to steep banks
 // road clearance (owner: keep the view along the roads open)
 const CLEAR_STRIP = 1.5; // no undergrowth / low foliage within this beyond the asphalt edge (m)
 const CLEAR_LOW = 2.5; // ... below this height
@@ -30,7 +30,7 @@ const CLEAR_HEIGHT = 4.5; // nothing below this hangs over the asphalt (m above 
 const CLEAR_THIN_E = 6; // undergrowth within this of the asphalt edge is thinned ...
 const CLEAR_THIN = 0.15; // ... by this fraction (owner: keep it dense)
 const CLEAR_KNEE_E = 5; // grass this close to the road is knee high
-const UNDERGROWTH = new Set(['fern', 'grass', 'shrub', 'elephantEar', 'ginger', 'banana', 'treeFern', 'understory', 'bamboo', 'palm']);
+const UNDERGROWTH = new Set(['mat', 'fern', 'grass', 'shrub', 'elephantEar', 'ginger', 'banana', 'treeFern', 'understory', 'bamboo', 'palm']);
 const cellKey = (ix, iz) => (ix + 4096) * 8192 + (iz + 4096);
 
 /** Undo three's back-face normal flip so crown-bent normals light both card sides alike. */
@@ -41,12 +41,37 @@ function unflipNormals(m, key) {
 }
 
 /**
- * Crisp foliage edges: scale alpha by the sampled mip level so distant cards keep their
- * coverage (no thinning / mush), then alpha-to-coverage (MSAA) or the alpha test cuts a clean edge.
+ * Leaf relief on the cards: the crown-bent (un-flipped) vertex normal is tilted by the baked view-space
+ * normal of the scanned leaves, in a tangent frame from screen derivatives (no tangents, both sides).
  */
-function crispAlpha(m, key) {
+function leafRelief(m, normalTex, k) {
+  if (!normalTex) return m;
+  return chainPatch(m, 'leafRelief', (shader) => {
+    shader.uniforms.wCardN = { value: normalTex };
+    shader.uniforms.wCardK = { value: k };
+    let f = inject(shader.fragmentShader, '#include <common>', 'uniform sampler2D wCardN;\nuniform float wCardK;');
+    f = inject(f, '#include <normal_fragment_maps>', `
+{
+  vec2 cn = (texture2D(wCardN, vMapUv).xy * 2.0 - 1.0) * faceDirection;
+  vec3 px = -dFdx(vViewPosition), py = -dFdy(vViewPosition);
+  vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv);
+  float sg = ux.x * uy.y - uy.x * ux.y < 0.0 ? -1.0 : 1.0;
+  vec3 cT = (px * uy.y - py * ux.y) * sg, cB = (py * ux.x - px * uy.x) * sg;
+  float lT = dot(cT, cT), lB = dot(cB, cB);
+  if (lT > 0.0 && lB > 0.0) normal = normalize(normal + (cT * inversesqrt(lT) * cn.x + cB * inversesqrt(lB) * cn.y) * wCardK);
+}`);
+    shader.fragmentShader = f;
+  });
+}
+
+/**
+ * Crisp foliage edges that keep their coverage: alpha averages down in the mips, so it is scaled by the
+ * sampled mip level (factors measured on the atlas: coverage at the cutoff stays that of the full-size
+ * scan), then alpha-to-coverage (MSAA) or the alpha test cuts a clean edge. No thinning, no shimmer.
+ */
+function crispAlpha(m, key, k = 0.3) {
   if (!m) return m;
-  return chainPatch(m, key, (shader) => {
+  return chainPatch(m, key + k, (shader) => {
     shader.fragmentShader = inject(
       shader.fragmentShader,
       '#include <map_fragment>',
@@ -55,7 +80,7 @@ function crispAlpha(m, key) {
         vec2 tsz = vec2(textureSize(map, 0));
         vec2 ddx = dFdx(vMapUv * tsz), ddy = dFdy(vMapUv * tsz);
         float mipL = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
-        diffuseColor.a = clamp(diffuseColor.a * (1.0 + mipL * 0.3), 0.0, 1.0);
+        diffuseColor.a = clamp(diffuseColor.a * (1.0 + mipL * ${k.toFixed(3)}), 0.0, 1.0);
       }
       #endif`,
     );
@@ -70,27 +95,13 @@ function texSafe(key, opts) {
   }
 }
 
-// Leaves / grass / vines / ferns: the photobashed world atlas (real leaf scans, same 5x5 slot layout
-// as foliageAtlas.js, with a normal map) when the library has it; the painted canvas atlas otherwise.
-const PHOTO_FOLIAGE = true;
+// Every leaf card: the baked atlas of scanned-leaf sprays (tools/foliage, card table in foliageSlots.js)
 let _leafAtlas = null;
 function worldLeafAtlas() {
   if (_leafAtlas) return _leafAtlas;
-  if (PHOTO_FOLIAGE && hasPhotoTexture('foliage_world')) {
-    const map = texSafe('foliage_world');
-    if (map) {
-      map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
-      const nrm = texSafe('foliage_world_normal');
-      if (nrm) nrm.wrapS = nrm.wrapT = THREE.ClampToEdgeWrapping;
-      return (_leafAtlas = { map, normalMap: nrm });
-    }
-  }
-  return (_leafAtlas = { map: foliageAtlas(), normalMap: null });
-}
-
-/** Bamboo culm map: the photobashed culm (single canes of a bamboo scan, node ring at v ~ 0.03) or the canvas fallback. */
-function bambooMap() {
-  return hasPhotoTexture('bamboo_culm') ? texSafe('bamboo_culm') : bambooTexture();
+  const map = texSafe('foliage_world'), nrm = texSafe('foliage_world_normal');
+  for (const t of [map, nrm]) if (t) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return (_leafAtlas = { map, normalMap: hasPhotoTexture('foliage_world_normal') ? nrm : null });
 }
 
 /**
@@ -143,9 +154,10 @@ function triplanarDetail(m, key, normalTex, roughTex, scale = 0.45, strength = 1
 // species groups used by the scatter + LOD rules
 const KIND_LOD = {
   big: { lod0: W.lod.big0, lod1: W.lod.big1, impostor: true, keepMin: 0.7 },
-  mid: { lod0: W.lod.small0, lod1: 70, impostor: true, keepMin: 0.55 },
+  mid: { lod0: W.lod.small0, lod1: 66, impostor: true, keepMin: 0.55 },
   small: { lod0: 24, lod1: 52, cull: 56, impostor: false, keepMin: 0.4 },
-  ground: { lod0: 14, lod1: W.lod.groundCull, cull: W.lod.groundCull, impostor: false, keepMin: 0.25 },
+  ground: { lod0: 13, lod1: 44, cull: 44, impostor: false, keepMin: 0.25 },
+  mat: { lod0: 11, lod1: 58, cull: 58, impostor: false, keepMin: 0.5 }, // creeper mats: banks must not go bare at the end of the beam
   rock: { lod0: 24, lod1: 62, cull: 62, impostor: false, keepMin: 0.8 },
   vine: { lod0: 55, lod1: 55, cull: 55, impostor: false, keepMin: 0.6 },
   edge: { lod0: 40, lod1: 40, cull: 38, impostor: false, keepMin: 0.6 }, // road-edge litter: near field only
@@ -184,8 +196,6 @@ export class Forest {
   _materials() {
     const leafAtlas = worldLeafAtlas();
     const atlas = leafAtlas.map;
-    // (no normal map on the cards: the double-sided crown-bent normals are un-flipped for back faces,
-    // which a tangent-space normal map would undo; the photo albedo carries the leaf detail)
     const barkMap = texSafe('bark', { repeat: [1, 1] });
     const barkN = texSafe('bark_normal', { repeat: [1, 1] });
     const banyanMap = texSafe('bark_banyan', { repeat: [1, 1] }) || barkMap;
@@ -199,13 +209,15 @@ export class Forest {
       banyanBark: paintedMaterial({ name: 'barkBanyan', map: banyanMap, normalMap: banyanN, roughnessMap: banyanR, vertexColors: true, roughness: banyanR ? 0.9 / 0.92 : 0.9, wind: 'trunk', moss: 0.35, brush: 0.6, wet: 0.5 }),
       // banana pseudostems, petioles, peduncles, flower stalks: plant-fibre photo (vertex colours carry the hue)
       stem: paintedMaterial({ name: 'plantStem', color: 0xffffff, map: texSafe('stem_fibre'), normalMap: texSafe('stem_fibre_normal'), vertexColors: true, roughness: 0.75, wind: 'leaf', brush: 0.5, wet: 0.6, dirt: 0.35, dirtHeight: 0.6 }),
-      bamboo: paintedMaterial({ name: 'bambooCulm', map: bambooMap(), normalMap: bambooPhoto ? texSafe('bamboo_culm_normal') : null, roughnessMap: bambooPhoto ? texSafe('bamboo_culm_rough') : null, vertexColors: true, roughness: bambooPhoto ? 0.55 / 0.53 : 0.55, wind: 'leaf', brush: 0.4, wet: 0.6, dirt: 0.3, dirtHeight: 0.8 }),
-      leaves: unflipNormals(foliageMaterial({ name: 'leaves', map: atlas, alphaTest: 0.45, vertexColors: true, wind: 'leaf', flutter: 1.7, translucency: 0.7, roughness: 0.72, brush: 0.45 }), 'unflip'),
-      ground: unflipNormals(foliageMaterial({ name: 'groundLeaves', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'grass', translucency: 0.6, roughness: 0.75, brush: 0.5 }), 'unflip'),
-      vine: unflipNormals(foliageMaterial({ name: 'vines', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'vine', translucency: 0.5, roughness: 0.8 }), 'unflip'),
+      bamboo: paintedMaterial({ name: 'bambooCulm', map: texSafe('bamboo_culm'), normalMap: bambooPhoto ? texSafe('bamboo_culm_normal') : null, roughnessMap: bambooPhoto ? texSafe('bamboo_culm_rough') : null, vertexColors: true, roughness: bambooPhoto ? 0.55 / 0.53 : 0.55, wind: 'leaf', brush: 0.4, wet: 0.6, dirt: 0.3, dirtHeight: 0.8 }),
+      leaves: unflipNormals(foliageMaterial({ name: 'leaves', map: atlas, alphaTest: 0.45, vertexColors: true, wind: 'leaf', flutter: 1.2, translucency: 0.7, roughness: 0.78, brush: 0.12, headlightBoost: 0.12 }), 'unflip'),
+      ground: unflipNormals(foliageMaterial({ name: 'groundLeaves', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'grass', translucency: 0.55, roughness: 0.8, brush: 0.12, headlightBoost: 0.1 }), 'unflip'),
+      vine: unflipNormals(foliageMaterial({ name: 'vines', map: atlas, alphaTest: 0.42, vertexColors: true, wind: 'vine', translucency: 0.6, roughness: 0.78, brush: 0.12, headlightBoost: 0.12 }), 'unflip'),
+      // creepers and litter lying on the soil, wrapped round trunks: no sway
+      mat: unflipNormals(foliageMaterial({ name: 'creeperMats', map: atlas, alphaTest: 0.42, vertexColors: true, wind: null, translucency: 0.25, roughness: 0.78, brush: 0.12, headlightBoost: 0 }), 'unflip'),
       rock: paintedMaterial({ name: 'rock', color: 0xb8b4aa, vertexColors: true, triplanar: 'rock', triplanarScale: 0.45, roughness: 0.88, moss: 0.65, brush: 0.6, wet: 0.6 }),
     };
-    for (const k of ['leaves', 'ground', 'vine']) crispAlpha(this.mats[k], 'crisp');
+    for (const [k, c] of [['leaves', 0.04], ['ground', 0.05], ['vine', 0.09], ['mat', 0.03]]) leafRelief(crispAlpha(this.mats[k], 'crisp', c), leafAtlas.normalMap, 0.85);
     // the fibre map is a neutral detail map (linear mean DETAIL_MEAN.stem_fibre): keep the vertex-colour brightness
     if (this.mats.stem.map) this.mats.stem.color.setScalar(1 / (DETAIL_MEAN.stem_fibre || 0.5));
     // rocks / road-edge stones: photo normal + roughness, world-space triplanar (no usable UVs)
@@ -215,7 +227,7 @@ export class Forest {
   }
 
   _leafMatFor(name) {
-    if (name.startsWith('edge')) return this.mats.ground;
+    if (name.startsWith('edge') || name === 'mat' || name === 'litter' || name === 'log') return this.mats.mat;
     if (name === 'fern' || name === 'grass' || name === 'elephantEar' || name === 'shrub' || name === 'ginger') return this.mats.ground;
     if (name === 'vine') return this.mats.vine;
     return this.mats.leaves;
@@ -227,7 +239,7 @@ export class Forest {
    */
   _addVariant(name, v, built, o = {}) {
     const sp = SPECIES[name];
-    const kind = name === 'rock' ? 'rock' : name === 'vine' ? 'vine' : name === 'banana' || name === 'treeFern' ? 'small' : built.kind;
+    const kind = name === 'rock' ? 'rock' : name === 'vine' ? 'vine' : name === 'banana' || name === 'treeFern' ? 'small' : name === 'mat' ? 'mat' : built.kind;
     const rule = KIND_LOD[kind] || KIND_LOD.mid;
     const rec = {
       name, v, kind, rule, built, index: this.variants.length,
@@ -244,9 +256,10 @@ export class Forest {
       const ph = name.startsWith('ph_');
       rec.foot = ph ? (built.radius ?? 0.5) * 0.7 : 0.6;
       rec.sink = ph ? (name === 'ph_stumps' ? 0.04 : 0.14 * (built.height ?? 0.5)) : 0.1;
-    } else if (name.startsWith('edge') || name === 'log' || name === 'ph_roots' || name === 'roots') {
+    } else if (name.startsWith('edge') || name === 'log' || name === 'ph_roots' || name === 'roots' || name === 'mat' || name === 'litter') {
       rec.fit = 'tilt';
-      rec.foot = name.startsWith('edge') ? 0.3 : Math.min(2, (built.radius ?? 1) * 0.45);
+      rec.foot = name.startsWith('edge') ? 0.3 : name === 'mat' ? 0.8 : name === 'litter' ? 0.6 : Math.min(2, (built.radius ?? 1) * 0.45);
+      rec.maxG = name === 'mat' || name === 'litter' || name === 'roots' ? FIT_MAX_BANK : FIT_MAX_G;
     }
     if (this.batched) this._batchLods(rec);
     else this._instancedLods(rec);
@@ -414,13 +427,13 @@ export class Forest {
     const list = this.variants.filter((r) => r.hasImpostor);
     if (!list.length) return;
     const tile = 256;
-    const cols = 8, rows = Math.ceil(list.length / cols);
+    const cols = 8, rows = Math.ceil((list.length * 2) / cols); // two views per variant (front, side)
     const W2 = tile * cols, H2 = tile * rows;
     const rt = new THREE.WebGLRenderTarget(W2, H2, { type: THREE.HalfFloatType, depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     const scene = new THREE.Scene();
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
     const atlas = worldLeafAtlas().map;
-    const basicLeaf = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
+    const basicLeaf = crispAlpha(new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }), 'crisp', 0.06);
     const basicBark = new THREE.MeshBasicMaterial({ map: this.mats.bark.map, vertexColors: true });
     const basicBanyan = new THREE.MeshBasicMaterial({ map: this.mats.banyanBark.map, vertexColors: true });
     const basicBamboo = new THREE.MeshBasicMaterial({ map: this.mats.bamboo.map, vertexColors: true });
@@ -456,17 +469,24 @@ export class Forest {
       cam.right = size / 2;
       cam.top = size / 2;
       cam.bottom = -size / 2;
-      cam.position.set(cx, cy, 100);
-      cam.lookAt(cx, cy, 0);
-      cam.updateProjectionMatrix();
-      const tx = (i % cols) * tile, ty = Math.floor(i / cols) * tile;
-      rt.viewport.set(tx, ty, tile, tile);
-      rt.scissor.set(tx, ty, tile, tile);
-      rt.scissorTest = true;
-      renderer.setRenderTarget(rt);
-      renderer.render(scene, cam);
+      const at = [];
+      for (let w = 0; w < 2; w++) {
+        // side view from -X, so u grows with +z like the second card of the cross
+        if (w) cam.position.set(-100, cy, 0);
+        else cam.position.set(cx, cy, 100);
+        cam.lookAt(cx, cy, 0);
+        cam.updateProjectionMatrix();
+        const k = i * 2 + w, tx = (k % cols) * tile, ty = Math.floor(k / cols) * tile;
+        rt.viewport.set(tx, ty, tile, tile);
+        rt.scissor.set(tx, ty, tile, tile);
+        rt.scissorTest = true;
+        renderer.setRenderTarget(rt);
+        renderer.render(scene, cam);
+        at.push(tx, ty);
+      }
+      const [tx, ty, tx2, ty2] = at;
       for (const m of meshes) scene.remove(m);
-      rec.impostorInfo = { u0: tx / W2, v0: ty / H2, u1: (tx + tile) / W2, v1: (ty + tile) / H2, size, y0: cy - size / 2, crownY: rec.built.crownY ?? size * 0.6 };
+      rec.impostorInfo = { u0: tx / W2, v0: ty / H2, u1: (tx + tile) / W2, v1: (ty + tile) / H2, su0: tx2 / W2, sv0: ty2 / H2, tw: tile / W2, th: tile / H2, size, y0: cy - size / 2, crownY: rec.built.crownY ?? size * 0.6 };
     });
     rt.scissorTest = false;
     rt.viewport.set(0, 0, W2, H2);
@@ -501,11 +521,14 @@ export class Forest {
   /** Impostor draw objects: one pooled geometry per variant (batched) or ONE shared instanced card. */
   _impostorMeshes() {
     const list = this.variants.filter((r) => r.impostorInfo);
-    const base = foliageMaterial({ name: 'impostor', map: this.impostorRT.texture, alphaTest: 0.5, vertexColors: false, wind: 'trunk', translucency: 0.3, roughness: 0.85, brush: 0.55 });
+    const base = crispAlpha(foliageMaterial({ name: 'impostor', map: this.impostorRT.texture, alphaTest: 0.5, vertexColors: false, wind: 'trunk', translucency: 0.3, roughness: 0.85, brush: 0.12, headlightBoost: 0.12 }), 'crisp', 0.08);
     if (this.batched) {
       const mat = (this.mats.impostor = unflipNormals(base, 'unflip'));
       const pool = this._pool(mat, false);
       for (const rec of list) rec.impostor = { batched: true, parts: [{ pool, li: pool.add(this._impostorGeometryFor(rec.impostorInfo)) }], count: 0 };
+      // the wall of forest behind everything: strips of the same trees, one instance each
+      const rng = makeRng(777);
+      this._treelines = { pool, geos: Array.from({ length: 5 }, () => pool.add(this._treelineGeometry(rng, list))) };
       return;
     }
     // ONE instanced cross-card mesh draws every variant's impostor: the shared unit card is
@@ -563,7 +586,7 @@ export class Forest {
           nz += ax * 0.6;
           const l = Math.hypot(nx, ny, nz) || 1;
           nrm.push(nx / l, ny / l, nz / l);
-          uv.push(I.u0 + (I.u1 - I.u0) * fx, I.v0 + (I.v1 - I.v0) * fy);
+          uv.push((q ? I.su0 : I.u0) + I.tw * fx, (q ? I.sv0 : I.v0) + I.th * fy);
         }
       }
       for (let j = 0; j < N; j++) {
@@ -670,8 +693,8 @@ export class Forest {
           if (name === 'grass' && e < CLEAR_KNEE_E) {
             // knee-high grass on the shoulders: short looks only, cut down
             const lk = SPECIES.grass.looks;
-            if (lk[(variantIdx % recs.length) % lk.length] === 1) rec = recs[0];
-            o = { ...o, sy: Math.min(o.sy ?? 1, 0.5) };
+            if (lk[(variantIdx % recs.length) % lk.length] === 1) rec = recs[variantIdx % 3 ? 0 : 1];
+            o = { ...o, sy: Math.min(o.sy ?? 1, 0.75) };
           }
         }
         const prof = this._profile(rec);
@@ -835,9 +858,10 @@ export class Forest {
       const h0 = T.sample(x - d, z), h1 = T.sample(x + d, z), h2 = T.sample(x, z - d), h3 = T.sample(x, z + d);
       let gx = (h1 - h0) / (2 * d), gz = (h3 - h2) / (2 * d);
       const g = Math.hypot(gx, gz);
-      if (g > FIT_MAX_G) {
-        gx *= FIT_MAX_G / g;
-        gz *= FIT_MAX_G / g;
+      const mg = rec.maxG;
+      if (g > mg) {
+        gx *= mg / g;
+        gz *= mg / g;
       }
       if (g > 0.02) {
         _fq.setFromUnitVectors(_UP, _fn.set(-gx, 1, -gz).normalize());
@@ -975,10 +999,10 @@ export class Forest {
           if (this._blocked(p.x, p.z, 1.5)) continue;
           const top = sp.heightAt(s) + 6.5 + rng() * 4;
           // over the asphalt and the 1.5 m strip beside it the lowest strand stays above 4.5 m
-          const len = 4 + 4 + 1.5; // curtain extent (built 4..8 m) + card overhang
+          const len = 2.8; // curtain extent
           const maxDrop = top - (sp.heightAt(s) + (Math.abs(lat) < W.halfWidth + CLEAR_STRIP + 2 ? CLEAR_HEIGHT : 1.2));
-          const sc = Math.min(1, maxDrop / len);
-          if (sc < 0.35) continue;
+          const sc = Math.min(1.15, maxDrop / len);
+          if (sc < 0.6) continue;
           this._place('vine', Math.floor(rng() * 3), p.x, p.z, rng() * 6.28, sc, rng, { y: top });
         }
       }
@@ -1001,18 +1025,20 @@ export class Forest {
           if (creek && sp.id === 'main' && Math.abs(s - creek.sB) < (T.bridgeLen || 26) / 2 + 3) continue;
           const r = rng();
           let name, lat, sc;
-          if (r < 0.2) {
+          if (r < 0.06) {
             name = 'edgeChips';
             lat = hw - 0.12 + rng() * 0.45;
             sc = 0.8 + rng() * 0.5;
-          } else if (r < 0.55) {
+          } else if (r < 0.42) {
             name = 'edgeGravel';
             lat = hw + 0.05 + rng() * 0.9;
             sc = 0.7 + rng() * 0.6;
           } else if (r < 0.85) {
             name = 'edgeLitter';
-            lat = rng() < 0.25 ? hw - 0.35 + rng() * 0.3 : hw + 0.15 + rng() * 1.3;
-            sc = 0.7 + rng() * 0.6;
+            // most of it drifts against the edge, some lies out on the tarmac
+            const q = rng();
+            lat = q < 0.12 ? rng() * (hw - 0.6) : q < 0.45 ? hw - 0.9 + rng() * 0.8 : hw + 0.1 + rng() * 1.3;
+            sc = 0.8 + rng() * 0.5;
           } else {
             name = 'edgeTwigs';
             lat = hw + 0.3 + rng() * 1.3;
@@ -1067,14 +1093,17 @@ export class Forest {
           const near = nr.e < 14;
           const w = {
             reachTree: near ? 1.1 : 0.55,
-            rainTree: near ? 1.6 : nr.e < 32 ? 0.9 : 0.35,
-            dipterocarp: 1.1,
-            banyan: 0.22,
+            rainTree: near ? 1.2 : nr.e < 32 ? 0.8 : 0.35,
+            dipterocarp: 0.9,
+            teak: near ? 0.55 : 0.8,
+            kapok: 0.3,
+            banyan: 0.2,
+            palm: 0.12,
             deadTree: 0.07 + (nr.e > 22 ? 0.9 * dk : 0), // bare silhouettes in the dark pockets
             understory: 0.35 + 0.5 * dk,
           };
           const name = pickW(rng, w);
-          const v = Math.floor(rng() * 8);
+          const v = name === 'palm' ? [0, 2, 3, 2][Math.floor(rng() * 4)] : Math.floor(rng() * 12);
           const sc = name === 'understory' ? 1.3 + rng() * 0.4 : name === 'reachTree' ? 0.9 + rng() * 0.45 : 0.85 + rng() * 0.32;
           // trees at the road edge lean into the light gap over the asphalt
           let lean = null;
@@ -1129,8 +1158,8 @@ export class Forest {
             this._place('treeFern', Math.floor(rng() * 2), x, z, rng() * 6.28, 0.85 + rng() * 0.35, rng, { clear: true });
             continue;
           }
-          if (r < (nearLm(x, z, palmKeys, 26) ? 0.12 : 0.008) && nr.e > 2.2) {
-            this._place('palm', Math.floor(rng() * 2), x, z, rng() * 6.28, 0.85 + rng() * 0.3, rng, { clear: true });
+          if (r < (nearLm(x, z, palmKeys, 26) ? 0.12 : 0.012) && nr.e > 2.2) {
+            this._place('palm', Math.floor(rng() * 4), x, z, rng() * 6.28, 0.85 + rng() * 0.3, rng, { clear: true });
             continue;
           }
           if (r < 0.06 + (nr.e < 9 ? 0.04 : 0)) {
@@ -1181,13 +1210,13 @@ export class Forest {
           const cF = nzS(x + 311, z - 97, 9), cG = nzS(x - 731, z + 177, 7), cS = nzS(x + 557, z + 291, 13), cK = nzS(x - 171, z - 411, 11);
           let pg, pf, ps, pk, pe;
           if (e < 1.3) {
-            pg = 0.16; pf = 0.02; ps = 0; pk = 0; pe = 0;
+            pg = 0.3; pf = 0.02; ps = 0; pk = 0; pe = 0;
           } else if (e < 6.5) {
-            pg = 0.28; pf = 0.2; ps = 0.06; pk = 0.03; pe = 0.03;
+            pg = 0.36; pf = 0.2; ps = 0.12; pk = 0.05; pe = 0.04;
           } else if (e < 14) {
-            pg = 0.09; pf = 0.26; ps = 0.13; pk = 0.09; pe = 0.03;
+            pg = 0.1; pf = 0.26; ps = 0.2; pk = 0.1; pe = 0.04;
           } else {
-            pg = 0.03; pf = 0.18; ps = 0.15; pk = 0.12; pe = 0.02;
+            pg = 0.03; pf = 0.18; ps = 0.2; pk = 0.1; pe = 0.03;
           }
           pg *= 0.35 + 1.3 * cG;
           pf *= 0.3 + 1.4 * cF;
@@ -1200,6 +1229,7 @@ export class Forest {
             ps *= 1 + dk * 1.6;
             pk *= 1 + dk * 1.4;
           }
+          if (e > 1.6 && e < 24) pf *= 1.25;
           if (wat < 6) {
             pe += 0.2;
             pf += 0.1;
@@ -1216,7 +1246,27 @@ export class Forest {
           const yaw = rng() * 6.28;
           const back = e > 14 ? 1 : e > 6.5 ? 0.5 : 0; // the back layer grows taller
           const vary = { sy: 0.85 + rng() * 0.35, tiltX: (rng() - 0.5) * 0.14, tiltZ: (rng() - 0.5) * 0.14, clear: true };
-          const v = Math.floor(rng() * 20);
+          const v = Math.floor(rng() * 60);
+          // the floor itself: creeper mats, drifts of dead leaves, stones and roots (own rolls: they lie
+          // under and between the plants). Banks get the most: nothing there stays a smooth slope.
+          if (e < 30) {
+            const g = e < 22 ? Math.hypot(T.sample(x + 0.7, z) - T.sample(x - 0.7, z), T.sample(x, z + 0.7) - T.sample(x, z - 0.7)) / 1.4 : 0;
+            const bank = smoothstep(0.18, 0.6, g), r2 = rng(), r3 = rng(), cM = nzS(x + 77, z + 903, 8);
+            if (!blk || blk.soft || bank > 0.45) {
+              if (bank > 0.3 && e > 1.5) {
+                // cut banks: creepers hang down the face from every ledge, a second layer of mats between them
+                const dx = T.sample(x - 0.7, z) - T.sample(x + 0.7, z), dz = T.sample(x, z - 0.7) - T.sample(x, z + 0.7);
+                if (rng() < 0.42 * bank) this._place('mat', 6 + (v & 1), x, z, Math.atan2(-dz, dx) + (rng() - 0.5) * 0.4, 0.8 + rng() * 0.4, rng, { dy: 0.02 });
+                if (rng() < 0.55 * bank) this._place('mat', v % 5, x + rng() - 0.5, z + rng() - 0.5, rng() * 6.28, 0.7 + rng() * 0.4, rng, { dy: -0.03 });
+              }
+              if (e < 1.7) {
+                if (r2 < 0.1) this._place('mat', 2 + 3 * (v & 1), x, z, rng() * 6.28, 0.55 + rng() * 0.3, rng, { dy: -0.03 });
+              } else if (r2 < (0.1 + 0.42 * cM + 0.5 * bank) * (e > 16 ? 0.6 : 1)) this._place('mat', e < 3 ? 2 + 3 * (v & 1) : rng() < 0.62 ? 3 * (v & 1) : 1 + 3 * (v & 1), x, z, rng() * 6.28, 0.75 + rng() * 0.45, rng, { dy: -0.05 });
+              if (r3 < (e < 1.6 ? 0.2 : 0.24 - 0.1 * bank)) this._place('litter', v, x, z, rng() * 6.28, 0.7 + rng() * 0.5, rng);
+              else if (r3 > 0.985 - 0.06 * bank && e > 1.8 && this.ph.rocks.length) this._place('ph_rocks', v, x, z, rng() * 6.28, 0.16 + 0.34 * rng() * rng() + 0.25 * bank * rng(), rng, { dy: -0.02 });
+              else if (bank > 0.4 && r3 > 0.9 && e < 16) this._place('roots', v, x, z, rng() * 6.28, 0.5 + rng() * 0.4, rng, { dy: 0.02 });
+            }
+          }
           if (k < pg) this._place('grass', v, x, z, yaw, 0.8 + rng() * 0.5, rng, { ...vary, tiltX: (rng() - 0.5) * 0.2 });
           else if (k < pg + pf) this._place('fern', v, x, z, yaw, (0.65 + rng() * 0.5) * (0.9 + cF * 0.25) * (1 + back * 0.2), rng, vary);
           else if (k < pg + pf + ps) this._place('shrub', v, x, z, yaw, (0.75 + rng() * 0.5) * (1 + back * 0.25), rng, vary);
@@ -1394,103 +1444,80 @@ export class Forest {
       if (rec.impostor && !rec.impostor.shared && !rec.impostor.batched) commit(rec.impostor);
     }
     commit(this._impSlot);
+    this._selectFlats(fx, fz, dd + 40);
     for (const p of this.pools.values()) {
       const n = p.commit();
       if (n) calls++;
       inst += n;
     }
-    calls += this._selectFlats(fx, fz, dd + 40);
     this._stats = { calls, instances: inst, total: this.totalInstances };
   }
 
   // ---------------------------------------------------------------------------------
-  // background stage flats: painted tree-line silhouettes deep in the fog (2 layers)
+  // tree lines deep in the fog: strips of overlapping tree impostors (real crowns, true sizes)
   // ---------------------------------------------------------------------------------
+  _treelineGeometry(rng, list) {
+    const pos = [], nrm = [], uv = [], idx = [];
+    const pool = list.filter((r) => ['rainTree', 'dipterocarp', 'teak', 'kapok', 'banyan', 'reachTree', 'bamboo', 'understory', 'palm'].includes(r.name));
+    const L = 32;
+    for (let x = -L / 2; x < L / 2; x += 2.2 + rng() * 2.4) {
+      const rec = pool[Math.floor(rng() * pool.length)], I = rec.impostorInfo, side = rng() < 0.5, mir = rng() < 0.5, sc = 0.85 + rng() * 0.35, hw = (I.size / 2) * sc, z = (rng() - 0.5) * 7;
+      const u0 = side ? I.su0 : I.u0, v0 = side ? I.sv0 : I.v0, base = pos.length / 3;
+      for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+        const fx = i / 2, fy = j / 2, y = (I.y0 + fy * I.size) * sc;
+        pos.push(x + (fx - 0.5) * 2 * hw, y, z);
+        const nx = (fx - 0.5) * 1.6, ny = (y - I.crownY * sc) / hw * 0.7 + 0.35, l = Math.hypot(nx, ny, 0.7);
+        nrm.push(nx / l, ny / l, 0.7 / l);
+        uv.push(u0 + I.tw * (mir ? 1 - fx : fx), v0 + I.th * fy);
+      }
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        const a = base + j * 3 + i;
+        idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+
   _buildFlats() {
     const world = this.world, T = world.terrain, road = world.road;
-    if (!T || !road) return;
-    const tex = silhouetteTexture();
-    const mat = crispAlpha(
-      unflipNormals(foliageMaterial({ name: 'flats', map: tex, alphaTest: 0.5, color: 0x5a5a56, vertexColors: false, wind: 'trunk', windHeightScale: 0.35, translucency: 0.15, roughness: 1, brush: 0.4 }), 'unflip'),
-      'crisp',
-    );
-    this.mats.flats = mat;
-    const mk = (row) => {
-      const g = new THREE.PlaneGeometry(1, 1, 4, 2).translate(0, 0.5, 0);
-      const uv = g.attributes.uv, nrm = g.attributes.normal, pos = g.attributes.position;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setY(i, row * 0.5 + uv.getY(i) * 0.5);
-        const x = pos.getX(i);
-        const n = new THREE.Vector3(x * 0.6, 0.45, 1).normalize();
-        nrm.setXYZ(i, n.x, n.y, n.z);
-      }
-      return g;
-    };
-    const rng = makeRng(777);
-    const recs = [];
-    for (let row = 0; row < 2; row++) {
-      const geo = mk(row);
-      const attr = new THREE.InstancedBufferAttribute(new Float32Array(16 * 64), 16);
-      attr.setUsage(THREE.DynamicDrawUsage);
-      const mesh = new THREE.InstancedMesh(geo, mat, 64);
-      mesh.instanceMatrix = attr;
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.visible = false;
-      mesh.matrixAutoUpdate = false;
-      mesh.name = 'silhouetteFlats' + row;
-      this.group.add(mesh);
-      recs.push({ slot: { attr, meshes: [mesh], cap: 64, count: 0 }, m: [], x: [], z: [] });
-    }
+    if (!T || !road || !this._treelines || !this.batched) return;
+    const rng = makeRng(777), F = { m: [], x: [], z: [], g: [] };
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (const sp of road.splines.values()) {
-      for (let s = 10; s < sp.length - 10; s += 16 + rng() * 10) {
+      for (let s = 10; s < sp.length - 10; s += 18 + rng() * 10) {
         for (const side of [-1, 1]) {
           for (const layer of [0, 1]) {
-            const e = layer ? 52 + rng() * 22 : 30 + rng() * 12;
+            const e = layer ? 54 + rng() * 22 : 34 + rng() * 12;
             const p = sp.pointAt(s, side * (W.halfWidth + e));
             if (T._coarseDist(p.x, p.z) > W.corridor - 2) continue;
             const nr = T.nearestRoad(p.x, p.z);
-            if (!nr.sp || nr.e < 26) continue;
+            if (!nr.sp || nr.e < 30 || this._blocked(p.x, p.z, 14)) continue;
             const tg = sp.tangents[Math.min(sp.points.length - 1, Math.round(s))];
-            const tx = side * tg.z, tz = -side * tg.x; // toward the road
-            const yaw = Math.atan2(tx, tz) + (rng() - 0.5) * 0.4;
-            q.setFromAxisAngle(up, yaw);
-            const w = 26 + rng() * 12, h = (layer ? 24 : 19) + rng() * 8;
-            m.compose(new THREE.Vector3(p.x, T.sample(p.x, p.z) - 1.2, p.z), q, new THREE.Vector3(w, h, 1));
-            const rec = recs[(layer + (rng() < 0.5 ? 1 : 0)) % 2];
-            for (let k = 0; k < 16; k++) rec.m.push(m.elements[k]);
-            rec.x.push(p.x);
-            rec.z.push(p.z);
+            q.setFromAxisAngle(up, Math.atan2(side * tg.z, -side * tg.x) + (rng() - 0.5) * 0.4); // facing the road
+            m.compose(new THREE.Vector3(p.x, T.sample(p.x, p.z) - 0.6, p.z), q, new THREE.Vector3(1, 0.9 + rng() * 0.3, 1));
+            F.m.push(...m.elements);
+            F.x.push(p.x);
+            F.z.push(p.z);
+            F.g.push(this._treelines.geos[Math.floor(rng() * this._treelines.geos.length)]);
           }
         }
       }
     }
-    this.flats = recs.map((r) => ({ slot: r.slot, m: Float32Array.from(r.m), x: Float32Array.from(r.x), z: Float32Array.from(r.z) }));
+    this.flats = { m: Float32Array.from(F.m), x: F.x, z: F.z, g: F.g, pool: this._treelines.pool };
   }
 
   _selectFlats(fx, fz, R) {
-    if (!this.flats) return 0;
-    let calls = 0;
-    for (const f of this.flats) {
-      const slot = f.slot;
-      slot.count = 0;
-      for (let i = 0; i < f.x.length; i++) {
-        const dx = f.x[i] - fx, dz = f.z[i] - fz;
-        if (dx * dx + dz * dz > R * R) continue;
-        if (slot.count >= slot.cap) this._ensure(slot, slot.count + 1);
-        slot.attr.array.set(f.m.subarray(i * 16, i * 16 + 16), slot.count * 16);
-        slot.count++;
-      }
-      const mesh = slot.meshes[0];
-      mesh.count = slot.count;
-      mesh.visible = slot.count > 0;
-      if (slot.count) {
-        slot.attr.needsUpdate = true;
-        calls++;
-      }
+    const f = this.flats;
+    if (!f) return;
+    for (let i = 0; i < f.x.length; i++) {
+      const dx = f.x[i] - fx, dz = f.z[i] - fz;
+      if (dx * dx + dz * dz < R * R) f.pool.push(f.g[i], f.m, i * 16, 1);
     }
-    return calls;
   }
 
   setDensity(f) {

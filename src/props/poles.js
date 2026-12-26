@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, sphere, quad, smoothPath, sagCurve, sweep, fixWinding, indexed, makeRng, noise } from './lib/kit.js';
 import { mat, glowMat, signMat, bugDiffuserTex, NOTICE_VARIANTS } from './lib/materials.js';
 import { lightSpec, attachFlicker } from './lib/lights.js';
+import { photo } from './lib/buildings.js';
 import { G, coil } from './lib/small.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -187,7 +188,9 @@ export function createElectricPole(opts = {}) {
   const base = 0.3, top = 0.17;
   const stripes = opts.stripes ?? rng() < 0.4;
   const shaft = G(`poleShaft:${H.toFixed(2)}:${bend.toFixed(3)}`, () => poleShaftGeo(H, base, top, bend));
-  k.add(mat('concrete'), shaft, {
+  const conc = photo('conc', 'concrete'); // photographed cast concrete
+  k.add(conc.m, shaft, {
+    ...conc.o,
     r: [leanZ, 0, -lean],
     jitter: 0.003, jitterFreq: 7,
     color: 0xb8b2a4,
@@ -207,7 +210,7 @@ export function createElectricPole(opts = {}) {
     const zf = (base * 0.425 - 0.028) * sc;
     for (const s of [-1, 1]) k.add(mat('dark'), G('hole3', () => cyl(0.014, 0.014, 0.012, 8, 0.002).rotateX(Math.PI / 2).translate(0, 0, -0.006)), { p: [bend * t * t, y, s * zf], color: 0x0e0d0c, w: false });
   }
-  k.add(mat('concrete'), G('poleCap:' + top, () => bevelBox(top * 1.02, 0.05, top * 0.87, 0.012, 0.2, 2, { bottom: true })), { p: [bend, H - 0.01, 0], color: 0xa8a294, w: { moss: 0.8, streak: 0.3 } });
+  k.add(conc.m, G('poleCap:' + top, () => bevelBox(top * 1.02, 0.05, top * 0.87, 0.012, 0.2, 2, { bottom: true })), { ...conc.o, p: [bend, H - 0.01, 0], color: 0xa8a294, w: { moss: 0.8, streak: 0.3 } });
   k.pop();
   const P = (x, y, z) => poleTop(y).add(V(x, 0, z));
   const wireAnchors = [];
@@ -560,8 +563,9 @@ export function createStreetlight(opts = {}) {
     out.lightSpec = lightSpec(opts.broken ? 'dying' : 'sodium', out.lampAnchor, opts.broken ? { color: 0xff9a45 } : {});
   } else {
     // old square concrete post with a bent-pipe fluorescent bracket
-    k.add(mat('concrete'), bevelBox(0.18, H, 0.18, 0.025, 0.4, 1, { bottom: true }), {
-      r: [0, 0, -lean], color: 0xb0aa9c,
+    const conc = photo('conc', 'concrete');
+    k.add(conc.m, bevelBox(0.18, H, 0.18, 0.025, 0.4, 1, { bottom: true }), {
+      ...conc.o, r: [0, 0, -lean], color: 0xb0aa9c,
       deform: (p) => { const t = p.y / H; p.x *= 1 - 0.3 * t; p.z *= 1 - 0.3 * t; },
     });
     k.push([Math.sin(lean) * (H - 0.9) + 0.07, H - 0.9, 0]);

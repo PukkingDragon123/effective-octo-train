@@ -1,5 +1,6 @@
 // Spirit houses (ศาลพระภูมิ Thai style, small Chinese red shrine, twin ศาลตายาย),
 // incense pots and tri-colour cloth wraps for sacred trees.
+import { addBuilding, hasBuilding } from './lib/buildings.js';
 import * as THREE from 'three';
 import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, sphere, quad, extrude, smoothPath, blob, squareMoulding, baluster, makeRng, noise } from './lib/kit.js';
 
@@ -123,7 +124,9 @@ export function createSpiritHouse(opts = {}) {
   const out = { object: group, lights: [], candleAnchors: [], colliders: [] };
   k.push(null, null, S);
   let deck = 0;
-  if (style === 'thai') deck = buildThaiHouse(k, rng, age, opts);
+  const modelled = 'spirit_' + style;
+  if (addBuilding(k, modelled)) deck = style === 'thai' ? 1.55 : style === 'chinese' ? 0.32 : 1.01; // deck heights of tools/blender/buildings/shrines.py
+  else if (style === 'thai') deck = buildThaiHouse(k, rng, age, opts);
   else if (style === 'chinese') deck = buildChineseShrine(k, rng, age, opts, group, out);
   else deck = buildTwinHouse(k, rng, age, opts);
   // ---- offerings ------------------------------------------------------------
@@ -145,7 +148,19 @@ export function createSpiritHouse(opts = {}) {
       dancers(k, { p: [-0.24, 0, front - 0.1], n: 1, size: 1.0 });
       fruitPlate(k, { p: [-0.12, 0, front - 0.1], kind: ['banana', 'orange', 'lychee', 'pear'][Math.floor(rng() * 4)], s: 0.7, seed: seed + 3 });
       glassWater(k, { p: [0.12, 0, front - 0.1], s: 0.8 });
-      if (style === 'thai') garland(k, { p: [0, 0.55, 0.17], len: 0.12, s: 0.9 });
+      if (style === 'twin' && hasBuilding(modelled)) for (const sx of [-1, 1]) garland(k, { p: [sx * 0.29, 0.24, 0.10], len: 0.1, s: 0.8, color: sx > 0 ? PAL.marigold : PAL.jasmine });
+      if (style === 'thai') garland(k, hasBuilding(modelled) ? { p: [0, 0.36, 0.2], len: 0.12, s: 0.9 } : { p: [0, 0.55, 0.17], len: 0.12, s: 0.9 });
+    }
+    if (style === 'chinese' && hasBuilding(modelled)) {
+      // the earth lord's low house: clay censer, stub candles, water, two servants, a fresh garland on the door
+      incensePot(k, { p: [0, 0, front], rad: 0.07, seed: seed + 1, color: 0x7a5a44, sticks: 18 });
+      for (const sx of [-1, 1]) candle(k, { p: [sx * 0.15, 0, front + 0.02], h: 0.04 + rng() * 0.07, color: 0xd8b060 });
+      dancers(k, { p: [0.3, 0, front - 0.12], n: 1, size: 1.25 });
+      dancers(k, { p: [-0.3, 0, front - 0.13], n: 1, size: 1.25 });
+      glassWater(k, { p: [0.16, 0, front - 0.13], s: 0.9 });
+      fruitPlate(k, { p: [-0.13, 0, front - 0.12], kind: 'banana', s: 0.75, seed: seed + 3 });
+      garland(k, { p: [0, 0.36, 0.16], len: 0.13, s: 0.9 });
+      garland(k, { p: [0.2, 0.05, 0.43], r: [-0.2, 0.2, 0], len: 0.14, color: 0xa89468, accent: 0x7a5a30, rose: 0x4a1a14 });
     }
     k.pop();
     // ground-level clutter: zebras, old bottles, dried garlands, more figurines

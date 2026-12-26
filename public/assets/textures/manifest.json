@@ -1989,41 +1989,20 @@
   },
   "foliage_world": {
    "alpha": true,
-   "bytes": 450742,
+   "bytes": 2227824,
    "file": "foliage/foliage_world.webp",
-   "grid": 5,
    "size": [
-    2048,
+    4096,
     2048
-   ],
-   "slots": [
-    "broadA",
-    "broadB",
-    "rain",
-    "fig",
-    "bamboo",
-    "banana",
-    "bananaDead",
-    "palm",
-    "fern",
-    "grass",
-    "elephant",
-    "vines",
-    "shrub",
-    "deadTwigs",
-    "epiphyte",
-    "tallGrass",
-    "small",
-    "smallDark"
    ],
    "srgb": true,
    "wrap": "clamp"
   },
   "foliage_world_normal": {
-   "bytes": 99268,
+   "bytes": 340828,
    "file": "foliage/foliage_world_normal.webp",
    "size": [
-    1024,
+    2048,
     1024
    ],
    "srgb": false,
@@ -2852,6 +2831,6 @@
    "srgb": false
   }
  },
- "totalBytes": 41244110,
+ "totalBytes": 43262752,
  "version": 1
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, sphere, quad, extrude, sweep, smoothPath, sagCurve, blob, steelSection, makeRng, noise } from './lib/kit.js';
 import { mat, glowMat, signMat, signInfo, texMat, photoTex, nightEnvTex, stainTex, crackTex, noticeTex } from './lib/materials.js';
 import { lightSpec } from './lib/lights.js';
+import { hasBuilding, addBuilding, mutedKit, photo } from './lib/buildings.js';
 import { paintedMaterial } from '../render/index.js';
 import {
   G, PAL, bottle, can, cup, bowl, plate, plasticChair, plasticStool, foldTable, candle, incensePot, garland, flowerString, fruitPlate, zebras,
@@ -54,29 +55,32 @@ export function createNoodleStall(opts = {}) {
   group.name = 'noodleStall';
   const k = new Kit(seed, { grime: 0.55, grimeH: 0.5, streak: 0.4, vary: 0.2, mossLow: 0.2 });
   const out = { object: group, customerSpots: [], tables: [], lights: [], lampAnchors: [], colliders: [] };
+  // modelled stall (tools/blender/buildings/salas.py) when loaded, else the procedural one
+  const M = hasBuilding('noodle'), kp = M ? mutedKit(k) : k;
+  if (M) addBuilding(k, 'noodle');
   // packed-dirt + old concrete pad
-  k.add(mat('concrete'), bbox(6.2, 0.05, 5.0, 0.02, 0.6), { p: [0, -0.03, 0.2], color: 0x7a766c, jitter: 0.004, w: { grime: 0.2, moss: 0.3, dust: 0.3 } });
+  kp.add(mat('concrete'), bbox(6.2, 0.05, 5.0, 0.02, 0.6), { p: [0, -0.03, 0.2], color: 0x7a766c, jitter: 0.004, w: { grime: 0.2, moss: 0.3, dust: 0.3 } });
   const stm = texMat('stain_noodle', () => stainTex(seed, '30,24,16'), { transparent: true, decal: true });
-  for (let i = 0; i < 3; i++) k.add(stm, G('nstain', () => quad(1.6, 1.6)), { p: [(rng() - 0.5) * 4, 0.025, (rng() - 0.5) * 3], r: [-Math.PI / 2, 0, rng() * 6], color: 0xffffff, uv: 'keep', w: false });
+  for (let i = 0; i < 3; i++) kp.add(stm, G('nstain', () => quad(1.6, 1.6)), { p: [(rng() - 0.5) * 4, 0.025, (rng() - 0.5) * 3], r: [-Math.PI / 2, 0, rng() * 6], color: 0xffffff, uv: 'keep', w: false });
   // ---- the cart ----------------------------------------------------------------------
   const cz = -1.1;
   k.at([-0.4, 0, cz], 0, null, () => {
     // body: stainless counter on a wooden cabinet
-    k.add(mat('wood'), bbox(1.7, 0.72, 0.72, 0.015, 0.25), { p: [0, 0.12, 0], color: 0x7a3a24, w: { grime: 0.6, grimeH: 0.4, ground: 0.12, streak: 0.4 }, colorFn: (p, n, c, lp) => { if (n.z > 0.5 && (Math.abs(lp.y - 0.36) < 0.02 || Math.abs(lp.x) < 0.01)) c.multiplyScalar(0.4); } });
-    k.add(mat('galv'), bbox(1.78, 0.03, 0.78, 0.006, 0.3), { p: [0, 0.84, 0], color: 0xc0c0b8, w: { grime: 0, dust: 0.2 } });
+    kp.add(mat('wood'), bbox(1.7, 0.72, 0.72, 0.015, 0.25), { p: [0, 0.12, 0], color: 0x7a3a24, w: { grime: 0.6, grimeH: 0.4, ground: 0.12, streak: 0.4 }, colorFn: (p, n, c, lp) => { if (n.z > 0.5 && (Math.abs(lp.y - 0.36) < 0.02 || Math.abs(lp.x) < 0.01)) c.multiplyScalar(0.4); } });
+    kp.add(mat('galv'), bbox(1.78, 0.03, 0.78, 0.006, 0.3), { p: [0, 0.84, 0], color: 0xc0c0b8, w: { grime: 0, dust: 0.2 } });
     // wheels (two bicycle-like + a small front castor)
     for (const sx of [-1, 1]) {
-      k.add(mat('rubber'), G('cartwheel', () => torus(0.26, 0.022, 5, 22).rotateY(Math.PI / 2)), { p: [sx * 0.6, 0.27, -0.42], color: 0x1a1a1a, w: false });
-      for (let i = 0; i < 8; i++) k.add(mat('galv'), G('spoke', () => cyl(0.003, 0.003, 0.5, 3, 0).translate(0, -0.25, 0)), { p: [sx * 0.6, 0.27, -0.42], r: [(i / 8) * Math.PI, 0, 0], color: 0x9a9a94, w: false });
+      kp.add(mat('rubber'), G('cartwheel', () => torus(0.26, 0.022, 5, 22).rotateY(Math.PI / 2)), { p: [sx * 0.6, 0.27, -0.42], color: 0x1a1a1a, w: false });
+      for (let i = 0; i < 8; i++) kp.add(mat('galv'), G('spoke', () => cyl(0.003, 0.003, 0.5, 3, 0).translate(0, -0.25, 0)), { p: [sx * 0.6, 0.27, -0.42], r: [(i / 8) * Math.PI, 0, 0], color: 0x9a9a94, w: false });
     }
     // glass display case
     k.at([0.2, 0.87, 0.0], null, null, () => {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(mat('galv'), G('casepost', () => bbox(0.02, 0.62, 0.02, 0.003, 0.2)), { p: [sx * 0.6, 0, sz * 0.3], color: 0xc8c8c0, w: false });
-      k.add(mat('galv'), bbox(1.24, 0.03, 0.64, 0.004, 0.2), { p: [0, 0.62, 0], color: 0xc8c8c0, w: false });
-      k.add(mat('glass'), G('caseglassF', () => quad(1.18, 0.6)), { p: [0, 0.31, 0.31], color: 0xc8d8d0, uv: 'keep', w: false });
-      k.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
-      k.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [-0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
-      k.add(mat('galv'), bbox(1.18, 0.015, 0.58, 0.003, 0.2), { p: [0, 0.3, 0], color: 0xb8b8b0, w: false });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) kp.add(mat('galv'), G('casepost', () => bbox(0.02, 0.62, 0.02, 0.003, 0.2)), { p: [sx * 0.6, 0, sz * 0.3], color: 0xc8c8c0, w: false });
+      kp.add(mat('galv'), bbox(1.24, 0.03, 0.64, 0.004, 0.2), { p: [0, 0.62, 0], color: 0xc8c8c0, w: false });
+      kp.add(mat('glass'), G('caseglassF', () => quad(1.18, 0.6)), { p: [0, 0.31, 0.31], color: 0xc8d8d0, uv: 'keep', w: false });
+      kp.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
+      kp.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [-0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
+      kp.add(mat('galv'), bbox(1.18, 0.015, 0.58, 0.003, 0.2), { p: [0, 0.3, 0], color: 0xb8b8b0, w: false });
       k.details(() => {
         // noodles (pale tangles), meatballs, greens, sliced pork, bean sprouts
         for (let i = 0; i < 4; i++) k.add(mat('flower'), G('noodlenest', () => sphere(0.07, 8, 6).scale(1, 0.45, 0.8)), { p: [-0.42 + i * 0.12, 0.03, 0.05], color: i % 2 ? 0xe8d890 : 0xf0ecd8, jitter: 0.012, jitterFreq: 40, w: false });
@@ -87,12 +91,12 @@ export function createNoodleStall(opts = {}) {
       });
     });
     // boiling pot on the burner (right end)
-    k.add(mat('metal'), G('burner', () => cyl(0.2, 0.22, 0.12, 14, 0.01)), { p: [-0.55, 0.87, 0.05], color: 0x2a2a2a, w: false });
-    k.add(mat('galv'), G('noodlepot', () => cyl(0.24, 0.24, 0.42, 18, 0.01, 3)), { p: [-0.55, 0.99, 0.05], color: 0xc8c8c0, w: { grime: 0.2, grimeH: 0.15, ground: 0.99, streak: 0.4, streakColor: 0x6a5030 } });
-    k.add(mat('galv'), G('potrim', () => torus(0.24, 0.012, 4, 22)), { p: [-0.55, 1.41, 0.05], r: [Math.PI / 2, 0, 0], color: 0xb8b8b0, w: false });
-    k.add(mat('galv'), G('potlid', () => lathe([[0, 0.04], [0.12, 0.03], [0.24, 0.0], [0.25, -0.01]], 16)), { p: [-0.55, 1.47, -0.15], r: [-0.7, 0, 0], color: 0xb8b8b0, w: false });
-    k.add(mat('ceramic'), G('broth', () => cyl(0.225, 0.225, 0.005, 18, 0)), { p: [-0.55, 1.36, 0.05], color: 0x4a2a14, w: false });
-    k.add(mat('galv'), tube([V(0, 0, 0), V(0.05, 0.2, 0.05), V(0.1, 0.38, 0.1)], 0.007, 4), { p: [-0.4, 1.3, 0.1], color: 0xa8a8a0, w: false }); // ladle
+    kp.add(mat('metal'), G('burner', () => cyl(0.2, 0.22, 0.12, 14, 0.01)), { p: [-0.55, 0.87, 0.05], color: 0x2a2a2a, w: false });
+    kp.add(mat('galv'), G('noodlepot', () => cyl(0.24, 0.24, 0.42, 18, 0.01, 3)), { p: [-0.55, 0.99, 0.05], color: 0xc8c8c0, w: { grime: 0.2, grimeH: 0.15, ground: 0.99, streak: 0.4, streakColor: 0x6a5030 } });
+    kp.add(mat('galv'), G('potrim', () => torus(0.24, 0.012, 4, 22)), { p: [-0.55, 1.41, 0.05], r: [Math.PI / 2, 0, 0], color: 0xb8b8b0, w: false });
+    kp.add(mat('galv'), G('potlid', () => lathe([[0, 0.04], [0.12, 0.03], [0.24, 0.0], [0.25, -0.01]], 16)), { p: [-0.55, 1.47, -0.15], r: [-0.7, 0, 0], color: 0xb8b8b0, w: false });
+    kp.add(mat('ceramic'), G('broth', () => cyl(0.225, 0.225, 0.005, 18, 0)), { p: [-0.55, 1.36, 0.05], color: 0x4a2a14, w: false });
+    kp.add(mat('galv'), tube([V(0, 0, 0), V(0.05, 0.2, 0.05), V(0.1, 0.38, 0.1)], 0.007, 4), { p: [-0.4, 1.3, 0.1], color: 0xa8a8a0, w: false }); // ladle
     // LPG tank under the cart
     if (!useAsset(k, 'small_lpg_tank', { p: [-1.08, 0, 0.15], r: 2.4 }, { fit: { h: 0.58 }, w: { grime: 0.5, streak: 0.4 } })) k.add(mat('metal'), G('lpg', () => cyl(0.16, 0.16, 0.55, 14, 0.06, 2)), { p: [-1.05, 0, 0.15], color: 0xb02a1a, w: { grime: 0.6, streak: 0.5 } });
     k.add(mat('dark'), tube(smoothPath([V(-1.05, 0.58, 0.15), V(-0.95, 0.75, 0.25), V(-0.75, 0.8, 0.2), V(-0.62, 0.9, 0.1)], 8), 0.008, 4), { color: 0x1a1a1a, w: false });
@@ -107,17 +111,17 @@ export function createNoodleStall(opts = {}) {
   // ---- tarp roof on bamboo/steel poles, hanging bulbs -----------------------------------------
   const tw = 5.6, td = 4.4, th = 2.45;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    k.add(mat('galv'), G('tarppole', () => cyl(0.025, 0.025, th + 0.1, 6, 0.003)), { p: [sx * tw / 2, 0, 0.1 + sz * td / 2], r: [sz * 0.03, 0, -sx * 0.02], color: 0x8a8a84, w: { grime: 0.6, grimeH: 0.6 } });
+    kp.add(mat('galv'), G('tarppole', () => cyl(0.025, 0.025, th + 0.1, 6, 0.003)), { p: [sx * tw / 2, 0, 0.1 + sz * td / 2], r: [sz * 0.03, 0, -sx * 0.02], color: 0x8a8a84, w: { grime: 0.6, grimeH: 0.6 } });
     out.colliders.push({ x: sx * tw / 2, z: 0.1 + sz * td / 2, r: 0.06 });
   }
   const tarp = bevelBox(tw + 0.3, 0.01, td + 0.3, 0.003, 0.25);
-  k.add(mat('cloth_static'), tarp, {
+  kp.add(mat('cloth_static'), tarp, {
     p: [0, th + 0.08, 0.1], color: 0x2a5a8a, w: { grime: 0, vary: 0.25, streak: 0 },
     deform: (p) => { const u = p.x / ((tw + 0.3) / 2), v = p.z / ((td + 0.3) / 2); p.y += 0.25 * (1 - v * v) * 0.6 - 0.12 * (1 - u * u) * (1 - v * v) + Math.sin(p.x * 3) * 0.015; },
     colorFn: (p, n, c, lp) => { if (Math.abs(lp.z) > (td + 0.3) / 2 - 0.15) c.multiplyScalar(0.8); if (noise.noise2D(lp.x * 2, lp.z * 2) > 0.5) c.lerp(_fade, 0.4); },
   });
-  for (const sz of [-1, 1]) k.add(mat('galv'), bbox(tw, 0.03, 0.03, 0.004, 0.4), { p: [0, th, 0.1 + sz * td / 2], color: 0x8a8a84, w: false });
-  k.add(mat('galv'), bbox(0.03, 0.03, td, 0.004, 0.4), { p: [0, th + 0.1, 0.1], color: 0x8a8a84, w: false });
+  for (const sz of [-1, 1]) kp.add(mat('galv'), bbox(tw, 0.03, 0.03, 0.004, 0.4), { p: [0, th, 0.1 + sz * td / 2], color: 0x8a8a84, w: false });
+  kp.add(mat('galv'), bbox(0.03, 0.03, td, 0.004, 0.4), { p: [0, th + 0.1, 0.1], color: 0x8a8a84, w: false });
   const bulbs = [[-1.6, 0.1], [0.4, -0.9], [1.6, 0.9]];
   bulbs.forEach(([x, z], i) => {
     const L = 0.45 + rng() * 0.25;
@@ -361,9 +365,10 @@ export function createGuardrail(points, opts = {}) {
   const prof = WBEAM.map(([x, y]) => [x * fs, y]);
   // uv 'keep': u = across the profile (m), v = along the rail (m) so the galvanised texture
   // runs with the beam instead of box-projecting into diagonal stripes on the curve
-  k.add(mat('galv'), sweep(path, prof, {}), {
-    uv: 'keep', uvScale: 0.8,
-    color: 0x8a8c86, w: { grime: 0.2, grimeH: 0.9, streak: 0.6, vary: 0.3 },
+  const zinc = photo('zinc', 'galv', true);
+  k.add(zinc.m, sweep(path, prof, {}), {
+    uv: 'keep', uvScale: 0.8, ...zinc.o,
+    color: 0x9a9890, w: { grime: 0.2, grimeH: 0.9, streak: 0.6, vary: 0.3 },
     colorFn: (p, nn, c) => {
       const sc = noise.noise3D(p.x * 1.5, p.y * 4, p.z * 1.5);
       if (sc > 0.35) c.lerp(_rustC, Math.min(1, (sc - 0.35) * 2.5) * 0.85); // rust patches
@@ -414,7 +419,7 @@ export function createGuardrail(points, opts = {}) {
       out.lampAnchors.push(a);
       out.lights.push(lightSpec('delineator', a, { height: H + 0.24 }));
     }
-    out.colliders.push({ x: b.x + off.x, z: b.z + off.z, hx: 0.08, hz: Math.min(spacing / 2, 2), yaw });
+    out.colliders.push({ x: b.x + off.x, z: b.z + off.z, hx: Math.min(spacing / 2, 2), hz: 0.08, yaw, rail: true });
   }
   // scraped paint debris + rubble at the dent
   if (opts.damaged) {
@@ -457,8 +462,9 @@ export function createRailPiece(len = 3.8, opts = {}) {
     const y = (t > 0.88 ? (t - 0.88) * 0.6 : 0) + Math.sin(t * 9) * 0.01;
     path.push(new THREE.Vector3(x, y, z));
   }
-  k.add(mat('galv'), sweep(path, WBEAM, { up: new THREE.Vector3(0, 1, 0) }), {
-    uv: 'keep', uvScale: 0.8, color: 0x8a8c86, w: { grime: 0.3, streak: 0.7, vary: 0.35 },
+  const zinc = photo('zinc', 'galv', true);
+  k.add(zinc.m, sweep(path, WBEAM, { up: new THREE.Vector3(0, 1, 0) }), {
+    uv: 'keep', uvScale: 0.8, ...zinc.o, color: 0x8a8c86, w: { grime: 0.3, streak: 0.7, vary: 0.35 },
     colorFn: (p, nn, c) => {
       if (Math.abs(p.x) < 0.5 || noise.noise3D(p.x * 1.5, p.y * 4, p.z * 1.5) > 0.3) c.lerp(_rustC, 0.5); // scraped bare
     },
@@ -884,6 +890,8 @@ export function createVillageStop(opts = {}) {
   group.name = 'villageStop';
   const k = new Kit(seed, { grime: 0.5, grimeH: 0.5, mossLow: 0.6, mossH: 0.4, streak: 0.4, vary: 0.22 });
   const out = { object: group, lights: [], colliders: [], seats: [] };
+  const M = hasBuilding('village'), kp = M ? mutedKit(k) : k;
+  if (M) addBuilding(k, 'village');
   // village sign (big green-blue plate on two concrete posts)
   const sx0 = -2.4;
   for (const s of [-1, 1]) {
@@ -894,10 +902,10 @@ export function createVillageStop(opts = {}) {
   k.add(signMat('village_sign', { th: 'บ้านห้วยทราย', en: 'Ban Huai Sai' }), G('vsign', () => quad(2.52, 0.98, 2, 2)), { p: [sx0, 1.87, -0.295], color: 0xffffff, uv: 'keep', w: { vary: 0.3, streak: 0.4 } });
   // tiny shelter: concrete bench + tin roof on 4 pipes
   const shx = 1.6;
-  for (const s of [-1, 1]) for (const z of [-0.5, 0.4]) k.add(mat('galv'), G('vshpost', () => cyl(0.03, 0.03, 2.25, 6, 0.003)), { p: [shx + s * 0.9, 0, z], color: 0x8a8a84, w: { grime: 0.6, streak: 0.6 } });
-  k.add(mat('corrugated'), bevelBox(2.2, 0.02, 1.4, 0.005, 0.2), { p: [shx, 2.3, -0.05], r: [-0.1, 0, 0], color: 0x8a6a50, w: { moss: 0.4 }, deform: (p) => { p.y += Math.sin(p.x * 2 * Math.PI / 0.076) * 0.01; } });
-  k.add(mat('concrete'), bbox(1.6, 0.06, 0.4, 0.015, 0.3), { p: [shx, 0.42, -0.3], color: 0xb0aa9c, w: { moss: 0.5 } });
-  for (const s of [-1, 1]) k.add(mat('concrete'), G('vbleg', () => bbox(0.1, 0.42, 0.35, 0.01, 0.2)), { p: [shx + s * 0.6, 0, -0.3], color: 0xa29c8e });
+  for (const s of [-1, 1]) for (const z of [-0.5, 0.4]) kp.add(mat('galv'), G('vshpost', () => cyl(0.03, 0.03, 2.25, 6, 0.003)), { p: [shx + s * 0.9, 0, z], color: 0x8a8a84, w: { grime: 0.6, streak: 0.6 } });
+  kp.add(mat('corrugated'), bevelBox(2.2, 0.02, 1.4, 0.005, 0.2), { p: [shx, 2.3, -0.05], r: [-0.1, 0, 0], color: 0x8a6a50, w: { moss: 0.4 }, deform: (p) => { p.y += Math.sin(p.x * 2 * Math.PI / 0.076) * 0.01; } });
+  kp.add(mat('concrete'), bbox(1.6, 0.06, 0.4, 0.015, 0.3), { p: [shx, 0.42, -0.3], color: 0xb0aa9c, w: { moss: 0.5 } });
+  for (const s of [-1, 1]) kp.add(mat('concrete'), G('vbleg', () => bbox(0.1, 0.42, 0.35, 0.01, 0.2)), { p: [shx + s * 0.6, 0, -0.3], color: 0xa29c8e });
   out.seats.push(anchor(group, 'seat0', shx - 0.3, 0.48, -0.3), anchor(group, 'seat1', shx + 0.35, 0.48, -0.3));
   out.colliders.push({ x: shx, z: -0.3, hx: 0.85, hz: 0.25, yaw: 0 });
   // a bare bulb under the shelter roof (dim) = lampAnchor
@@ -909,9 +917,9 @@ export function createVillageStop(opts = {}) {
   for (let i = 0; i < 26; i++) {
     const x = -6 + i * 0.5;
     if (x > -0.6 && x < 0.6) continue; // gap / path to the house
-    k.add(mat('wood'), G('fpost', () => cyl(0.035, 0.04, 1.2, 6, 0.004)), { p: [x, 0, fenceZ + (rng() - 0.5) * 0.06], r: [(rng() - 0.5) * 0.08, 0, (rng() - 0.5) * 0.08], color: 0x8a7a50, w: { mossLow: 0.8 } });
+    kp.add(mat('wood'), G('fpost', () => cyl(0.035, 0.04, 1.2, 6, 0.004)), { p: [x, 0, fenceZ + (rng() - 0.5) * 0.06], r: [(rng() - 0.5) * 0.08, 0, (rng() - 0.5) * 0.08], color: 0x8a7a50, w: { mossLow: 0.8 } });
   }
-  for (const y of [0.45, 0.95]) for (const s of [-1, 1]) k.add(mat('wood'), tube([V(s * 0.6, y, fenceZ), V(s * 6, y + (rng() - 0.5) * 0.1, fenceZ)], 0.022, 5), { color: 0x9a8a5a, w: { moss: 0.4 } });
+  for (const y of [0.45, 0.95]) for (const s of [-1, 1]) kp.add(mat('wood'), tube([V(s * 0.6, y, fenceZ), V(s * 6, y + (rng() - 0.5) * 0.1, fenceZ)], 0.022, 5), { color: 0x9a8a5a, w: { moss: 0.4 } });
   // dirt path toward the house
   k.add(mat('soil'), G('vpath', () => blob(0.9, 6, seed + 1, 20, 0.15)), { p: [0, 0.008, fenceZ - 6], color: 0x5a4a38, w: false });
   // the stilt house far behind with one warm window

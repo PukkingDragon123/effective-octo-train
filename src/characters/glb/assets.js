@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { subdivideRegion } from './subdivide.js';
 import { loadMHPack } from './mhpack.js';
+import { loadHandPack } from './handpack.js';
 
 export const EXTRA_BONES = ['eye_l', 'eye_r', 'hair_1', 'hair_2', 'hair_3', 'hairL_1', 'hairL_2', 'hairR_1', 'hairR_2'];
 
@@ -364,7 +365,7 @@ export function loadTemplates() {
   _loading = (async () => {
     const anims = await loadGLB('assets/characters/anims.glb');
     ANIMS = anims;
-    const [m, f] = await Promise.all([loadTemplate('m', anims), loadTemplate('f', anims), loadMHPack()]);
+    const [m, f] = await Promise.all([loadTemplate('m', anims), loadTemplate('f', anims), loadMHPack(), loadHandPack()]);
     TEMPLATES.m = m;
     TEMPLATES.f = f;
     return TEMPLATES;

@@ -586,7 +586,7 @@ export class Placement {
         ky += yaw;
       }
       if (k.r != null) out.push(colliders.addCircle(x, z, k.r, { tag: TAG }));
-      else out.push(colliders.addBox(x, z, k.hx ?? 0.2, k.hz ?? 0.2, ky, { tag: TAG }));
+      else out.push(colliders.addBox(x, z, k.hx ?? 0.2, k.hz ?? 0.2, ky, { tag: TAG, rail: k.rail }));
     }
     this.colliderCount += out.length;
     return out;

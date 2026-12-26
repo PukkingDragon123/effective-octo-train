@@ -42,12 +42,12 @@ export class HorrorHands {
       plate.position.set(0, 0.2, -1.6);
       plate.lookAt(camera.position);
       scene.add(plate);
-      // a low warm key, a cool rim, the night around them
-      const warm = new THREE.PointLight(0xffa868, 0.35, 1.6, 2);
+      // moonlight from the lens and behind, a last bit of warm light under them: drained, not tanned
+      const warm = new THREE.PointLight(0xffcfa2, 0.2, 1.6, 2);
       warm.position.set(0.04, -0.04, 0.2);
-      const fill = new THREE.PointLight(0xffb27a, 0.25, 2.2, 2);
+      const fill = new THREE.PointLight(0xc4cddd, 0.34, 2.4, 2);
       fill.position.copy(camera.position).add(new THREE.Vector3(0.12, -0.14, -0.05));
-      const rim = new THREE.DirectionalLight(0xa9bcff, 0.9);
+      const rim = new THREE.DirectionalLight(0xa9bcff, 1.3);
       rim.position.set(-0.4, 0.6, -1.0);
       scene.add(warm, fill, rim, new THREE.HemisphereLight(0x1a2230, 0x050505, 0.25));
       const horde = new HandHorde(scene, 100);

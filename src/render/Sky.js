@@ -42,18 +42,18 @@ const KEYS = [
   }),
   // 23-02 SURREAL: red moon over a dusky slate night, red-gold highlights (no green cast)
   K(23.5, {
-    zenith: 0x0b0a11, mid: 0x13121b, horizon: 0x24212e, fog: 0x1b1924, fogDensity: 0.0175, fogH: 0.0385, fogK: 0.12, fogNoise: 0.85, mist: 0.108, mistK: 1.2,
-    amb: 0x84849a, ambI: 0.169, hemiSky: 0x626278, hemiGround: 0x110d0e, hemiI: 0.624, moonDisc: 0xd8705a, moonC: 0xb8b4c4, moonI: 0.5,
-    stars: 0.25, clouds: 0.62, cloudC: 0x221f2b, skyVis: 0.55, surreal: 1, dawn: 0, moonScatter: 1.0, glow: 0x3a0c14, glowI: 0.3,
+    zenith: 0x080a10, mid: 0x101219, horizon: 0x1e2029, fog: 0x17191f, fogDensity: 0.0175, fogH: 0.0385, fogK: 0.12, fogNoise: 0.85, mist: 0.108, mistK: 1.2,
+    amb: 0x7f8798, ambI: 0.165, hemiSky: 0x5c6577, hemiGround: 0x100d0c, hemiI: 0.624, moonDisc: 0xd8705a, moonC: 0xb6bac6, moonI: 0.56,
+    stars: 0.25, clouds: 0.62, cloudC: 0x1c1d25, skyVis: 0.55, surreal: 1, dawn: 0, moonScatter: 1.0, glow: 0x3a0c14, glowI: 0.3,
     exposure: 3.4, sat: 0.9, contrast: 1.06, temp: -0.03, tint: 0.0, lift: [0.003, 0.0035, 0.005], gain: [1.0, 0.99, 0.99],
-    shadowTint: 0x262840, highTint: 0xd8603c, split: 0.46,
+    shadowTint: 0x202a3c, highTint: 0xdc7a4c, split: 0.46,
   }),
   K(25.0, {
-    zenith: 0x0a0910, mid: 0x12101a, horizon: 0x221f2c, fog: 0x191722, fogDensity: 0.0147, fogH: 0.0315, fogK: 0.13, fogNoise: 0.8, mist: 0.096, mistK: 1.2,
-    amb: 0x84849a, ambI: 0.169, hemiSky: 0x5e5e74, hemiGround: 0x100c0d, hemiI: 0.624, moonDisc: 0xd8705a, moonC: 0xb8b4c4, moonI: 0.52,
-    stars: 0.45, clouds: 0.42, cloudC: 0x201d29, skyVis: 0.68, surreal: 1, dawn: 0, moonScatter: 0.95, glow: 0x30101a, glowI: 0.25,
+    zenith: 0x080910, mid: 0x0f1119, horizon: 0x1d1f29, fog: 0x16181e, fogDensity: 0.0147, fogH: 0.0315, fogK: 0.13, fogNoise: 0.8, mist: 0.096, mistK: 1.2,
+    amb: 0x7f8798, ambI: 0.165, hemiSky: 0x596275, hemiGround: 0x0f0c0b, hemiI: 0.624, moonDisc: 0xd8705a, moonC: 0xb6bac6, moonI: 0.58,
+    stars: 0.45, clouds: 0.42, cloudC: 0x1b1c25, skyVis: 0.68, surreal: 1, dawn: 0, moonScatter: 0.95, glow: 0x30101a, glowI: 0.25,
     exposure: 3.3, sat: 0.9, contrast: 1.06, temp: -0.02, tint: 0.0, lift: [0.003, 0.0035, 0.005], gain: [1.0, 0.99, 0.99],
-    shadowTint: 0x262840, highTint: 0xd06040, split: 0.44,
+    shadowTint: 0x202a3c, highTint: 0xd87a50, split: 0.44,
   }),
   // 02-04 CALM: warmer amber, stars, fireflies, soft blue moonlight; mist lies low on the road
   K(26.3, {
@@ -136,6 +136,7 @@ uniform vec3 uSunDirS, uSunCol;
 uniform float uSunI;
 uniform float uStars, uClouds, uSkyVis, uGlowI;
 uniform vec3 uCloudCol, uGlowCol;
+uniform vec4 uLoom; // rgb: town light on the horizon haze, w: azimuth (radians)
 uniform vec2 uCloudOffset;
 uniform float uSkyAlpha;
 
@@ -231,6 +232,13 @@ void main() {
   col = mix(col, fogC, clamp(haze, 0.0, 1.0));
   // keep the moon / sun glowing through the haze a bit
   col += (moon + sun * 0.5) * haze * 0.35 * (1.0 - cloudA);
+  // the district town over the ridge: a low warm loom, brighter where the cloud base catches it;
+  // the tree line reads as a silhouette against it
+  {
+    float la = max(dot(normalize(rd.xz + 1e-5), vec2(sin(uLoom.w), -cos(uLoom.w))), 0.0);
+    float lk = exp(-yc * 5.2) * (0.16 + 0.84 * la * la * la);
+    col += uLoom.rgb * lk * (0.62 + 0.55 * cloudA);
+  }
   // headlight / lamp scattering seen against the sky
   float sigma = dlbFogDensity + dlbFogHeightDensity * 0.5;
   col += dlbInscatter(cameraPosition, rd, 80.0, sigma, gl_FragCoord.xy);
@@ -310,7 +318,7 @@ class Sky {
       uMoonDirS: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Color() },
       uMoonSize: { value: 0.022 }, uMoonPhase: { value: 0.9 }, uMoonI: { value: 1 }, uMoonHalo: { value: 1 },
       uSunDirS: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: { value: new THREE.Color() }, uSunI: { value: 0 },
-      uStars: { value: 0 }, uClouds: { value: 0.5 }, uSkyVis: { value: 0.6 }, uGlowI: { value: 0 },
+      uStars: { value: 0 }, uClouds: { value: 0.5 }, uSkyVis: { value: 0.6 }, uGlowI: { value: 0 }, uLoom: { value: new THREE.Vector4(0, 0, 0, 0.6) },
       uCloudCol: { value: new THREE.Color() }, uGlowCol: { value: new THREE.Color() }, uCloudOffset: { value: new THREE.Vector2() },
       uSkyAlpha: { value: 1 },
     };
@@ -553,6 +561,9 @@ class Sky {
     su.uSkyVis.value = cur.skyVis * (1 - rain * 0.35) * (1 - (w.fog || 0) * 0.5) / Math.max(1, 1 + (boost - 1) * 0.4);
     su.uGlowCol.value.copy(cur.glow);
     su.uGlowI.value = cur.glowI * (1 - rain * 0.5);
+    // sodium-vapour loom of the town, only in the dark hours; low cloud and rain carry it further
+    const loom = (1 - smoothstep(28.2, 29.4, h)) * smoothstep(19.5, 21, h) * (0.75 + cur.clouds * 0.45);
+    su.uLoom.value.set(0.030 * loom, 0.0195 * loom, 0.0115 * loom, su.uLoom.value.w);
 
     // --- grade ------------------------------------------------------------------
     const g = this.grade;

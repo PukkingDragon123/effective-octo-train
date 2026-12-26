@@ -1,16 +1,20 @@
-// Procedural Thai jungle vegetation. Each species builds a seeded SKELETON (branch tubes +
-// leaf placements), then meshes it at several detail levels so LODs keep the same shape.
-// Geometry per variant & LOD: { bark, leaves, stem? } BufferGeometries with position /
-// normal / uv / color. Leaf cards use the world foliage atlas (foliageAtlas.js) and get
-// crown-bent normals (soft volumetric shading); trunks get bark UVs (metres) + AO tint.
+// Procedural Thai jungle vegetation. Each species builds a seeded SKELETON (branch tubes + leaf cards),
+// then meshes it at several detail levels so LODs keep the same shape.
+// Leaf cards come from the baked foliage atlas (tools/foliage: real sprays of scanned leaves at metric
+// scale; card table in foliageSlots.js) and are always placed at true size: a card is as large as the
+// plant part it shows. Cards are folded along their stem and curved, with crown-bent normals.
+// Geometry per variant & LOD: { bark, banyanBark, leaves, stem, bamboo } with position / normal / uv / color.
 import * as THREE from 'three';
 import { makeRng, SimplexNoise } from '../core/math.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SLOT, slotRect } from './foliageAtlas.js';
+import { CARDS } from './foliageSlots.js';
 
 const TAU = Math.PI * 2;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+const GOLDEN = 2.39996323;
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 // ----------------------------------------------------------------------------------
 // Geometry builder
@@ -86,6 +90,22 @@ export function addTube(B, pts, o = {}) {
     }
   }
   const row = radial + 1;
+  if (o.rFn) {
+    // flutes, buttresses and knots light correctly: normals from the displaced surface
+    const P = B.pos;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j <= radial; j++) {
+        const jm = base + i * row + (j ? j - 1 : radial - 1), jp = base + i * row + (j < radial ? j + 1 : 1);
+        const im = base + Math.max(0, i - 1) * row + j, ip = base + Math.min(n - 1, i + 1) * row + j;
+        _a.set(P[jp * 3] - P[jm * 3], P[jp * 3 + 1] - P[jm * 3 + 1], P[jp * 3 + 2] - P[jm * 3 + 2]);
+        _b.set(P[ip * 3] - P[im * 3], P[ip * 3 + 1] - P[im * 3 + 1], P[ip * 3 + 2] - P[im * 3 + 2]);
+        _c.crossVectors(_a, _b).normalize();
+        const k = (base + i * row + j) * 3;
+        if (_c.x * B.nrm[k] + _c.y * B.nrm[k + 1] + _c.z * B.nrm[k + 2] < 0) _c.negate();
+        if (_c.lengthSq() > 0.5) B.nrm[k] = _c.x, (B.nrm[k + 1] = _c.y), (B.nrm[k + 2] = _c.z);
+      }
+    }
+  }
   for (let i = 0; i < n - 1; i++) {
     for (let j = 0; j < radial; j++) {
       const a = base + i * row + j, b = a + 1, c = a + row, d = c + 1;
@@ -101,89 +121,95 @@ export function addTube(B, pts, o = {}) {
   }
 }
 
-/** Card quad(s) for a leaf cluster: crossed quads around axis dir at p. */
-function addCluster(B, p, dir, size, slot, tint, crownC, o = {}) {
-  const R = slotRect(slot);
-  const quads = o.quads ?? 2;
-  const bend = o.bend ?? 0.72;
-  // a perpendicular to dir
-  _a.copy(dir).normalize();
-  _b.set(0, 1, 0);
-  if (Math.abs(_a.y) > 0.9) _b.set(1, 0, 0);
-  _c.crossVectors(_a, _b).normalize();
-  const rot = o.rot ?? 0;
-  for (let q = 0; q < quads; q++) {
-    const ang = rot + (q / quads) * Math.PI;
-    // side vector rotated around dir
-    _d.copy(_c).applyAxisAngle(_a, ang);
-    const nx = _a.y * _d.z - _a.z * _d.y, ny = _a.z * _d.x - _a.x * _d.z, nz = _a.x * _d.y - _a.y * _d.x; // card normal
-    const back = o.back ?? 0.2;
-    const corners = [
-      [-0.5, -back, R.u0, R.v0], [0.5, -back, R.u1, R.v0],
-      [-0.5, 1 - back, R.u0, R.v1], [0.5, 1 - back, R.u1, R.v1],
-    ];
-    const ids = [];
-    for (const [sx, sy, u, v] of corners) {
-      const x = p.x + _d.x * sx * size + _a.x * sy * size;
-      const y = p.y + _d.y * sx * size + _a.y * sy * size;
-      const z = p.z + _d.z * sx * size + _a.z * sy * size;
-      // bent normal: mostly radial from the crown centre
-      let rx = x - crownC.x, ry = (y - crownC.y) * 1.3, rz = z - crownC.z;
-      const rl = Math.hypot(rx, ry, rz) || 1;
-      rx /= rl;
-      ry /= rl;
-      rz /= rl;
-      let fx = nx * (1 - bend) + rx * bend, fy = ny * (1 - bend) + ry * bend + 0.15, fz = nz * (1 - bend) + rz * bend;
-      const fl = Math.hypot(fx, fy, fz) || 1;
-      const shade = o.shadeFn ? o.shadeFn(y, rl) : 1;
-      ids.push(B.v(x, y, z, fx / fl, fy / fl, fz / fl, u, v, tint[0] * shade, tint[1] * shade, tint[2] * shade));
+// ----------------------------------------------------------------------------------
+// Leaf cards
+// ----------------------------------------------------------------------------------
+/** Bent normal of a card vertex: its own surface normal turned toward the outside of the crown. */
+function cardNormal(n, x, y, z, crownC, bend) {
+  if (bend > 0) {
+    let rx = x - crownC.x, ry = (y - crownC.y) * 1.25, rz = z - crownC.z;
+    const l = Math.hypot(rx, ry, rz) || 1;
+    rx /= l; ry /= l; rz /= l;
+    const s = n.x * rx + n.y * ry + n.z * rz < 0 ? -1 : 1; // the outward side of the card
+    n.set(n.x * s * (1 - bend) + rx * bend, n.y * s * (1 - bend) + ry * bend + 0.12, n.z * s * (1 - bend) + rz * bend);
+  }
+  return n.normalize();
+}
+
+/**
+ * One atlas card at true size. o: { p anchor point, d growth direction, n normal hint, card, s scale=1,
+ * tint, fold (dihedral along the stem, + = V), droop (rad over the card, bends away from the normal),
+ * wrapR (curve around a trunk of this radius), center (anchor in the middle), bend 0..1, ny rows }.
+ */
+function addCard(B, o, crownC, flat, shade) {
+  const K = CARDS[o.card];
+  const s = o.s ?? 1, w = K[4] * s, h = K[5] * s;
+  const ax = o.center ? 0.5 : Math.min(0.85, Math.max(0.15, K[6])), ay = o.center ? 0.5 : K[7];
+  const t = _a.copy(o.d).normalize();
+  const side = _b.crossVectors(t, o.n).normalize();
+  if (side.lengthSq() < 0.5) side.crossVectors(t, Math.abs(t.y) < 0.9 ? UP : _c.set(1, 0, 0)).normalize();
+  const nrm = _c.crossVectors(side, t);
+  const cols = flat ? [0, 1] : [0, ax, 1], ny = flat ? 1 : o.ny ?? 2;
+  const fold = flat ? 0 : o.fold ?? 0, droop = o.droop ?? 0, wr = o.wrapR ?? 0;
+  const base = B.count, n = new THREE.Vector3();
+  const tint = o.tint;
+  for (let j = 0; j <= ny; j++) {
+    const fy = j / ny, a = (fy - ay) * h, ph = (droop * a) / h;
+    const ty = a * (1 - (ph * ph) / 6), tz = (-a * ph) / 2, cp = Math.cos(ph), sp = Math.sin(ph);
+    for (const fx of cols) {
+      const c = (fx - ax) * w;
+      let z = tz + fold * Math.abs(c);
+      let nx = -fold * Math.sign(c);
+      if (wr) {
+        z -= (c * c) / (2 * wr);
+        nx += c / wr;
+      }
+      const x = o.p.x + side.x * c + t.x * ty + nrm.x * z, y = o.p.y + side.y * c + t.y * ty + nrm.y * z, zz = o.p.z + side.z * c + t.z * ty + nrm.z * z;
+      n.set(side.x * nx + nrm.x * cp + t.x * sp, side.y * nx + nrm.y * cp + t.y * sp, side.z * nx + nrm.z * cp + t.z * sp);
+      cardNormal(n, x, y, zz, o.crownC || crownC, o.bend ?? 0.6);
+      const k = (shade ? shade(x, y, zz) : 1) * (o.root ? o.root + (1 - o.root) * Math.min(1, fy * 1.6) : 1);
+      B.v(x, y, zz, n.x, n.y, n.z, K[0] + (K[2] - K[0]) * fx, K[1] + (K[3] - K[1]) * fy, tint[0] * k, tint[1] * k, tint[2] * k);
     }
-    B.t(ids[0], ids[1], ids[2]);
-    B.t(ids[1], ids[3], ids[2]);
+  }
+  const nc = cols.length;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nc - 1; i++) {
+    const q = base + j * nc + i;
+    B.t(q, q + 1, q + nc);
+    B.t(q + 1, q + nc + 1, q + nc);
   }
 }
 
 /**
- * Curved strip (banana blade, palm/fern frond, grass blade): spine pts [{x,y,z}], width profile w(t),
- * side vector per point (across the blade), optional V-fold. UV across = slot u, along = slot v.
+ * A long blade / frond swept along a spine: o = { spine [Vector3], sides [Vector3], card, s, fold, tint, shadeFn(t), up }.
+ * The card's stem line follows the spine; widths stay at the card's true size.
  */
-function addStrip(B, spine, sideVecs, widthFn, slot, tint, o = {}) {
-  const R = slotRect(slot);
-  const n = spine.length;
-  const fold = o.fold ?? 0;
-  const base = B.count;
-  const cols = 3;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const p = spine[i], s = sideVecs[i];
-    const w = widthFn(t);
-    // local normal: cross(side, tangent)
-    const pn = spine[Math.min(n - 1, i + 1)], pp = spine[Math.max(0, i - 1)];
-    _a.set(pn.x - pp.x, pn.y - pp.y, pn.z - pp.z).normalize();
-    _b.copy(s).normalize();
+function addFrond(B, o, skip) {
+  const K = CARDS[o.card];
+  let { spine, sides } = o;
+  if (skip && spine.length > 4) {
+    const keep = (_, i) => i % 2 === 0 || i === spine.length - 1;
+    sides = sides.filter(keep);
+    spine = spine.filter(keep);
+  }
+  const N = spine.length, w = K[4] * (o.s ?? 1) * (o.wk ?? 1), ax = K[6], ay = Math.max(0, K[7]);
+  const base = B.count, fold = o.fold ?? 0;
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1), p = spine[i];
+    _a.subVectors(spine[Math.min(N - 1, i + 1)], spine[Math.max(0, i - 1)]).normalize();
+    _b.copy(sides[i]).normalize();
     _c.crossVectors(_b, _a).normalize();
-    if (_c.y < 0 && !o.keepNormal) _c.multiplyScalar(-1);
-    const shade = (o.shadeFn ? o.shadeFn(t) : 1);
-    for (let k = 0; k < cols; k++) {
-      const f = k / (cols - 1) - 0.5; // -0.5..0.5
-      const lift = fold * Math.abs(f) * 2 * w;
-      const x = p.x + _b.x * f * w * 2 + _c.x * lift;
-      const y = p.y + _b.y * f * w * 2 + _c.y * lift;
-      const z = p.z + _b.z * f * w * 2 + _c.z * lift;
-      // normals tilt outward across the fold and up a bit
-      const nx = _c.x + _b.x * f * 0.6, ny = _c.y + 0.25, nz = _c.z + _b.z * f * 0.6;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      const u = R.u0 + (R.u1 - R.u0) * (0.5 + f * (o.uSpan ?? 1));
-      const v = R.v0 + (R.v1 - R.v0) * (o.v0 ?? 0) + (R.v1 - R.v0) * t * ((o.v1 ?? 1) - (o.v0 ?? 0));
-      B.v(x, y, z, nx / nl, ny / nl, nz / nl, u, v, tint[0] * shade, tint[1] * shade, tint[2] * shade);
+    if (_c.y < 0 && !o.keepNormal) _c.negate();
+    const k = o.shadeFn ? o.shadeFn(t) : 1, fy = o.lobes ? t : ay + (1 - ay) * t;
+    for (const fx of [0, ax, 1]) {
+      const c = (fx - ax) * w, z = fold * Math.abs(c), sg = Math.sign(c);
+      const nx = _c.x - _b.x * fold * sg, ny = _c.y - _b.y * fold * sg + 0.2, nz = _c.z - _b.z * fold * sg, l = Math.hypot(nx, ny, nz) || 1;
+      B.v(p.x + _b.x * c + _c.x * z, p.y + _b.y * c + _c.y * z, p.z + _b.z * c + _c.z * z, nx / l, ny / l, nz / l, K[0] + (K[2] - K[0]) * fx, K[1] + (K[3] - K[1]) * fy, o.tint[0] * k, o.tint[1] * k, o.tint[2] * k);
     }
   }
-  for (let i = 0; i < n - 1; i++) {
-    for (let k = 0; k < cols - 1; k++) {
-      const a = base + i * cols + k, b = a + 1, c = a + cols, d = c + 1;
-      B.t(a, c, b);
-      B.t(b, c, d);
-    }
+  for (let i = 0; i < N - 1; i++) for (let k = 0; k < 2; k++) {
+    const a = base + i * 3 + k;
+    B.t(a, a + 3, a + 1);
+    B.t(a + 1, a + 3, a + 4);
   }
 }
 
@@ -232,20 +258,6 @@ function randPerp(rng, dir) {
   return v;
 }
 
-const hsv = (h, s, v) => {
-  const c = new THREE.Color().setHSL(h, s, v);
-  return [c.r, c.g, c.b];
-};
-function jitterTint(rng, base, hj = 0.03, lj = 0.18) {
-  // tints modulate the painted atlas colour: keep them bright (hue/value variation only)
-  const mx = Math.max(base[0], base[1], base[2]) || 1;
-  const c = new THREE.Color((base[0] / mx) * 0.92, (base[1] / mx) * 0.92, (base[2] / mx) * 0.92);
-  const hslv = {};
-  c.getHSL(hslv);
-  c.setHSL((hslv.h + (rng() - 0.5) * hj + 1) % 1, Math.min(1, hslv.s * (0.85 + rng() * 0.3)), Math.min(1, hslv.l * (1 - lj / 2 + rng() * lj)));
-  return [c.r, c.g, c.b];
-}
-
 /**
  * Branch collar: a branch grows out of its parent with a swelling that narrows into the
  * branch (no tube poking out of a tube). Adds a hidden point inside the parent and flares the
@@ -283,9 +295,34 @@ function withCollar(br) {
 // ----------------------------------------------------------------------------------
 // Skeleton -> mesh
 // ----------------------------------------------------------------------------------
+/** Occlusion inside the crown: outer leaves full, the heart and the underside dark (from the leaf positions). */
+function crownShade(skel) {
+  const L = skel.leaves.filter((l) => l.p && !l.free);
+  if (L.length < 12) return null;
+  const c = V(0, 0, 0);
+  for (const l of L) c.add(l.p);
+  c.multiplyScalar(1 / L.length);
+  let rx = 0, ry = 0;
+  for (const l of L) {
+    rx += Math.hypot(l.p.x - c.x, l.p.z - c.z);
+    ry += Math.abs(l.p.y - c.y);
+  }
+  rx = (rx / L.length) * 1.5 + 0.4;
+  ry = (ry / L.length) * 2 + 0.4;
+  if (!skel.crownC) skel.crownC = V(c.x, c.y - ry * 0.35, c.z);
+  return (x, y, z) => {
+    const k = Math.hypot((x - c.x) / rx, (y - c.y) / ry, (z - c.z) / rx);
+    return (0.4 + 0.6 * smooth(0.3, 0.95, k)) * (0.72 + 0.28 * clamp01(((y - c.y) / ry) * 0.5 + 0.6));
+  };
+}
+const smooth = (a, b, v) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
 /**
- * skel: { branches: [{pts, level, mat?:'bark'|'stem'|'bamboo', rFn?, color?}], leaves: [{type:'cluster'|'strip'|'quad', ...}], crownC }
- * lod 0 = full, 1 = reduced. Returns { bark, leaves, stem, bamboo } geometries (null when empty).
+ * skel: { branches: [{pts, level, mat?, rFn?, color?, radial?}], leaves: [card specs (addCard) | {spine,...} (addFrond)], crownC }
+ * lod 0 = full, 1 = reduced. Returns { bark, banyanBark, leaves, stem, bamboo } geometries (null when empty).
  */
 export function meshSkeleton(skel, lod = 0) {
   const builders = { bark: new GeoBuilder(), banyanBark: new GeoBuilder(), leaves: new GeoBuilder(), stem: new GeoBuilder(), bamboo: new GeoBuilder() };
@@ -293,31 +330,21 @@ export function meshSkeleton(skel, lod = 0) {
     if (lod >= 1 && br0.level >= (skel.lod1MaxLevel ?? 3) && br0.pts[0].r < (skel.lod1MinR ?? 0.06)) continue;
     const br = withCollar(br0);
     const r0 = br.pts[0].r;
-    let radial = r0 > 0.6 ? 14 : r0 > 0.3 ? 10 : r0 > 0.12 ? 7 : r0 > 0.05 ? 5 : 4;
+    let radial = r0 > 0.6 ? 16 : r0 > 0.3 ? 12 : r0 > 0.12 ? 8 : r0 > 0.05 ? 6 : 4;
     if (br.radial) radial = br.radial;
     if (lod >= 1) radial = Math.max(3, Math.round(radial * 0.5));
     let pts = br.pts;
     if (lod >= 1 && pts.length > 4) pts = pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1);
     addTube(builders[br.mat || 'bark'], pts, { radial, color: br.color, rFn: br.rFn, uMeters: br.uMeters, vMeters: br.vMeters, cap: br.cap });
   }
-  const crownC = skel.crownC || new THREE.Vector3(0, 5, 0);
+  const shade = skel._shade === undefined ? (skel._shade = skel.noShade ? null : crownShade(skel)) : skel._shade;
+  const crownC = skel.crownC || V(0, 1, 0);
   let k = 0;
   for (const lf of skel.leaves) {
-    k++;
-    const target = lf.mat ? builders[lf.mat] : builders.leaves;
-    if (lf.type === 'cluster') {
-      if (lod >= 1 && lf.lod1 !== 'keep' && k % 2 === 0) continue;
-      const size = lod >= 1 && lf.lod1 !== 'keep' ? lf.size * 1.38 : lf.size;
-      addCluster(target, lf.p, lf.dir, size, lf.slot, lf.tint, lf.crownC || crownC, { quads: lod >= 1 ? Math.min(2, lf.quads ?? 2) : lf.quads ?? 2, rot: lf.rot, bend: lf.bend, back: lf.back, shadeFn: skel.shadeFn });
-    } else if (lf.type === 'strip') {
-      let spine = lf.spine, sides = lf.sides;
-      if (lod >= 1 && spine.length > 4) {
-        const keep = spine.map((_, i) => i % 2 === 0 || i === spine.length - 1);
-        spine = spine.filter((_, i) => keep[i]);
-        sides = sides.filter((_, i) => keep[i]);
-      }
-      addStrip(target, spine, sides, lf.widthFn, lf.slot, lf.tint, { fold: lf.fold, shadeFn: lf.shadeFn, uSpan: lf.uSpan, keepNormal: lf.keepNormal });
-    }
+    const thin = lod >= 1 && lf.lod1 !== 'keep';
+    if (thin && k++ % 5 < 2) continue; // far version: 60 % of the cards, a little larger, flat
+    if (lf.spine) addFrond(builders.leaves, thin ? { ...lf, wk: 1.25 } : lf, lod >= 1);
+    else addCard(builders.leaves, thin ? { ...lf, s: (lf.s ?? 1) * 1.24 } : lf, crownC, lod >= 1, lf.free ? null : shade);
   }
   for (const bl of skel.blossoms || []) addBlossom(builders.stem, bl, lod);
   return {
@@ -368,446 +395,485 @@ function addBlossom(B, bl, lod) {
 // ----------------------------------------------------------------------------------
 // Species
 // ----------------------------------------------------------------------------------
-const BARK_TINT = (rng, base = [0.62, 0.56, 0.5]) => {
-  const k = 0.85 + rng() * 0.3;
+const pick = (rng, list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+const range = (rng, a, b) => a + rng() * (b - a);
+/** Tint for the photo cards / bark: brightness and a touch of hue, never a repaint. */
+function shadeTint(rng, base = 1, vary = 0.28, hue = 0.07) {
+  const l = base * (1 - vary / 2 + rng() * vary), h = (rng() - 0.5) * 2 * hue;
+  return [l * (1 + h), l, l * (1 - h * 1.4)];
+}
+const BARK_TINT = (rng, base) => {
+  const k = 0.88 + rng() * 0.24;
   return [base[0] * k, base[1] * k, base[2] * k];
 };
 const aoColor = (tint, groundDark = 0.45, h0 = 0, h1 = 3) => (i, t, y) => {
-  const f = Math.min(1, Math.max(0, (y - h0) / (h1 - h0)));
-  const m = groundDark + (1 - groundDark) * f;
+  const m = groundDark + (1 - groundDark) * clamp01((y - h0) / (h1 - h0));
   return [tint[0] * m, tint[1] * m, tint[2] * m];
 };
+const horiz = (a) => V(Math.cos(a), 0, Math.sin(a));
 
-/** Leaves at a branch tip & along its outer part. */
-function leafSpray(rng, skel, pts, slot, size, count, tintBase, o = {}) {
-  for (let i = 0; i < count; i++) {
-    const t = o.t0 != null ? o.t0 + (1 - o.t0) * (count === 1 ? 1 : i / (count - 1)) : 1;
-    const q = pointOn(pts, Math.min(1, t));
-    const dir = q.dir.clone();
-    dir.y += o.up ?? 0.35;
-    dir.add(randPerp(rng, q.dir).multiplyScalar(o.spread ?? 0.6)).normalize();
-    skel.leaves.push({
-      type: 'cluster', p: { x: q.x, y: q.y, z: q.z }, dir, size: size * (0.8 + rng() * 0.4), slot, tint: jitterTint(rng, tintBase, 0.04, 0.3), rot: rng() * Math.PI, quads: o.quads,
-    });
+/** Trunk rings close together at the foot (buttresses, root flare), gentle sweep, eased taper. */
+function trunkPath(rng, H, R0, R1, o = {}) {
+  const n = o.n ?? 16, pts = [], la = rng() * TAU, lm = (o.lean ?? 0.05) * H, wa = rng() * TAU, wm = (o.sweep ?? 0.015) * H;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, y = -0.45 + (H + 0.45) * Math.pow(t, 1.6), f = clamp01(y / H);
+    const s = Math.sin(f * Math.PI) * wm;
+    pts.push({ x: Math.cos(la) * lm * f * f + Math.cos(wa) * s, y, z: Math.sin(la) * lm * f * f + Math.sin(wa) * s, r: R1 + (R0 - R1) * Math.pow(1 - f, o.taper ?? 0.85) });
   }
+  return pts;
+}
+/** Point on a rising path at height y. */
+function atHeight(pts, y) {
+  let i = 0;
+  while (i < pts.length - 2 && pts[i + 1].y < y) i++;
+  const a = pts[i], b = pts[i + 1];
+  return pointOn(pts, (i + clamp01((y - a.y) / (b.y - a.y || 1))) / (pts.length - 1));
+}
+/** Living trunk surface: root flare lobes / buttress fins + shallow flutes. fins: [{a, s}] */
+function flare(rng, o = {}) {
+  const fins = o.fins || [], lobes = 3 + Math.floor(rng() * 3), ph = rng() * TAU, p2 = rng() * TAU, fl = o.flute ?? 0.03, k0 = o.flare ?? 0.35, h0 = o.h ?? 0.5, sharp = o.sharp ?? 18, finH = o.finH ?? 1.5;
+  return (i, ang, r, p) => {
+    const y = Math.max(0, p.y);
+    let f = 1 + Math.exp(-y / h0) * k0 * (0.6 + 0.8 * Math.pow(0.5 + 0.5 * Math.cos(ang * lobes + ph), 2));
+    f += fl * Math.sin(ang * 7 + p.y * 0.55 + ph) + fl * 0.6 * Math.sin(ang * 12 - p.y * 0.9 + p2);
+    for (const fn of fins) f += fn.s * Math.pow(Math.max(0, Math.cos(((ang - fn.a + 9 * Math.PI) % TAU) - Math.PI)), sharp) * Math.pow(Math.max(0, 1 - y / (finH * fn.h)), 1.6);
+    return r * f;
+  };
+}
+function buttresses(rng, n, s) {
+  const f = [];
+  for (let i = 0; i < n; i++) f.push({ a: ((i + (rng() - 0.5) * 0.5) / n) * TAU, s: s * (0.7 + rng() * 0.6), h: 0.7 + rng() * 0.6 });
+  return f;
 }
 
-/** Giant rain tree (Samanea saman): short massive trunk, huge spreading limbs, umbrella crown. */
-function rainTree(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.07 };
-  const sc = opts.scale ?? 1;
-  const H0 = (3.2 + rng() * 2) * sc, R0 = (0.62 + rng() * 0.3) * sc;
-  const lean = new THREE.Vector3((rng() - 0.5) * 0.25, 1, (rng() - 0.5) * 0.25).normalize();
-  const trunk = growPath(rng, { x: 0, y: -0.4, z: 0 }, lean, H0 + 0.4, R0 * 1.05, R0 * 0.82, 6, { wobble: 0.06 });
-  const tint = BARK_TINT(rng, [0.72, 0.66, 0.6]);
-  skel.branches.push({
-    pts: trunk, level: 0, color: aoColor(tint, 0.5, 0, 2.5),
-    rFn: (i, ang, r, p) => r * (1 + Math.max(0, 0.9 - p.y) * 0.35 * (1 + 0.6 * Math.pow(Math.max(0, Math.cos(ang * 3 + 1)), 6))),
-  });
-  const top = trunk[trunk.length - 1];
-  const nL = 5 + Math.floor(rng() * 3);
-  const crownR = (12 + rng() * 4) * sc;
-  for (let l = 0; l < nL; l++) {
-    const az = (l / nL) * TAU + rng() * 0.6;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const elev = 0.45 + rng() * 0.45;
-    const d = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0)).normalize();
-    const y0 = H0 * (0.72 + rng() * 0.25);
-    const len = crownR * (0.75 + rng() * 0.35);
-    const limb = growPath(rng, { x: top.x * (y0 / H0), y: y0, z: top.z * (y0 / H0) }, d, len, R0 * (0.5 + rng() * 0.12), 0.1 * sc, 9, { tropism: -0.05, gravity: 0.35, outward: out, wobble: 0.12, taperPow: 0.8 });
-    skel.branches.push({ pts: limb, level: 1, color: aoColor(tint, 0.75, 0, 8) });
-    // sub branches
-    const nb = 6 + Math.floor(rng() * 3);
-    for (let b = 0; b < nb; b++) {
-      const t = 0.22 + (b / nb) * 0.76 + rng() * 0.04;
-      const q = pointOn(limb, t);
-      const bd = q.dir.clone().add(randPerp(rng, q.dir).multiplyScalar(1.0)).add(new THREE.Vector3(0, 0.6, 0)).normalize();
-      const bl = (4.5 + rng() * 3.5) * sc * (1.15 - t * 0.4);
-      const br = growPath(rng, q, bd, bl, Math.min(q.r * 0.7, 0.24 * sc), 0.035, 6, { tropism: 0.2, gravity: 0.3, wobble: 0.2 });
-      skel.branches.push({ pts: br, level: 2, color: aoColor(tint, 0.85, 0, 8) });
-      const nt = 3 + Math.floor(rng() * 3);
-      for (let k = 0; k < nt; k++) {
-        const q2 = pointOn(br, 0.3 + rng() * 0.68);
-        const td = q2.dir.clone().add(randPerp(rng, q2.dir).multiplyScalar(1.2)).add(new THREE.Vector3(0, 0.45, 0)).normalize();
-        const tw = growPath(rng, q2, td, (1.8 + rng() * 2) * sc, 0.035, 0.012, 3, { tropism: 0.25, gravity: 0.15, wobble: 0.3 });
-        skel.branches.push({ pts: tw, level: 3, color: aoColor(tint, 0.9, 0, 8) });
-        leafSpray(rng, skel, tw, SLOT.rain, 3.6 * sc, 3, [0.42, 0.5, 0.26], { t0: 0.35, up: 0.7, spread: 0.8 });
-      }
-      leafSpray(rng, skel, br, SLOT.rain, 3.8 * sc, 3, [0.4, 0.48, 0.25], { t0: 0.55, up: 0.8 });
-    }
-    // epiphytes on the upper side of the limb
-    for (let e = 0; e < 2 + Math.floor(rng() * 3); e++) {
-      const q = pointOn(limb, 0.15 + rng() * 0.45);
-      skel.leaves.push({ type: 'cluster', p: { x: q.x, y: q.y + q.r * 0.8, z: q.z }, dir: new THREE.Vector3(0, 1, 0), size: 1.3 + rng() * 0.7, slot: SLOT.epiphyte, tint: jitterTint(rng, [0.5, 0.6, 0.32]), rot: rng() * 3, back: 0.05, bend: 0.4, lod1: 'keep' });
-    }
-    // hanging vines
-    for (let e = 0; e < 1 + Math.floor(rng() * 3); e++) {
-      const q = pointOn(limb, 0.4 + rng() * 0.55);
-      const len = 3 + rng() * 4;
-      skel.leaves.push({ type: 'cluster', p: { x: q.x, y: q.y - len * 0.95, z: q.z }, dir: new THREE.Vector3(0, 1, 0), size: len, slot: SLOT.vines, tint: jitterTint(rng, [0.55, 0.6, 0.4]), rot: rng() * 3, back: 0, bend: 0.3, quads: 2 });
-    }
+/** Leaf cards along the outer part of a branch and at its tip. cards = names. */
+function foliate(rng, skel, pts, cards, n, o = {}) {
+  let az = rng() * TAU;
+  for (let i = 0; i < n; i++) {
+    const tip = i === n - 1 && o.tip !== false;
+    const q = pointOn(pts, tip ? 0.97 : (o.t0 ?? 0.35) + (0.95 - (o.t0 ?? 0.35)) * ((i + rng() * 0.8) / n));
+    az += GOLDEN + (rng() - 0.5) * 0.7;
+    const e1 = V(0, 0, 0).crossVectors(q.dir, Math.abs(q.dir.y) < 0.9 ? UP : V(1, 0, 0)).normalize(), e2 = V(0, 0, 0).crossVectors(e1, q.dir);
+    const sd = e1.multiplyScalar(Math.cos(az)).addScaledVector(e2, Math.sin(az));
+    sd.y *= o.flat ?? 0.6;
+    const a = tip ? 0.12 : (o.ang ?? 0.9) * (0.75 + rng() * 0.5);
+    const d = q.dir.clone().multiplyScalar(Math.cos(a)).addScaledVector(sd, Math.sin(a));
+    d.y += o.up ?? 0.12;
+    d.normalize();
+    const nh = V(0, 1, 0).addScaledVector(randPerp(rng, d), (o.roll ?? 0.9) * (0.4 + rng()));
+    skel.leaves.push({ p: V(q.x, q.y, q.z), d, n: nh, card: pick(rng, cards), s: (o.s ?? 1) * (0.82 + rng() * 0.36), tint: shadeTint(rng, o.lum ?? 1, 0.3), fold: o.fold ?? 0.14, droop: o.droop ?? 0.45, ny: o.ny ?? 1, bend: o.bend ?? 0.6 });
   }
-  skel.crownC = new THREE.Vector3(0, H0 + crownR * 0.25, 0);
-  skel.shadeFn = (y) => 0.55 + 0.45 * Math.min(1, Math.max(0, (y - H0) / (crownR * 0.5)));
-  return { skel, height: H0 + crownR * 0.6, radius: crownR, crownY: H0 + crownR * 0.35, trunkR: R0 * 1.4, kind: 'big' };
-}
-
-/** Tall dipterocarp (ยางนา) with buttress roots and a high cauliflower crown. */
-function dipterocarp(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 2, lod1MinR: 0.08 };
-  const sc = opts.scale ?? 1;
-  const H = (22 + rng() * 10) * sc, R0 = (0.42 + rng() * 0.25) * sc;
-  const trunk = growPath(rng, { x: 0, y: -0.5, z: 0 }, new THREE.Vector3((rng() - 0.5) * 0.08, 1, (rng() - 0.5) * 0.08), H, R0, R0 * 0.45, 14, { wobble: 0.04, taperPow: 0.8 });
-  const fins = [];
-  const nf = 3 + Math.floor(rng() * 3);
-  for (let i = 0; i < nf; i++) fins.push({ a: (i / nf) * TAU + rng() * 0.8, s: 1.6 + rng() * 1.6 });
-  const tint = BARK_TINT(rng, [0.85, 0.82, 0.75]);
-  skel.branches.push({
-    pts: trunk, level: 0, radial: 16, color: aoColor(tint, 0.42, 0, 4),
-    rFn: (i, ang, r, p) => {
-      const hy = Math.max(0, p.y);
-      let f = 0;
-      for (const fn of fins) {
-        let da = Math.abs(((ang - fn.a + Math.PI) % TAU + TAU) % TAU - Math.PI);
-        f += fn.s * Math.pow(Math.max(0, Math.cos(da)), 14) * Math.exp(-hy / 1.5);
-      }
-      return r * (1 + f + Math.exp(-hy / 0.8) * 0.25);
-    },
-  });
-  // crown
-  const nB = 9 + Math.floor(rng() * 4);
-  const crownW = (8.5 + rng() * 3) * sc;
-  for (let b = 0; b < nB; b++) {
-    const t = 0.6 + (b / nB) * 0.36;
-    const q = pointOn(trunk, t);
-    const az = rng() * TAU;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const d = out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.75 + rng() * 0.4, 0)).normalize();
-    const br = growPath(rng, q, d, crownW * (0.7 + rng() * 0.45), q.r * 0.45, 0.05, 6, { tropism: 0.1, gravity: 0.25, outward: out, wobble: 0.15 });
-    skel.branches.push({ pts: br, level: 1, color: aoColor(tint, 0.9, 0, 10) });
-    const slotB = rng() < 0.6 ? SLOT.broadA : SLOT.fig;
-    for (let s = 0; s < 4; s++) {
-      const q2 = pointOn(br, 0.3 + s * 0.17 + rng() * 0.1);
-      const sd = q2.dir.clone().add(randPerp(rng, q2.dir)).add(new THREE.Vector3(0, 0.45, 0)).normalize();
-      const sb = growPath(rng, q2, sd, (2.6 + rng() * 2.4) * sc, 0.07, 0.015, 3, { tropism: 0.15, gravity: 0.1, wobble: 0.25 });
-      skel.branches.push({ pts: sb, level: 2, color: aoColor(tint, 0.9, 0, 10) });
-      leafSpray(rng, skel, sb, slotB, 3.3 * sc, 3, [0.36, 0.46, 0.22], { t0: 0.35, up: 0.6 });
-    }
-    leafSpray(rng, skel, br, slotB, 3.5 * sc, 3, [0.34, 0.44, 0.21], { t0: 0.6, up: 0.7 });
-  }
-  // climbers spiralling up the trunk
-  if (rng() < 0.7) {
-    const turns = 1.5 + rng() * 2;
-    const h1 = H * (0.25 + rng() * 0.35);
-    const n = Math.round(h1 / 0.7);
-    const a0 = rng() * TAU;
-    for (let i = 0; i < n; i++) {
-      const t = i / n;
-      const y = 0.4 + t * h1;
-      const q = pointOn(trunk, Math.min(1, (y + 0.5) / H));
-      const ang = a0 + t * turns * TAU;
-      const rr = q.r * (1 + Math.exp(-y / 1.5) * 1.2) + 0.08;
-      const p = { x: q.x + Math.cos(ang) * rr, y, z: q.z + Math.sin(ang) * rr };
-      const dir = new THREE.Vector3(Math.cos(ang), 0.6, Math.sin(ang)).normalize();
-      skel.leaves.push({ type: 'cluster', p, dir, size: 0.9 + rng() * 0.5, slot: SLOT.shrub, tint: jitterTint(rng, [0.38, 0.5, 0.24]), rot: rng() * 3, back: 0.4, bend: 0.5, quads: 1, crownC: new THREE.Vector3(q.x, y, q.z) });
-    }
-  }
-  skel.crownC = new THREE.Vector3(0, H * 0.86, 0);
-  skel.shadeFn = (y) => 0.6 + 0.4 * Math.min(1, Math.max(0, (y - H * 0.7) / (H * 0.3)));
-  return { skel, height: H + crownW * 0.4, radius: crownW, crownY: H * 0.85, trunkR: R0 * 1.3, kind: 'big' };
-}
-
-/** Banyan / strangler fig: braided multiple trunks, horizontal limbs, aerial root curtains. */
-function banyan(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 2, lod1MinR: 0.05 };
-  const sc = opts.scale ?? 1;
-  const Ht = (5 + rng() * 2.5) * sc;
-  const tint = BARK_TINT(rng, [0.8, 0.78, 0.72]);
-  const nT = 7 + Math.floor(rng() * 4);
-  const twist = (rng() - 0.5) * 1.6;
-  for (let i = 0; i < nT; i++) {
-    const a0 = (i / nT) * TAU + rng() * 0.5;
-    const rad = (0.25 + rng() * 0.55) * sc;
-    const pts = [];
-    const segs = 9;
-    const r = (0.24 + rng() * 0.3) * sc;
-    for (let k = 0; k <= segs; k++) {
-      const t = k / segs;
-      const a = a0 + twist * t;
-      const rr = rad * (1 - t * 0.75);
-      pts.push({ x: Math.cos(a) * rr, y: -0.4 + t * (Ht + 0.6), z: Math.sin(a) * rr, r: r * (1 - t * 0.25) * (1 + (k === 0 ? 0.6 : 0)) });
-    }
-    skel.branches.push({ pts, level: 0, mat: 'banyanBark', color: aoColor(tint, 0.5, 0, 3) });
-  }
-  const crownR = (10.5 + rng() * 3) * sc;
-  const nL = 6 + Math.floor(rng() * 3);
-  for (let l = 0; l < nL; l++) {
-    const az = (l / nL) * TAU + rng() * 0.5;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const d = out.clone().add(new THREE.Vector3(0, 0.35 + rng() * 0.4, 0)).normalize();
-    const limb = growPath(rng, { x: 0, y: Ht * (0.85 + rng() * 0.2), z: 0 }, d, crownR * (0.8 + rng() * 0.3), 0.36 * sc, 0.08, 8, { gravity: 0.2, tropism: 0.06, outward: out, wobble: 0.14 });
-    skel.branches.push({ pts: limb, level: 1, mat: 'banyanBark', color: aoColor(tint, 0.8, 0, 8) });
-    for (let b = 0; b < 6; b++) {
-      const q = pointOn(limb, 0.25 + b * 0.13 + rng() * 0.06);
-      const bd = q.dir.clone().add(randPerp(rng, q.dir).multiplyScalar(0.9)).add(new THREE.Vector3(0, 0.7, 0)).normalize();
-      const br = growPath(rng, q, bd, (3.5 + rng() * 3.5) * sc, 0.13 * sc, 0.03, 5, { tropism: 0.2, gravity: 0.15, wobble: 0.2 });
-      skel.branches.push({ pts: br, level: 2, mat: 'banyanBark', color: aoColor(tint, 0.85, 0, 8) });
-      leafSpray(rng, skel, br, SLOT.fig, 3.3 * sc, 5, [0.3, 0.42, 0.2], { t0: 0.2, up: 0.55, spread: 0.8 });
-    }
-    leafSpray(rng, skel, limb, SLOT.fig, 3.5 * sc, 3, [0.28, 0.4, 0.19], { t0: 0.7, up: 0.6 });
-    // aerial roots: thin straight tubes to the ground, some thick pillar roots
-    const nr = 2 + Math.floor(rng() * 3);
-    for (let r = 0; r < nr; r++) {
-      const q = pointOn(limb, 0.25 + rng() * 0.7);
-      const thick = rng() < 0.25;
-      const rr = thick ? (0.07 + rng() * 0.08) * sc : (0.015 + rng() * 0.025);
-      const bottom = thick ? -0.3 : q.y * (rng() < 0.5 ? 0.02 : 0.2 + rng() * 0.5);
-      const pts = [];
-      const segs = 6;
-      for (let k = 0; k <= segs; k++) {
-        const t = k / segs;
-        pts.push({ x: q.x + (rng() - 0.5) * 0.15, y: q.y + (bottom - q.y) * t, z: q.z + (rng() - 0.5) * 0.15, r: rr * (1 + t * (thick ? 0.6 : 0)) });
-      }
-      skel.branches.push({ pts, level: thick ? 1 : 3, mat: 'banyanBark', radial: thick ? 6 : 3, color: aoColor(tint, 0.8, 0, 3) });
-      if (!thick) {
-        // root curtain card
-        const len = (q.y - Math.max(0.5, bottom)) * (0.6 + rng() * 0.4);
-        skel.leaves.push({ type: 'cluster', p: { x: q.x, y: q.y - len, z: q.z }, dir: new THREE.Vector3(0, 1, 0), size: len, slot: SLOT.vines, tint: jitterTint(rng, [0.62, 0.6, 0.48]), rot: rng() * 3, back: 0, bend: 0.25, quads: 2 });
-      }
-    }
-  }
-  skel.crownC = new THREE.Vector3(0, Ht + crownR * 0.35, 0);
-  skel.shadeFn = (y) => 0.5 + 0.5 * Math.min(1, Math.max(0, (y - Ht) / (crownR * 0.6)));
-  return { skel, height: Ht + crownR * 0.75, radius: crownR, crownY: Ht + crownR * 0.4, trunkR: 1.4 * sc, kind: 'big' };
-}
-
-/** Understory / mid-size trees (several looks). */
-function understory(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 2, lod1MinR: 0.03 };
-  const look = opts.look ?? Math.floor(rng() * 3);
-  const sc = opts.scale ?? 1;
-  const H = (look === 1 ? 3.5 + rng() * 2.5 : 6 + rng() * 5) * sc;
-  const R0 = (0.08 + rng() * 0.08) * sc * (look === 2 ? 1.4 : 1);
-  const lean = new THREE.Vector3((rng() - 0.5) * (look === 2 ? 0.8 : 0.3), 1, (rng() - 0.5) * (look === 2 ? 0.8 : 0.3)).normalize();
-  const trunk = growPath(rng, { x: 0, y: -0.2, z: 0 }, lean, H, R0, R0 * 0.35, 8, { wobble: 0.12, tropism: 0.05 });
-  const tint = BARK_TINT(rng, look === 0 ? [0.78, 0.75, 0.68] : [0.66, 0.6, 0.52]);
-  skel.branches.push({ pts: trunk, level: 0, color: aoColor(tint, 0.6, 0, 2) });
-  const slot = look === 0 ? SLOT.broadB : look === 1 ? SLOT.shrub : SLOT.broadA;
-  const size = look === 0 ? 1.9 : look === 1 ? 1.4 : 1.7;
-  const nb = 4 + Math.floor(rng() * 4);
-  for (let b = 0; b < nb; b++) {
-    const t = 0.4 + (b / nb) * 0.55;
-    const q = pointOn(trunk, t);
-    const d = randPerp(rng, q.dir).add(new THREE.Vector3(0, look === 2 ? -0.1 : 0.5, 0)).normalize();
-    const br = growPath(rng, q, d, (1.5 + rng() * 2.2) * sc, q.r * 0.6, 0.012, 4, { tropism: look === 2 ? -0.1 : 0.2, gravity: look === 2 ? 0.4 : 0.1, wobble: 0.25 });
-    skel.branches.push({ pts: br, level: 1, color: aoColor(tint, 1, 0, 2) });
-    leafSpray(rng, skel, br, slot, size * sc, look === 1 ? 4 : 3, look === 0 ? [0.4, 0.5, 0.24] : [0.34, 0.45, 0.22], { t0: 0.3, up: look === 2 ? 0.0 : 0.4, spread: 0.8 });
-  }
-  leafSpray(rng, skel, trunk, slot, size * 1.1 * sc, 3, [0.38, 0.48, 0.23], { t0: 0.85, up: 0.6 });
-  skel.crownC = new THREE.Vector3(trunk[trunk.length - 1].x, H * 0.75, trunk[trunk.length - 1].z);
-  skel.shadeFn = (y) => 0.6 + 0.4 * Math.min(1, Math.max(0, y / H));
-  return { skel, height: H + 1, radius: 3 * sc, crownY: H * 0.75, trunkR: R0 * 2, kind: 'mid' };
-}
-
-/** Dead / dying tree: bare branches, broken top, vines. */
-function deadTree(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 2, lod1MinR: 0.04 };
-  const sc = opts.scale ?? 1;
-  const H = (8 + rng() * 8) * sc, R0 = (0.22 + rng() * 0.18) * sc;
-  const trunk = growPath(rng, { x: 0, y: -0.3, z: 0 }, new THREE.Vector3((rng() - 0.5) * 0.3, 1, (rng() - 0.5) * 0.3), H, R0, R0 * 0.55, 9, { wobble: 0.1 });
-  const tint = [0.46, 0.43, 0.38]; // weathered grey-brown (pale trunks read as bones in headlights)
-  skel.branches.push({ pts: trunk, level: 0, cap: true, color: aoColor(tint, 0.6, 0, 3) });
-  const nb = 4 + Math.floor(rng() * 5);
-  for (let b = 0; b < nb; b++) {
-    const q = pointOn(trunk, 0.45 + rng() * 0.5);
-    const d = randPerp(rng, q.dir).add(new THREE.Vector3(0, 0.4 + rng() * 0.5, 0)).normalize();
-    const br = growPath(rng, q, d, (2 + rng() * 4) * sc, q.r * 0.5, 0.02, 5, { wobble: 0.35, tropism: 0.1 });
-    skel.branches.push({ pts: br, level: 1, color: aoColor(tint, 1, 0, 3) });
-    for (let k = 0; k < 2; k++) {
-      const q2 = pointOn(br, 0.4 + rng() * 0.5);
-      const tw = growPath(rng, q2, randPerp(rng, q2.dir).add(new THREE.Vector3(0, 0.5, 0)).normalize(), 1 + rng() * 1.5, 0.025, 0.008, 3, { wobble: 0.4 });
-      skel.branches.push({ pts: tw, level: 2, color: aoColor(tint, 1, 0, 3) });
-    }
-    if (rng() < 0.4) leafSpray(rng, skel, br, SLOT.deadTwigs, 1.4, 1, [0.6, 0.5, 0.38], { t0: 1 });
-    if (rng() < 0.5) {
-      const q3 = pointOn(br, 0.5 + rng() * 0.4);
-      const len = 2.5 + rng() * 4;
-      skel.leaves.push({ type: 'cluster', p: { x: q3.x, y: q3.y - len, z: q3.z }, dir: new THREE.Vector3(0, 1, 0), size: len, slot: SLOT.vines, tint: jitterTint(rng, [0.5, 0.56, 0.4]), rot: rng() * 3, back: 0, bend: 0.3 });
-    }
-  }
-  skel.crownC = new THREE.Vector3(0, H * 0.7, 0);
-  return { skel, height: H, radius: 4 * sc, crownY: H * 0.7, trunkR: R0 * 1.5, kind: 'big' };
-}
-
-/** Coconut palm (look 0) / areca palm (look 1). */
-function palm(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
-  const areca = opts.look === 1;
-  const sc = opts.scale ?? 1;
-  const H = (areca ? 6 + rng() * 4 : 9 + rng() * 6) * sc;
-  const R0 = (areca ? 0.08 : 0.16) * sc;
-  const leanA = rng() * TAU, leanM = areca ? 0.05 : 0.15 + rng() * 0.2;
-  const pts = [];
-  const segs = 12;
-  for (let k = 0; k <= segs; k++) {
-    const t = k / segs;
-    const off = leanM * H * t * t * 0.6;
-    pts.push({ x: Math.cos(leanA) * off, y: -0.3 + t * H, z: Math.sin(leanA) * off, r: R0 * (1.35 - t * 0.4 + (k === 0 ? 0.3 : 0)) });
-  }
-  skel.branches.push({ pts, level: 0, radial: 9, vMeters: 0.6, color: aoColor(areca ? [0.7, 0.72, 0.62] : [0.68, 0.62, 0.54], 0.6, 0, 2) });
-  const top = pts[pts.length - 1];
-  const nF = areca ? 8 : 14 + Math.floor(rng() * 4);
-  for (let f = 0; f < nF; f++) {
-    const az = (f / nF) * TAU + rng() * 0.4;
-    const dead = !areca && f >= nF - 3;
-    const elev = dead ? -1.2 : (areca ? 0.9 : 0.75) - (f % 3) * 0.32 + rng() * 0.25;
-    const len = (areca ? 2.6 : 4.4) * sc * (0.85 + rng() * 0.25);
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const dir = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0));
-    const spine = [], sides = [];
-    const n = 8;
-    const p = new THREE.Vector3(top.x, top.y, top.z);
-    const d = dir.clone();
-    const side = new THREE.Vector3(-out.z, 0, out.x);
-    for (let i = 0; i <= n; i++) {
-      spine.push(p.clone());
-      sides.push(side.clone());
-      d.y -= (dead ? 0.05 : 0.2) * (len / n) * 0.35;
-      d.normalize();
-      p.addScaledVector(d, len / n);
-    }
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: (t) => (areca ? 0.55 : 0.85) * sc * Math.sin(Math.min(1, t * 1.1 + 0.08) * Math.PI) ** 0.5, slot: SLOT.palm, tint: dead ? [0.75, 0.55, 0.3] : jitterTint(rng, areca ? [0.5, 0.62, 0.3] : [0.45, 0.55, 0.28]), fold: -0.35 });
-  }
-  skel.crownC = new THREE.Vector3(top.x, top.y, top.z);
-  return { skel, height: H + 2, radius: areca ? 2.5 : 4.5, crownY: H, trunkR: R0 * 2, kind: 'mid' };
-}
-
-/** Bamboo clump: dense arching culms with sprigs of narrow leaves. */
-function bamboo(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
-  const sc = opts.scale ?? 1;
-  const n = 18 + Math.floor(rng() * 16);
-  const lean = rng() * TAU, leanS = 0.25 + rng() * 0.3; // whole clump leans (toward the road when placed)
-  for (let c = 0; c < n; c++) {
-    const ba = rng() * TAU, br = Math.sqrt(rng()) * 1.1 * sc;
-    const bx = Math.cos(ba) * br, bz = Math.sin(ba) * br;
-    const dead = rng() < 0.08;
-    const len = (8 + rng() * 7) * sc * (dead ? 0.7 : 1);
-    const r = (0.035 + rng() * 0.03) * sc;
-    const outA = Math.atan2(bz, bx) * 0.6 + lean * 0.4 + (rng() - 0.5) * 0.8;
-    const out = new THREE.Vector3(Math.cos(outA), 0, Math.sin(outA));
-    const tilt = 0.08 + rng() * 0.25 + leanS * 0.3;
-    const d = out.clone().multiplyScalar(tilt).add(new THREE.Vector3(0, 1, 0)).normalize();
-    const pts = growPath(rng, { x: bx, y: -0.2, z: bz }, d, len, r, r * 0.45, 12, { gravity: 0.45 + rng() * 0.35, outward: out, wobble: 0.03 });
-    skel.branches.push({ pts, level: 1, mat: 'bamboo', radial: 5, vMeters: 0.42, uMeters: 0.3, color: () => (dead ? [0.85, 0.7, 0.45] : [0.75 + rng() * 0.2, 0.85, 0.65]) });
-    if (dead) continue;
-    const nl = Math.round(len / 1.0);
-    for (let k = 0; k < nl; k++) {
-      const t = 0.38 + (k / nl) * 0.62;
-      const q = pointOn(pts, t);
-      const sd = randPerp(rng, q.dir).add(new THREE.Vector3(0, -0.35, 0)).normalize();
-      skel.leaves.push({ type: 'cluster', p: { x: q.x, y: q.y, z: q.z }, dir: sd, size: (1.1 + rng() * 0.6) * sc, slot: SLOT.bamboo, tint: jitterTint(rng, [0.5, 0.58, 0.3], 0.03, 0.3), rot: rng() * 3, back: 0.05, bend: 0.55, quads: 2 });
-    }
-  }
-  skel.crownC = new THREE.Vector3(0, 6 * sc, 0);
-  skel.shadeFn = (y) => 0.6 + 0.4 * Math.min(1, Math.max(0, y / (10 * sc)));
-  return { skel, height: 13 * sc, radius: 6 * sc, crownY: 7 * sc, trunkR: 1.3 * sc, kind: 'mid' };
 }
 
 /**
- * Roadside "reach" tree (reference 6): a slender trunk that forks low into 2-4 stems, long
- * reaching branches that spread wide and arch over the road, and dense masses of small-leaf
- * cards (pale where the headlights hit, near-black inside the crown). Local +X is the reach
- * side (the forest turns it toward the road).
+ * Recursive branching. S.levels[lv] = {n:[a,b], t0, t1, ang, up, flat, len (of parent), rk, rMax, segs, gravity,
+ * tropism, wobble, leaves:{n, t0,...} } ; S.cards; S.leaf (foliate options); S.color.
+ */
+function ramify(rng, skel, parent, L, lv, S) {
+  const D = S.levels[lv];
+  if (!D) return;
+  const n = Math.round(range(rng, D.n[0], D.n[1]));
+  let az = rng() * TAU;
+  for (let i = 0; i < n; i++) {
+    const t = D.t0 + (D.t1 - D.t0) * ((i + rng() * 0.8) / n), q = pointOn(parent, t);
+    az += GOLDEN + (rng() - 0.5) * 0.6;
+    const e1 = V(0, 0, 0).crossVectors(q.dir, Math.abs(q.dir.y) < 0.9 ? UP : V(1, 0, 0)).normalize(), e2 = V(0, 0, 0).crossVectors(e1, q.dir);
+    const sd = e1.multiplyScalar(Math.cos(az)).addScaledVector(e2, Math.sin(az));
+    sd.y *= D.flat ?? 0.7;
+    const a = D.ang * (0.8 + rng() * 0.4);
+    const d = q.dir.clone().multiplyScalar(Math.cos(a)).addScaledVector(sd.normalize(), Math.sin(a));
+    d.y += D.up ?? 0.2;
+    d.normalize();
+    const len = L * D.len * (0.75 + rng() * 0.5) * (1.15 - 0.5 * t);
+    const r0 = Math.min(q.r * (D.rk ?? 0.62), D.rMax ?? 1);
+    const br = growPath(rng, q, d, len, r0, Math.max(0.007, r0 * 0.22), D.segs ?? 4, { gravity: D.gravity ?? 0.2, tropism: D.tropism ?? 0.15, wobble: D.wobble ?? 0.28, taperPow: 0.85, outward: D.outward ? V(d.x, 0, d.z).multiplyScalar(D.outward) : null });
+    skel.branches.push({ pts: br, level: lv + 2, mat: S.mat, color: S.color });
+    if (D.leaves) foliate(rng, skel, br, S.cards, Math.round(D.leaves.n * (0.8 + rng() * 0.4)), { ...S.leaf, ...D.leaves });
+    ramify(rng, skel, br, len, lv + 1, S);
+  }
+}
+
+/** Creeper cards wrapped round a trunk from y0 to y1; rAt(y) = trunk radius there. */
+function climber(rng, skel, pts, y0, y1, dens, cards = ['matA', 'matB'], rk = 1.05) {
+  let az = rng() * TAU;
+  for (let y = y0; y < y1; y += dens * (0.6 + rng() * 0.8)) {
+    const q = atHeight(pts, y), k = 1 - (y - y0) / (y1 - y0);
+    az += 1.1 + rng() * 1.6;
+    const o = horiz(az), r = q.r * rk * (1 + 0.35 * Math.exp(-y / 0.5));
+    skel.leaves.push({ p: V(q.x + o.x * (r + 0.05), y, q.z + o.z * (r + 0.05)), d: V((rng() - 0.5) * 0.7, 1, (rng() - 0.5) * 0.7), n: o, card: pick(rng, cards), s: (0.5 + 0.4 * k) * (0.8 + rng() * 0.4), center: true, wrapR: r + 0.12, tint: shadeTint(rng, 0.9, 0.3), bend: 0, free: true, ny: 1, lod1: 'keep' });
+  }
+}
+/** Woody liana hanging from q to the ground beside (gx, gz) with a lazy S-bend. */
+function liana(rng, skel, q, gx, gz, r) {
+  const n = 12, pts = [], a = rng() * TAU, m = 0.25 + rng() * 0.5;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, s = Math.sin(t * Math.PI) * m + Math.sin(t * 7 + a) * 0.08;
+    pts.push({ x: q.x + (gx - q.x) * t * t + Math.cos(a) * s, y: q.y * (1 - t) - 0.15 * t, z: q.z + (gz - q.z) * t * t + Math.sin(a) * s, r: r * (1 + 0.25 * Math.sin(i * 2.1)) });
+  }
+  skel.branches.push({ pts, level: 2, radial: 5, noCollar: true, color: aoColor([0.52, 0.46, 0.38], 0.55, 0, 3) });
+}
+/** Hanging creeper curtain under a limb; never lower than `floor` above the ground. */
+function hangFrom(rng, skel, q, card, s = 1, floor = 5.2) {
+  const h = CARDS[card][5], room = q.y - q.r - floor;
+  if (room < h * 0.35) return;
+  const k = Math.min(s * (0.8 + rng() * 0.4), room / h), a = rng() * TAU;
+  skel.leaves.push({ p: V(q.x, q.y - q.r * 0.6, q.z), d: V(0, 1, 0), n: horiz(a), card, s: k, tint: shadeTint(rng, 0.95, 0.25), fold: 0.12, bend: 0.25, ny: 1, free: true });
+}
+/** Bird's-nest / basket ferns sitting on a limb. */
+function epiphyte(rng, skel, q, s = 1) {
+  const n = 7 + Math.floor(rng() * 4), a0 = rng() * TAU;
+  for (let i = 0; i < n; i++) frond(rng, skel, V(q.x, q.y + q.r * 0.8, q.z), a0 + (i / n) * TAU + rng() * 0.4, pick(rng, ['fernA', 'fernB']), 0.55 * s * (0.8 + rng() * 0.4), 0.9 - rng() * 0.6, 0.5, { segs: 3 });
+}
+/** Arching frond / blade from p toward azimuth az. elev = start angle, sag = curvature. */
+function frond(rng, skel, p0, az, card, s, elev, sag, o = {}) {
+  const K = CARDS[card], len = K[5] * (1 - (o.lobes ? 0 : Math.max(0, K[7]))) * s, n = o.segs ?? 5, out = horiz(az);
+  const d = out.clone().multiplyScalar(Math.cos(elev)).add(V(0, Math.sin(elev), 0)), side = V(-out.z, 0, out.x), p = p0.clone(), spine = [], sides = [], tw = (rng() - 0.5) * (o.twist ?? 0.5);
+  for (let i = 0; i <= n; i++) {
+    spine.push(p.clone());
+    sides.push(side.clone().applyAxisAngle(d, tw * (i / n)));
+    if (o.kink && i === o.kink) d.y -= 1.3;
+    d.y -= (sag / n) * (0.6 + (0.8 * i) / n);
+    d.normalize();
+    p.addScaledVector(d, len / n);
+  }
+  const lf = { spine, sides, card, s, tint: shadeTint(rng, o.lum ?? 1, o.vary ?? 0.28), fold: o.fold ?? 0.2, shadeFn: o.shadeFn ?? ((t) => 0.6 + 0.4 * Math.min(1, t * 2.2)), lobes: o.lobes, lod1: o.lod1 };
+  skel.leaves.push(lf);
+  return lf;
+}
+
+/** Giant rain tree (จามจุรี, Samanea saman): short massive trunk, spreading limbs, umbrella crown. */
+function rainTree(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 4, lod1MinR: 0.05 };
+  const sc = opts.scale ?? 1;
+  const H0 = range(rng, 3.2, 4.8) * sc, R0 = range(rng, 0.5, 0.74) * sc;
+  const tint = BARK_TINT(rng, [0.7, 0.64, 0.57]);
+  const trunk = trunkPath(rng, H0, R0, R0 * 0.82, { n: 10, lean: 0.1, sweep: 0.04 });
+  skel.branches.push({ pts: trunk, level: 0, radial: 20, color: aoColor(tint, 0.42, 0, 2.6), rFn: flare(rng, { fins: buttresses(rng, 4, 0.5), finH: 0.9, sharp: 8, flare: 0.45, h: 0.45, flute: 0.045 }) });
+  const top = trunk[trunk.length - 1], R = range(rng, 8.5, 11) * sc, nL = 5 + Math.floor(rng() * 2), a0 = rng() * TAU;
+  const S = {
+    cards: ['rainA', 'rainB'], color: aoColor(tint, 0.85, 0, 8), leaf: { s: 1.05 * sc ** 0.3, up: 0.16, flat: 0.45, roll: 0.75, droop: 0.55, bend: 0.62 },
+    levels: [
+      { n: [5, 7], t0: 0.24, t1: 0.97, ang: 0.8, up: 0.28, flat: 0.5, len: 0.42, rk: 0.6, rMax: 0.17, segs: 5, gravity: 0.3, outward: 0.3, wobble: 0.26, leaves: { n: 4, t0: 0.5 } },
+      { n: [3, 4], t0: 0.3, t1: 0.96, ang: 0.8, up: 0.2, len: 0.46, rk: 0.6, rMax: 0.04, segs: 3, wobble: 0.35, leaves: { n: 4, t0: 0.25 } },
+    ],
+  };
+  for (let l = 0; l < nL; l++) {
+    const az = a0 + (l / nL) * TAU + (rng() - 0.5) * 0.5, out = horiz(az), el = l === 0 ? 1.15 : range(rng, 0.6, 0.95);
+    const d = out.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0));
+    const limb = growPath(rng, { x: top.x, y: top.y - R0 * 0.55 * rng(), z: top.z }, d, R * range(rng, 0.85, 1.15), R0 * range(rng, 0.42, 0.56), 0.05 * sc, 10, { gravity: 0.34, tropism: 0.02, outward: out.clone().multiplyScalar(0.5), wobble: 0.24, taperPow: 0.8 });
+    skel.branches.push({ pts: limb, level: 1, color: S.color, rFn: null });
+    ramify(rng, skel, limb, R, 0, S);
+    foliate(rng, skel, limb, S.cards, 4, { ...S.leaf, t0: 0.78 });
+    if (rng() < 0.75) epiphyte(rng, skel, pointOn(limb, range(rng, 0.12, 0.4)), 1);
+    if (rng() < 0.6) hangFrom(rng, skel, pointOn(limb, range(rng, 0.3, 0.6)), pick(rng, ['hangA', 'hangB']), 1);
+  }
+  if (rng() < 0.6) climber(rng, skel, trunk, 0.15, H0 * 0.9, 0.3);
+  return { skel, height: H0 + R * 0.8, radius: R, crownY: H0 + R * 0.4, trunkR: R0 * 1.4, kind: 'big' };
+}
+
+/** Tall dipterocarp (ยางนา): pale column on buttress roots, high cauliflower crown; variant 2 carries a strangler fig. */
+function dipterocarp(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.05 };
+  const sc = opts.scale ?? 1;
+  const H = range(rng, 21, 29) * sc, R0 = range(rng, 0.4, 0.58) * sc;
+  const tint = BARK_TINT(rng, [0.92, 0.88, 0.8]);
+  const trunk = trunkPath(rng, H, R0, R0 * 0.3, { n: 20, lean: 0.035, sweep: 0.012, taper: 0.8 });
+  skel.branches.push({ pts: trunk, level: 0, radial: 30, color: aoColor(tint, 0.38, 0, 4), rFn: flare(rng, { fins: buttresses(rng, 4 + Math.floor(rng() * 2), 1.9), finH: 2.7, sharp: 22, flare: 0.25, h: 0.4, flute: 0.022 }) });
+  const S = {
+    cards: ['diptA', 'diptB'], color: aoColor(tint, 0.85, 0, 8), leaf: { s: 1.08, up: 0.3, flat: 0.8, roll: 1.0, droop: 0.4, bend: 0.66 },
+    levels: [
+      { n: [4, 6], t0: 0.35, t1: 0.98, ang: 0.75, up: 0.3, len: 0.5, rk: 0.6, rMax: 0.08, segs: 4, wobble: 0.3, leaves: { n: 5, t0: 0.3 } },
+    ],
+  };
+  const nB = 9 + Math.floor(rng() * 4), W = range(rng, 5.6, 7.4) * sc;
+  let az = rng() * TAU;
+  for (let b = 0; b < nB; b++) {
+    const t = b / (nB - 1), q = atHeight(trunk, H * (0.62 + 0.37 * t));
+    az += GOLDEN + (rng() - 0.5) * 0.5;
+    const el = 0.45 + t * 0.75, d = horiz(az).multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0));
+    const len = W * (1 - 0.35 * t) * range(rng, 0.8, 1.15);
+    const br = growPath(rng, q, d, len, q.r * 0.5, 0.035, 7, { tropism: 0.18, gravity: 0.2, wobble: 0.3, taperPow: 0.8 });
+    skel.branches.push({ pts: br, level: 1, color: S.color });
+    ramify(rng, skel, br, len, 0, S);
+    foliate(rng, skel, br, S.cards, 4, { ...S.leaf, t0: 0.6 });
+  }
+  if (opts.look === 2) strangler(rng, skel, trunk, H * 0.42, 9);
+  else climber(rng, skel, trunk, 0.2, range(rng, 4, 9), 0.34);
+  for (let i = 0; i < 2; i++) {
+    const q = atHeight(trunk, H * range(rng, 0.6, 0.7)), a = rng() * TAU;
+    liana(rng, skel, { x: q.x + Math.cos(a) * 1.2, y: q.y, z: q.z + Math.sin(a) * 1.2 }, Math.cos(a) * (R0 * 2 + 0.8), Math.sin(a) * (R0 * 2 + 0.8), range(rng, 0.018, 0.036));
+  }
+  return { skel, height: H + W * 0.5, radius: W, crownY: H * 0.84, trunkR: R0 * 1.4, kind: 'big' };
+}
+
+/** Strangler fig on a host trunk: a net of fusing roots down to the ground and its own leafy head. */
+function strangler(rng, skel, trunk, yTop, n) {
+  const tint = [0.86, 0.82, 0.74], paths = [];
+  for (let i = 0; i < n; i++) {
+    let a = (i / n) * TAU + rng() * 0.4;
+    const pts = [], m = 16, w = (rng() - 0.5) * 0.16;
+    for (let k = 0; k <= m; k++) {
+      const t = k / m, y = yTop * (1 - t) - 0.2 * t, q = atHeight(trunk, Math.max(0, y));
+      a += w + (rng() - 0.5) * 0.24;
+      const r = q.r * (1.05 + 0.5 * Math.exp(-Math.max(0, y) / 0.8)) + 0.02;
+      pts.push({ x: q.x + Math.cos(a) * r, y, z: q.z + Math.sin(a) * r, r: 0.035 + 0.075 * t * (0.6 + rng() * 0.5) });
+    }
+    paths.push(pts);
+    skel.branches.push({ pts, level: 1, mat: 'banyanBark', radial: 6, noCollar: true, color: aoColor(tint, 0.5, 0, 3) });
+  }
+  for (let i = 0; i < n * 2; i++) { // cross roots fusing neighbours
+    const A = paths[i % n], B2 = paths[(i + 1) % n], k = 2 + Math.floor(rng() * 11), p = A[k], q = B2[k + 1], c = atHeight(trunk, p.y);
+    const mx = (p.x + q.x) / 2 - c.x, mz = (p.z + q.z) / 2 - c.z, l = Math.hypot(mx, mz) || 1, r = (Math.hypot(p.x - c.x, p.z - c.z) + 0.01) / l;
+    skel.branches.push({ pts: [{ ...p, r: 0.03 }, { x: c.x + mx * r, y: (p.y + q.y) / 2, z: c.z + mz * r, r: 0.026 }, { ...q, r: 0.034 }], level: 2, mat: 'banyanBark', radial: 5, noCollar: true, color: aoColor(tint, 0.5, 0, 3) });
+  }
+  const S = { cards: ['figA', 'figB'], mat: 'banyanBark', color: aoColor(tint, 0.9, 0, 8), leaf: { s: 1, roll: 1, up: 0.25 }, levels: [] };
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + rng(), q = atHeight(trunk, yTop - rng() * 1.2);
+    const br = growPath(rng, { x: q.x + Math.cos(a) * q.r, y: q.y, z: q.z + Math.sin(a) * q.r }, horiz(a).add(V(0, 0.8, 0)), range(rng, 2, 3.4), 0.07, 0.02, 5, { wobble: 0.35, tropism: 0.2, gravity: 0.2 });
+    skel.branches.push({ pts: br, level: 2, mat: 'banyanBark', color: S.color });
+    foliate(rng, skel, br, S.cards, 7, { ...S.leaf, t0: 0.2 });
+    if (rng() < 0.6) hangFrom(rng, skel, pointOn(br, 0.5), 'roots', 0.8);
+  }
+}
+
+/** Banyan (ไทร): fused root trunk, long level limbs, curtains of aerial roots, pillar roots. */
+function banyan(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 4, lod1MinR: 0.045 };
+  const sc = opts.scale ?? 1;
+  const Ht = range(rng, 4.6, 6.4) * sc, tint = BARK_TINT(rng, [0.84, 0.8, 0.72]);
+  const core = trunkPath(rng, Ht, 0.52 * sc, 0.5 * sc, { n: 10, lean: 0.03 });
+  skel.branches.push({ pts: core, level: 0, mat: 'banyanBark', radial: 18, color: aoColor(tint, 0.35, 0, 3), rFn: flare(rng, { flute: 0.1, flare: 0.8, h: 0.6 }) });
+  const nT = 11 + Math.floor(rng() * 4), dirn = rng() < 0.5 ? 1 : -1;
+  for (let i = 0; i < nT; i++) {
+    let a = (i / nT) * TAU + (rng() - 0.5) * 0.4;
+    const pts = [], m = 13, foot = range(rng, 0.5, 1.5) * sc, r = range(rng, 0.09, 0.21) * sc, tw = dirn * range(rng, 0.02, 0.12);
+    for (let k = 0; k <= m; k++) {
+      const t = k / m, y = -0.25 + t * (Ht + 0.3);
+      a += tw + (rng() - 0.5) * 0.16;
+      const rr = 0.5 * sc + foot * Math.exp(-Math.max(0, y) / 0.42);
+      pts.push({ x: core[0].x + Math.cos(a) * rr, y, z: core[0].z + Math.sin(a) * rr, r: r * (1.1 - 0.45 * t) * (0.9 + 0.2 * Math.sin(k * 1.7 + i)) });
+    }
+    skel.branches.push({ pts, level: 0, mat: 'banyanBark', radial: 7, noCollar: true, color: aoColor(tint, 0.42, 0, 2.6) });
+  }
+  const R = range(rng, 8.5, 11) * sc, nL = 6 + Math.floor(rng() * 2), a0 = rng() * TAU;
+  const S = {
+    cards: ['figA', 'figB'], mat: 'banyanBark', color: aoColor(tint, 0.8, 0, 8), leaf: { s: 1.05, up: 0.2, flat: 0.6, roll: 0.9, droop: 0.5, bend: 0.62 },
+    levels: [
+      { n: [5, 7], t0: 0.22, t1: 0.96, ang: 0.85, up: 0.4, flat: 0.6, len: 0.4, rk: 0.55, rMax: 0.13, segs: 5, gravity: 0.2, wobble: 0.26, leaves: { n: 5, t0: 0.35 } },
+      { n: [2, 3], t0: 0.3, t1: 0.9, ang: 0.8, up: 0.25, len: 0.5, rk: 0.6, rMax: 0.04, segs: 3, wobble: 0.35, leaves: { n: 4, t0: 0.25 } },
+    ],
+  };
+  for (let l = 0; l < nL; l++) {
+    const az = a0 + (l / nL) * TAU + (rng() - 0.5) * 0.5, out = horiz(az), el = range(rng, 0.35, 0.85);
+    const limb = growPath(rng, { x: out.x * 0.25, y: Ht * range(rng, 0.82, 1), z: out.z * 0.25 }, out.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), R * range(rng, 0.8, 1.1), range(rng, 0.24, 0.34) * sc, 0.05, 10, { gravity: 0.26, tropism: 0.05, outward: out.clone().multiplyScalar(0.5), wobble: 0.22, taperPow: 0.8 });
+    skel.branches.push({ pts: limb, level: 1, mat: 'banyanBark', color: S.color });
+    ramify(rng, skel, limb, R, 0, S);
+    foliate(rng, skel, limb, S.cards, 4, { ...S.leaf, t0: 0.75 });
+    for (let k = 0; k < 4; k++) hangFrom(rng, skel, pointOn(limb, 0.14 + k * 0.18 + rng() * 0.1), 'roots', 1.05, k === 0 ? 1.4 : 4.9);
+    if (rng() < 0.55) { // pillar root: a second trunk under the limb
+      const q = pointOn(limb, range(rng, 0.26, 0.42)), pts = [], m = 9;
+      for (let k = 0; k <= m; k++) {
+        const t = k / m;
+        pts.push({ x: q.x + Math.sin(t * 4 + l) * 0.07, y: q.y * (1 - t) - 0.25 * t, z: q.z + Math.cos(t * 5 + l) * 0.07, r: (0.05 + 0.05 * t + 0.1 * Math.pow(t, 6)) * sc });
+      }
+      skel.branches.push({ pts, level: 1, mat: 'banyanBark', radial: 7, noCollar: true, color: aoColor(tint, 0.5, 0, 2.6) });
+    }
+    if (rng() < 0.6) epiphyte(rng, skel, pointOn(limb, range(rng, 0.12, 0.4)), 1.1);
+  }
+  return { skel, height: Ht + R * 0.8, radius: R, crownY: Ht + R * 0.4, trunkR: 1.2 * sc, kind: 'big' };
+}
+
+/** Teak (สัก): straight fluted trunk, open tiers of steep branches with big leaves. */
+function teak(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.05 };
+  const sc = opts.scale ?? 1, H = range(rng, 12, 17) * sc, R0 = range(rng, 0.19, 0.27) * sc, tint = BARK_TINT(rng, [0.8, 0.74, 0.64]);
+  const trunk = trunkPath(rng, H, R0, R0 * 0.2, { n: 15, lean: 0.03, sweep: 0.02 });
+  skel.branches.push({ pts: trunk, level: 0, radial: 16, color: aoColor(tint, 0.45, 0, 3), rFn: flare(rng, { fins: buttresses(rng, 5, 0.6), finH: 1.1, sharp: 8, flute: 0.05, flare: 0.3 }) });
+  const S = { cards: ['teakA', 'teakB'], color: aoColor(tint, 0.85, 0, 8), leaf: { s: 0.95, up: 0.1, flat: 0.7, roll: 0.8, droop: 0.7, bend: 0.55 }, levels: [{ n: [2, 3], t0: 0.3, t1: 0.85, ang: 0.8, up: 0.35, len: 0.45, rMax: 0.035, segs: 3, leaves: { n: 3, t0: 0.4 } }] };
+  let az = rng() * TAU;
+  const n = 13 + Math.floor(rng() * 4);
+  for (let b = 0; b < n; b++) {
+    const t = b / (n - 1), q = atHeight(trunk, H * (0.42 + 0.57 * t)), len = (3.6 * (1 - 0.6 * t) + 0.5) * sc * range(rng, 0.8, 1.15);
+    az += GOLDEN + (rng() - 0.5) * 0.4;
+    const el = 0.35 + 0.7 * t, br = growPath(rng, q, horiz(az).multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), len, Math.min(0.09, q.r * 0.5), 0.018, 5, { tropism: 0.25, gravity: 0.15, wobble: 0.3 });
+    skel.branches.push({ pts: br, level: 1, color: S.color });
+    if (rng() < 0.9) ramify(rng, skel, br, len, 0, S);
+    foliate(rng, skel, br, S.cards, 4, { ...S.leaf, t0: 0.45 });
+  }
+  climber(rng, skel, trunk, 0.15, range(rng, 2, 6), 0.4);
+  return { skel, height: H + 1, radius: 3.8 * sc, crownY: H * 0.72, trunkR: R0 * 1.3, kind: 'big' };
+}
+
+/** Kapok (งิ้ว / นุ่น): columnar trunk, level whorls of branches, palmate leaves. */
+function kapok(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.05 };
+  const sc = opts.scale ?? 1, H = range(rng, 17, 23) * sc, R0 = range(rng, 0.3, 0.42) * sc, tint = BARK_TINT(rng, [0.84, 0.84, 0.76]);
+  const trunk = trunkPath(rng, H, R0, R0 * 0.2, { n: 18, lean: 0.02, sweep: 0.01 });
+  skel.branches.push({ pts: trunk, level: 0, radial: 26, color: aoColor(tint, 0.4, 0, 3.5), rFn: flare(rng, { fins: buttresses(rng, 5, 1.7), finH: 2.0, sharp: 20, flare: 0.2, flute: 0.02 }) });
+  const S = { cards: ['kapok'], color: aoColor(tint, 0.9, 0, 8), leaf: { s: 1, up: 0.25, flat: 0.5, roll: 0.7, droop: 0.4, bend: 0.58 }, levels: [{ n: [3, 5], t0: 0.3, t1: 0.95, ang: 0.85, up: 0.25, flat: 0.4, len: 0.36, rMax: 0.045, segs: 3, leaves: { n: 5, t0: 0.25 } }] };
+  const tiers = 6;
+  for (let k = 0; k < tiers; k++) {
+    const t = k / (tiers - 1), y = H * (0.42 + 0.56 * t), a0 = rng() * TAU, m = k === tiers - 1 ? 3 : 4;
+    for (let i = 0; i < m; i++) {
+      const q = atHeight(trunk, y + rng() * 0.5), el = 0.12 + 0.6 * t * t + rng() * 0.12, len = (5.4 * (1 - 0.62 * t) + 0.6) * sc * range(rng, 0.8, 1.1);
+      const br = growPath(rng, q, horiz(a0 + (i / m) * TAU + rng() * 0.4).multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), len, Math.min(0.12, q.r * 0.45), 0.022, 6, { tropism: 0.22, gravity: 0.1, wobble: 0.2 });
+      skel.branches.push({ pts: br, level: 1, color: S.color });
+      ramify(rng, skel, br, len, 0, S);
+      foliate(rng, skel, br, S.cards, 4, { ...S.leaf, t0: 0.55 });
+    }
+  }
+  climber(rng, skel, trunk, 0.2, range(rng, 3, 6), 0.4);
+  return { skel, height: H + 1.5, radius: 6 * sc, crownY: H * 0.72, trunkR: R0 * 1.4, kind: 'big' };
+}
+
+/** Understory trees. look 0 fig sapling, 1 multi-stem small tree, 2 leaning light-seeker, 3 young teak. */
+function understory(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.025 };
+  const look = opts.look ?? Math.floor(rng() * 4), sc = opts.scale ?? 1;
+  const cards = [['figA', 'figB'], ['smallA', 'smallB'], ['diptA', 'lush'], ['teakA', 'teakB']][look];
+  const tint = BARK_TINT(rng, [0.72, 0.66, 0.57]), color = aoColor(tint, 0.6, 0, 2);
+  const stems = look === 1 ? 3 : 1, H = [6.5, 4, 7, 5][look] * range(rng, 0.8, 1.2) * sc;
+  const a0 = rng() * TAU;
+  for (let i = 0; i < stems; i++) {
+    const a = a0 + (i / stems) * TAU, h = H * range(rng, 0.8, 1.1), r = [0.075, 0.05, 0.085, 0.06][look] * sc * range(rng, 0.85, 1.2);
+    const lean = look === 2 ? 0.55 : stems > 1 ? 0.35 : 0.1;
+    const stem = growPath(rng, { x: Math.cos(a) * 0.1 * (stems - 1), y: -0.2, z: Math.sin(a) * 0.1 * (stems - 1) }, V(Math.cos(a) * lean, 1, Math.sin(a) * lean), h, r, r * 0.25, 9, { wobble: 0.16, tropism: 0.25 });
+    skel.branches.push({ pts: stem, level: 0, color, radial: 8 });
+    const S = { cards, color, leaf: { s: [0.72, 0.78, 0.66, 0.68][look], up: 0.2, roll: 0.9, droop: look === 3 ? 0.8 : 0.5, bend: 0.5, ny: 2 }, levels: [{ n: look === 1 ? [4, 6] : [7, 10], t0: 0.32, t1: 0.97, ang: 1.0, up: 0.2, len: look === 1 ? 0.34 : 0.27, rMax: 0.03, segs: 4, leaves: { n: 4, t0: 0.35 } }] };
+    ramify(rng, skel, stem, h, 0, S);
+    foliate(rng, skel, stem, cards, 3, { ...S.leaf, t0: 0.85 });
+  }
+  return { skel, height: H + 1, radius: 2.4 * sc, crownY: H * 0.7, trunkR: 0.12 * sc, kind: 'mid' };
+}
+
+/** Dead tree: weathered bole, broken crown, bare twig sprays, a few creepers. look 1 = snapped snag. */
+function deadTree(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.03, noShade: true };
+  const sc = opts.scale ?? 1, snag = opts.look === 1, H = range(rng, 9, 14) * sc * (snag ? 0.7 : 1), R0 = range(rng, 0.24, 0.36) * sc;
+  const tint = [0.5, 0.46, 0.41], color = aoColor(tint, 0.5, 0, 3);
+  const trunk = trunkPath(rng, H, R0, R0 * (snag ? 0.62 : 0.3), { n: 15, lean: 0.09, sweep: 0.05 });
+  skel.branches.push({ pts: trunk, level: 0, radial: 16, color, rFn: flare(rng, { fins: buttresses(rng, 4, 0.7), finH: 0.9, sharp: 8, flute: 0.09, flare: 0.5 }) });
+  const top = trunk[trunk.length - 1];
+  for (let i = 0; i < (snag ? 9 : 4); i++) { // splintered break
+    const a = (i / (snag ? 9 : 4)) * TAU + rng() * 0.4, r = top.r * (0.55 + rng() * 0.3), h = range(rng, 0.25, 1.0) * (snag ? 1 : 0.5);
+    skel.branches.push({ pts: [{ x: top.x + Math.cos(a) * r, y: top.y - 0.3, z: top.z + Math.sin(a) * r, r: top.r * 0.42 }, { x: top.x + Math.cos(a) * r * 0.95, y: top.y + h * 0.5, z: top.z + Math.sin(a) * r * 0.95, r: top.r * 0.24 }, { x: top.x + Math.cos(a) * r * 1.05, y: top.y + h, z: top.z + Math.sin(a) * r * 1.05, r: 0.006 }], level: 1, radial: 4, noCollar: true, color: () => [0.66, 0.56, 0.44] });
+  }
+  const S = { cards: ['twigsA', 'twigsB'], color: aoColor(tint, 1, 0, 3), leaf: { s: 0.95, roll: 1.4, up: 0.1, droop: 0.2, fold: 0.1, bend: 0.1 }, levels: [{ n: [3, 5], t0: 0.25, t1: 0.95, ang: 0.8, up: 0.2, len: 0.45, rMax: 0.06, segs: 5, wobble: 0.5, leaves: { n: 3, t0: 0.4 } }] };
+  let az = rng() * TAU;
+  const n = snag ? 4 : 8;
+  for (let b = 0; b < n; b++) {
+    const t = b / (n - 1), q = atHeight(trunk, H * (0.4 + 0.58 * t)), len = range(rng, 2.2, 4.8) * sc * (1 - 0.4 * t);
+    az += GOLDEN + (rng() - 0.5) * 0.7;
+    const el = range(rng, 0.2, 0.9), br = growPath(rng, q, horiz(az).multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), len, q.r * 0.5, 0.02, 7, { wobble: 0.5, tropism: 0.2, gravity: 0.1 });
+    skel.branches.push({ pts: br, level: 1, color: S.color });
+    ramify(rng, skel, br, len, 0, S);
+    if (rng() < 0.45) hangFrom(rng, skel, pointOn(br, 0.4), 'hangB', 0.9);
+  }
+  if (rng() < 0.8) climber(rng, skel, trunk, 0.1, H * 0.35, 0.35);
+  return { skel, height: H + 1, radius: 4 * sc, crownY: H * 0.7, trunkR: R0 * 1.5, kind: 'big' };
+}
+
+/** Palms. look 0 coconut (มะพร้าว), 1 areca clump (หมาก), 2 sugar palm (ตาลโตนด). */
+function palm(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 9, noShade: true };
+  const look = opts.look ?? 0, sc = opts.scale ?? 1;
+  if (look === 2) {
+    const H = range(rng, 9, 14) * sc, R = range(rng, 0.2, 0.26) * sc, tr = trunkPath(rng, H, R, R * 0.85, { n: 22, lean: 0.02, sweep: 0.01 });
+    skel.branches.push({ pts: tr, level: 0, radial: 14, vMeters: 0.7, uMeters: 0.9, color: aoColor([0.5, 0.47, 0.43], 0.55, 0, 2), rFn: (i, a, r, p) => r * (1 + 0.5 * Math.exp(-Math.max(0, p.y) / 0.5) + 0.03 * Math.sin(p.y * 21) + 0.02 * Math.sin(a * 5 + p.y)) });
+    const top = tr[tr.length - 1], n = 30;
+    for (let i = 0; i < n; i++) {
+      const t = i / n, az = i * GOLDEN, dead = i < 6, el = dead ? -1.15 + rng() * 0.2 : -0.45 + 1.75 * Math.pow((i - 6) / (n - 6), 1.1);
+      const d = horiz(az).multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), L = (dead ? 0.6 : range(rng, 0.9, 1.25)) * sc, b = V(top.x, top.y - 0.5 + 0.7 * t, top.z);
+      const pet = growPath(rng, { x: b.x, y: b.y, z: b.z }, d, L, 0.032, 0.018, 3, { gravity: 0.5, wobble: 0.04 }), e = pet[3], pd = pointOn(pet, 1).dir;
+      skel.branches.push({ pts: pet, level: 2, mat: 'stem', radial: 4, noCollar: true, color: () => (dead ? [0.42, 0.33, 0.22] : [0.42, 0.44, 0.26]) });
+      const up = V(0, 1, 0).addScaledVector(horiz(az), -0.35);
+      skel.leaves.push({ p: V(e.x, e.y, e.z), d: pd.clone().add(V(0, dead ? -0.3 : -0.12, 0)), n: dead ? horiz(az) : up, card: dead ? 'fanDead' : 'fan', s: (dead ? 1.15 : range(rng, 1.15, 1.4)) * sc, tint: shadeTint(rng, dead ? 0.9 : 0.75 + 0.3 * t, 0.2), fold: dead ? 0.5 : -0.28, droop: 0.7, ny: 3, bend: 0.25, crownC: V(top.x, top.y - 0.4, top.z), lod1: 'keep' });
+    }
+    skel.crownC = V(top.x, top.y - 0.5, top.z);
+    return { skel, height: H + 2, radius: 2.8 * sc, crownY: H, trunkR: R * 1.4, kind: 'mid' };
+  }
+  const areca = look === 1, stems = areca ? 4 : 1;
+  let H = 0;
+  for (let st = 0; st < stems; st++) {
+    const h = (areca ? range(rng, 3.5, 7.5) : range(rng, 8, 13)) * sc, R0 = (areca ? 0.055 : 0.15) * sc, la = rng() * TAU, lm = areca ? 0.12 : range(rng, 0.14, 0.32), bx = areca ? Math.cos(st * 1.7) * 0.35 : 0, bz = areca ? Math.sin(st * 1.7) * 0.35 : 0;
+    const pts = [], n = areca ? 9 : 20;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, off = lm * h * (areca ? t * t : 0.75 * Math.sin(t * 1.45) * t);
+      pts.push({ x: bx + Math.cos(la) * off, y: -0.3 + t * (h + 0.3), z: bz + Math.sin(la) * off, r: R0 * (1.02 - t * 0.3) * (1 + (areca ? 0.2 : 0.85) * Math.exp(-t * h / 0.45)) });
+    }
+    skel.branches.push({ pts, level: 0, radial: areca ? 7 : 12, vMeters: 0.45, uMeters: 0.8, mat: areca ? 'bamboo' : 'bark', color: aoColor(areca ? [0.7, 0.8, 0.62] : [0.78, 0.72, 0.64], 0.55, 0, 2), rFn: areca ? null : (i, a, r, p) => r * (1 + 0.025 * Math.sin(p.y * 26) + 0.02 * Math.sin(a * 3 + p.y * 2)) });
+    const top = pts[n];
+    H = Math.max(H, h);
+    const nF = areca ? 8 : 24, s0 = (areca ? 0.44 : 0.98) * sc, dead = areca ? 0 : 4;
+    for (let f = 0; f < nF; f++) {
+      const t = f / (nF - 1), dd = f < dead, el = dd ? -1.2 : -0.35 + 1.7 * Math.pow(t, 0.9);
+      frond(rng, skel, V(top.x, top.y - 0.25 + 0.35 * t, top.z), f * GOLDEN + rng() * 0.3, dd ? 'cocoDead' : 'coco', s0 * range(rng, 0.86, 1.08) * (dd ? 0.8 : 1), el, dd ? 0.1 : 1.35 - 0.6 * t, { segs: 7, fold: dd ? 0.5 : -0.42, twist: 0.9, lum: dd ? 0.9 : 0.72 + 0.34 * t, shadeFn: (u) => 0.55 + 0.45 * Math.min(1, u * 2.5), lod1: 'keep' });
+    }
+    if (!areca) for (let k = 0; k < 9; k++) { // nuts under the crown
+      const a = k * 2.1 + rng(), r = 0.2 + (k % 3) * 0.07, y = top.y - 0.35 - (k % 3) * 0.16, L = 0.25, ax = horiz(a).multiplyScalar(0.35).add(V(0, -1, 0)).normalize(), nut = [];
+      for (let j = 0; j <= 6; j++) nut.push({ x: top.x + Math.cos(a) * r + ax.x * L * (j / 6), y: y + ax.y * L * (j / 6), z: top.z + Math.sin(a) * r + ax.z * L * (j / 6), r: 0.012 + 0.092 * Math.sin((0.06 + 0.88 * (j / 6)) * Math.PI) ** 0.7 });
+      const c = rng() < 0.6 ? [0.36, 0.4, 0.2] : [0.46, 0.36, 0.2];
+      skel.branches.push({ pts: nut, level: 2, mat: 'stem', radial: 8, noCollar: true, cap: true, color: () => c });
+    }
+  }
+  skel.crownC = V(0, H, 0);
+  return { skel, height: H + 2.5, radius: areca ? 2.2 : 4.6 * sc, crownY: H, trunkR: areca ? 0.4 : 0.3, kind: 'mid' };
+}
+
+/** Thorny bamboo clump (ไผ่ป่า): crowded arching culms, leaf sprays at the nodes, dead canes leaning in it. */
+function bamboo(rng, opts) {
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
+  const sc = opts.scale ?? 1, n = 17 + Math.floor(rng() * 8);
+  for (let c = 0; c < n; c++) {
+    const a = c * GOLDEN, rr = 0.95 * Math.sqrt((c + 0.5) / n) * sc, dead = rng() < 0.14, len = range(rng, 7, 11.5) * sc * (dead ? 0.6 : 1), r = range(rng, 0.03, 0.05) * sc, out = horiz(a + (rng() - 0.5) * 0.8);
+    const tilt = 0.06 + (rr / sc) * 0.24 + (dead ? 0.45 * rng() : 0);
+    const pts = growPath(rng, { x: Math.cos(a) * rr, y: -0.15, z: Math.sin(a) * rr }, out.clone().multiplyScalar(tilt).add(UP), len, r, r * 0.2, 12, { gravity: dead ? 0.1 : range(rng, 0.35, 0.75), outward: out.clone().multiplyScalar(0.25), wobble: 0.035 });
+    const l = range(rng, 0.75, 1.05), dry = rng() < 0.25;
+    skel.branches.push({ pts, level: 1, mat: 'bamboo', radial: 6, vMeters: 0.4, uMeters: 0.3, noCollar: true, color: (i, t, y) => { const g = l * (0.5 + 0.5 * clamp01(y / 1.6)); return dead ? [0.95 * g, 0.8 * g, 0.55 * g] : dry ? [0.95 * g, 0.92 * g, 0.62 * g] : [0.78 * g, 0.9 * g, 0.66 * g]; } });
+    if (dead) continue;
+    const m = 7 + Math.floor(rng() * 3);
+    for (let k = 0; k < m; k++) {
+      const q = pointOn(pts, 0.34 + 0.64 * ((k + rng() * 0.6) / m)), d = horiz(k * GOLDEN + c).add(out.clone().multiplyScalar(0.5)).add(V(0, -0.05 - 0.5 * (k / m), 0)).normalize();
+      skel.leaves.push({ p: V(q.x, q.y, q.z), d, n: V(0, 1, 0).addScaledVector(randPerp(rng, d), 0.8), card: pick(rng, ['bambooA', 'bambooB']), s: range(rng, 0.75, 1.05) * sc, tint: shadeTint(rng, 1, 0.3), fold: -0.15, droop: 0.9, ny: 2, bend: 0.5 });
+    }
+  }
+  return { skel, height: 11 * sc, radius: 5 * sc, crownY: 6.5 * sc, trunkR: 1.0 * sc, kind: 'mid' };
+}
+
+/**
+ * Roadside "reach" tree: a slender trunk that forks low into 2-4 stems, long branches that spread wide
+ * and arch toward the light over the road, dense masses of small leaves. Local +X is the reach side.
  */
 function reachTree(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 3, lod1MinR: 0.035 };
-  const sc = opts.scale ?? 1;
-  const tint = BARK_TINT(rng, [0.44, 0.42, 0.38]);
-  const baseH = (0.45 + rng() * 0.75) * sc;
-  const R0 = (0.19 + rng() * 0.07) * sc;
-  const lobes = 3 + Math.floor(rng() * 3), ph = rng() * 6;
-  const base = growPath(rng, { x: 0, y: -0.35, z: 0 }, new THREE.Vector3((rng() - 0.3) * 0.15, 1, (rng() - 0.5) * 0.15), baseH + 0.35, R0 * 1.12, R0, 3, { wobble: 0.05 });
-  skel.branches.push({
-    pts: base, level: 0, radial: 12, color: aoColor(tint, 0.42, 0, 2.2), uMeters: 0.8,
-    rFn: (i, ang, r, p) => r * (1 + Math.exp(-Math.max(0, p.y + 0.1) / 0.32) * (0.55 + 0.6 * Math.pow(Math.max(0, Math.cos(ang * lobes + ph)), 3))),
-  });
-  const top = base[base.length - 1];
-  const nS = 2 + Math.floor(rng() * 2.6);
-  const reachAz = (rng() - 0.5) * 0.5; // around +X
-  const leafPts = [];
-  const smallSlot = () => (rng() < 0.72 ? SLOT.small : SLOT.smallDark);
-  const pale = [0.5, 0.6, 0.32];
-  const addLeaves = (pts, n, size, t0, up = 0.3) => {
-    for (let i = 0; i < n; i++) {
-      const t = t0 + (1 - t0) * (n === 1 ? 1 : i / (n - 1));
-      const q = pointOn(pts, Math.min(1, t));
-      const dir = q.dir.clone();
-      dir.y += up;
-      dir.add(randPerp(rng, q.dir).multiplyScalar(0.95)).normalize();
-      const lf = { type: 'cluster', p: { x: q.x, y: q.y, z: q.z }, dir, size: size * (0.75 + rng() * 0.5), slot: smallSlot(), tint: jitterTint(rng, pale, 0.05, 0.32), rot: rng() * Math.PI, quads: 2, bend: 0.62, back: 0.3 };
-      skel.leaves.push(lf);
-      leafPts.push(lf.p);
-    }
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 4, lod1MinR: 0.03 };
+  const sc = opts.scale ?? 1, tint = BARK_TINT(rng, [0.56, 0.52, 0.46]), R0 = range(rng, 0.17, 0.24) * sc, h = range(rng, 0.7, 1.5) * sc;
+  const base = trunkPath(rng, h, R0 * 1.05, R0, { n: 7, lean: 0.06, sweep: 0.03 });
+  skel.branches.push({ pts: base, level: 0, radial: 16, uMeters: 0.8, color: aoColor(tint, 0.42, 0, 2.2), rFn: flare(rng, { fins: buttresses(rng, 5, 0.8), finH: 0.55, sharp: 6, flare: 0.5, h: 0.3, flute: 0.05 }) });
+  const top = base[base.length - 1], nS = 2 + Math.floor(rng() * 2.6), S = {
+    cards: ['smallA', 'smallB'], color: aoColor(tint, 0.75, 0, 5), leaf: { s: 1.0, up: 0.1, flat: 0.6, roll: 0.95, droop: 0.6, bend: 0.58, ny: 2 },
+    levels: [
+      { n: [4, 6], t0: 0.3, t1: 0.96, ang: 0.85, up: 0.3, flat: 0.55, len: 0.52, rk: 0.6, rMax: 0.09, segs: 7, gravity: 0.38, outward: 0.45, wobble: 0.34, leaves: { n: 4, t0: 0.45 } },
+      { n: [3, 4], t0: 0.3, t1: 0.95, ang: 0.85, up: 0.2, len: 0.4, rMax: 0.022, segs: 3, gravity: 0.3, wobble: 0.35, leaves: { n: 3, t0: 0.35 } },
+    ],
   };
+  const reach = (rng() - 0.5) * 0.5;
   for (let k = 0; k < nS; k++) {
-    const az = reachAz + (k - (nS - 1) / 2) * (0.75 + rng() * 0.35) + (rng() - 0.5) * 0.3;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const elev = 1.0 + rng() * 0.35 - Math.abs(k - (nS - 1) / 2) * 0.12;
-    const d = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0)).normalize();
-    const len = (5 + rng() * 3.2) * sc;
-    const rS = R0 * (0.62 + rng() * 0.15) * (nS > 2 ? 0.9 : 1);
-    const stem = growPath(rng, { x: top.x, y: top.y - 0.05, z: top.z }, d, len, rS, 0.045 * sc, 13, { gravity: 0.16, tropism: 0.03, outward: out.clone().multiplyScalar(0.3), wobble: 0.3, taperPow: 0.85 });
-    skel.branches.push({ pts: stem, level: 1, color: aoColor(tint, 0.6, 0, 3), uMeters: 0.7 });
-    // long reaching, arching branches
-    const nb = 3 + Math.floor(rng() * 3);
-    for (let b = 0; b < nb; b++) {
-      const t = 0.28 + (b / nb) * 0.6 + rng() * 0.06;
-      const q = pointOn(stem, t);
-      const side = randPerp(rng, q.dir);
-      side.y = Math.abs(side.y) * 0.3;
-      const bo = out.clone().multiplyScalar(0.8).add(side).normalize();
-      const bd = bo.clone().add(new THREE.Vector3(0, 0.55 + rng() * 0.45, 0)).normalize();
-      const bl = (3.8 + rng() * 3.4) * sc * (1.1 - t * 0.35);
-      const br = growPath(rng, q, bd, bl, Math.min(q.r * 0.62, 0.11 * sc), 0.016, 10, { gravity: 0.42 + rng() * 0.2, tropism: 0.05, outward: bo.clone().multiplyScalar(0.45), wobble: 0.34, taperPow: 0.75 });
-      skel.branches.push({ pts: br, level: 2, color: aoColor(tint, 0.8, 0, 6) });
-      const nt = 3 + Math.floor(rng() * 3);
-      for (let j = 0; j < nt; j++) {
-        const q2 = pointOn(br, 0.3 + (j / nt) * 0.66 + rng() * 0.04);
-        const td = q2.dir.clone().add(randPerp(rng, q2.dir).multiplyScalar(1.1)).add(new THREE.Vector3(0, 0.35, 0)).normalize();
-        const tw = growPath(rng, q2, td, (0.9 + rng() * 1.1) * sc, 0.022, 0.008, 3, { gravity: 0.25, wobble: 0.35 });
-        skel.branches.push({ pts: tw, level: 3, color: aoColor(tint, 0.85, 0, 6), radial: 3 });
-        addLeaves(tw, 3, 1.05 * sc, 0.3, 0.25);
-      }
-      addLeaves(br, 4, 1.2 * sc, 0.45, 0.15);
-    }
-    addLeaves(stem, 3, 1.5 * sc, 0.75, 0.4);
+    const az = reach + (k - (nS - 1) / 2) * (0.75 + rng() * 0.35) + (rng() - 0.5) * 0.3, out = horiz(az), el = range(rng, 1.0, 1.35) - Math.abs(k - (nS - 1) / 2) * 0.12, len = range(rng, 5.2, 8.2) * sc;
+    const stem = growPath(rng, { x: top.x, y: top.y - 0.08, z: top.z }, out.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), len, R0 * range(rng, 0.58, 0.74), 0.04 * sc, 13, { gravity: 0.16, tropism: 0.03, outward: out.clone().multiplyScalar(0.3), wobble: 0.3, taperPow: 0.85 });
+    skel.branches.push({ pts: stem, level: 1, color: S.color, uMeters: 0.7 });
+    ramify(rng, skel, stem, len, 0, S);
+    foliate(rng, skel, stem, S.cards, 4, { ...S.leaf, t0: 0.75 });
+    if (rng() < 0.4) hangFrom(rng, skel, pointOn(stem, range(rng, 0.6, 0.85)), 'hangB', 0.8);
   }
-  // crown centre + shading: pale outer shell, near-black inside
-  let cx = 0, cy = 0, cz = 0;
-  for (const p of leafPts) {
-    cx += p.x;
-    cy += p.y;
-    cz += p.z;
-  }
-  const n = Math.max(1, leafPts.length);
-  const crownC = new THREE.Vector3(cx / n, cy / n, cz / n);
-  let R = 0;
-  for (const p of leafPts) R += Math.hypot(p.x - crownC.x, (p.y - crownC.y) * 1.3, p.z - crownC.z);
-  R = R / n || 3;
-  skel.crownC = crownC;
-  skel.shadeFn = (y, rl) => 0.22 + 0.78 * Math.min(1, Math.max(0, (rl - R * 0.35) / (R * 0.9)));
+  if (rng() < 0.5) climber(rng, skel, base, 0.1, h, 0.22);
   let H = 0, W = 0;
-  for (const br of skel.branches) for (const p of br.pts) {
-    H = Math.max(H, p.y);
-    W = Math.max(W, Math.hypot(p.x, p.z));
-  }
-  return { skel, height: H + 1, radius: W + 1, crownY: crownC.y, trunkR: R0 * 1.25, kind: 'big' };
+  for (const l of skel.leaves) H = Math.max(H, l.p?.y ?? 0), (W = Math.max(W, Math.hypot(l.p?.x ?? 0, l.p?.z ?? 0)));
+  return { skel, height: H + 1.2, radius: W + 1, crownY: H * 0.65, trunkR: R0 * 1.5, kind: 'big' };
 }
 
 /** Banana (กล้วย): layered leaf-sheath pseudostem, big torn drooping blades, dead hanging leaves, some with a หัวปลี. */
 function banana(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 9, noShade: true };
   const sc = opts.scale ?? 1;
   const H = (2.1 + rng() * 1.5) * sc, R = (0.12 + rng() * 0.05) * sc;
   const lean = new THREE.Vector3((rng() - 0.5) * 0.18, 1, (rng() - 0.5) * 0.18).normalize();
@@ -847,8 +913,7 @@ function banana(rng, opts) {
     const young = l === nL - 1;
     const old = !young && l < 3;
     const elev = young ? 1.3 : old ? 0.05 + rng() * 0.3 : 0.45 + rng() * 0.6;
-    const blade = (1.7 + rng() * 1.2) * sc;
-    const spine = [], sides = [];
+    const blade = (1.9 + rng() * 0.8) * sc;
     const st = sheathTops[Math.max(0, nSh - 1 - (l % 3))].p;
     const p = new THREE.Vector3(st.x, st.y - rng() * 0.15, st.z);
     const d = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0));
@@ -859,36 +924,22 @@ function banana(rng, opts) {
     p.addScaledVector(d, pet * 0.5);
     petPts.push({ x: p.x, y: p.y, z: p.z, r: 0.03 * sc });
     skel.branches.push({ pts: petPts, level: 2, mat: 'stem', radial: 5, color: () => [0.48, 0.55, 0.3] });
-    const n = 11;
-    const twist = (rng() - 0.5) * 0.6;
-    const kinkAt = old && rng() < 0.7 ? 0.35 + rng() * 0.3 : 2; // snapped midrib: the blade hangs
-    for (let i = 0; i <= n; i++) {
-      spine.push(p.clone());
-      const side = new THREE.Vector3(-d.z, 0, d.x).normalize();
-      side.applyAxisAngle(d, twist * (i / n));
-      sides.push(side);
-      const t = i / n;
-      if (t >= kinkAt && t - 1 / n < kinkAt) d.y -= 1.4;
-      d.y -= young ? 0.035 : 0.16 + rng() * 0.06;
-      d.normalize();
-      p.addScaledVector(d, blade / n);
-    }
-    const tint = old ? jitterTint(rng, [0.62, 0.62, 0.36], 0.05, 0.3) : jitterTint(rng, [0.55, 0.68, 0.36], 0.03, 0.25);
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: (t) => 0.4 * sc * Math.sin(Math.min(1, t * 1.02 + 0.05) * Math.PI) ** 0.35, slot: old && rng() < 0.4 ? SLOT.bananaDead : SLOT.banana, tint, fold: 0.2 });
+    const pd = d.clone(), bs = blade / 2.35;
+    frond(rng, skel, p, az, old && rng() < 0.35 ? 'bananaDead' : pick(rng, ['bananaA', 'bananaB']), bs, Math.asin(Math.max(-1, Math.min(1, pd.y))), young ? 0.35 : old ? 1.7 : 1.35, { segs: 9, fold: young ? 0.5 : old ? -0.35 : 0.18, twist: 0.9, kink: old && rng() < 0.6 ? 4 + Math.floor(rng() * 3) : 0, lum: old ? 0.8 : 0.9, shadeFn: (t) => 0.75 + 0.25 * Math.min(1, t * 3), lod1: 'keep' });
   }
   // dead brown leaves hanging down the stem like old skirts
   for (let k = 0; k < 3 + Math.floor(rng() * 3); k++) {
     const az = rng() * TAU;
     const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
     const y0 = H * (0.55 + rng() * 0.4);
-    const len = Math.min(y0 - 0.1, 1.3 + rng() * 1.1);
+    const len = Math.min(y0 - 0.1, 1.2 + rng() * 0.8);
     const spine = [], sides = [];
     for (let i = 0; i <= 6; i++) {
       const t = i / 6;
       spine.push(new THREE.Vector3(out.x * (R * 1.3 + 0.04 + t * 0.16 + Math.sin(t * 5) * 0.03), y0 - t * len, out.z * (R * 1.3 + 0.04 + t * 0.16)));
       sides.push(new THREE.Vector3(-out.z, 0, out.x).applyAxisAngle(new THREE.Vector3(0, 1, 0), t * 0.6));
     }
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: (t) => 0.2 * sc * (1 - t * 0.35), slot: SLOT.bananaDead, tint: jitterTint(rng, [0.8, 0.7, 0.55]), fold: 0.15, keepNormal: true });
+    skel.leaves.push({ spine, sides, card: 'bananaDead', s: len / CARDS.bananaDead[5], tint: shadeTint(rng, 0.85, 0.3), fold: 0.25, keepNormal: true, lod1: 'keep' });
   }
   // the blossom (หัวปลี) on a drooping peduncle, a few hands of green fingers above it
   if (opts.flower ?? opts.look === 1) {
@@ -923,183 +974,154 @@ function banana(rng, opts) {
   return { skel, height: H + 2, radius: 2.6 * sc, crownY: H, trunkR: R * 1.3, kind: 'small' };
 }
 
-/** Frond rosette (ground fern, look 0) or tree fern (look 1). */
+/** Fern clumps (look 0) and tree ferns (look 1): fronds arching from one crown. */
 function fernPlant(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 9 };
-  const tree = opts.look === 1;
-  const sc = opts.scale ?? 1;
-  let topY = 0.05;
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 9, noShade: true };
+  const tree = opts.look === 1, sc = opts.scale ?? 1;
   if (tree) {
-    const H = (2 + rng() * 2.5) * sc;
-    const trunk = growPath(rng, { x: 0, y: -0.2, z: 0 }, new THREE.Vector3((rng() - 0.5) * 0.3, 1, (rng() - 0.5) * 0.3), H, 0.16 * sc, 0.12 * sc, 6, { wobble: 0.08 });
-    skel.branches.push({ pts: trunk, level: 0, radial: 7, color: aoColor([0.42, 0.34, 0.27], 0.7, 0, 2) });
-    topY = trunk[trunk.length - 1].y;
-  }
-  const nF = tree ? 11 + Math.floor(rng() * 4) : 7 + Math.floor(rng() * 6);
-  for (let f = 0; f < nF; f++) {
-    const az = f * 2.4 + rng() * 0.4;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const dead = tree && f < 3;
-    const elev = dead ? -1.1 : 0.55 + rng() * 0.6;
-    const len = (tree ? 2.2 + rng() * 0.6 : 0.7 + rng() * 0.7) * sc;
-    const d = out.clone().multiplyScalar(Math.cos(elev)).add(new THREE.Vector3(0, Math.sin(elev), 0));
-    const p = new THREE.Vector3(0, topY, 0);
-    const spine = [], sides = [];
-    const n = 7;
-    for (let i = 0; i <= n; i++) {
-      spine.push(p.clone());
-      sides.push(new THREE.Vector3(-out.z, 0, out.x));
-      d.y -= dead ? 0.02 : 0.24;
-      d.normalize();
-      p.addScaledVector(d, len / n);
+    const H = range(rng, 1.1, 2.7) * sc, tr = trunkPath(rng, H, 0.1 * sc, 0.075 * sc, { n: 9, lean: 0.08, sweep: 0.03 }), top = tr[tr.length - 1], n = 11;
+    skel.branches.push({ pts: tr, level: 0, mat: 'stem', radial: 9, vMeters: 0.35, color: aoColor([0.3, 0.24, 0.17], 0.5, 0, 1), rFn: (i, a, r, p) => r * (1 + 0.7 * Math.exp(-Math.max(0, p.y) / 0.25) + 0.12 * Math.sin(a * 5 + p.y * 9) + 0.08 * Math.sin(a * 9 - p.y * 15)) });
+    for (let i = 0; i < n + 3; i++) {
+      const dead = i >= n, t = i / n;
+      frond(rng, skel, V(top.x, top.y - 0.06, top.z), i * GOLDEN, 'treefern', range(rng, 0.8, 1.05) * sc, dead ? -1.0 : 0.25 + 0.85 * t, dead ? 0.3 : 1.15, { segs: 6, fold: -0.12, lum: dead ? 0.6 : 0.85 + 0.2 * t });
     }
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: (t) => len * 0.3 * Math.sin(Math.min(1, t + 0.1) * Math.PI) ** 0.7, slot: SLOT.fern, tint: dead ? [0.65, 0.48, 0.3] : jitterTint(rng, [0.5, 0.62, 0.32], 0.04, 0.3), fold: 0.12, shadeFn: (t) => 0.6 + t * 0.45 });
+    return { skel, height: H + 1.2, radius: 1.8 * sc, crownY: H, trunkR: 0.13, kind: 'small' };
   }
-  skel.crownC = new THREE.Vector3(0, topY, 0);
-  return { skel, height: topY + 1.5, radius: tree ? 2.6 : 1.2, crownY: topY, trunkR: tree ? 0.4 : 0.2, kind: tree ? 'mid' : 'ground' };
+  const n = 9 + Math.floor(rng() * 5), big = rng() < 0.45, L = range(rng, 0.75, 1.1) * sc * (big ? 1.25 : 1), card = pick(rng, ['fernA', 'fernB']);
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    frond(rng, skel, V((rng() - 0.5) * 0.06, 0.02, (rng() - 0.5) * 0.06), i * GOLDEN + rng() * 0.5, card, L * range(rng, 0.7, 1.05), 0.35 + 0.95 * t, 1.2 - 0.3 * t, { segs: 4, fold: 0.12, twist: 0.9 });
+  }
+  return { skel, height: 0.8 * sc, radius: 0.8 * sc, crownY: 0.4, trunkR: 0.05, kind: 'ground' };
 }
 
-/** Grass clump (short tufts look 0, tall cogon look 1). */
+/** Grass clumps from scanned blades: look 0 knee-high verge tuft, look 1 cogon / elephant grass. */
 function grassClump(rng, opts) {
-  const skel = { branches: [], leaves: [] };
-  const tall = opts.look === 1;
-  const sc = opts.scale ?? 1;
-  const n = 5 + Math.floor(rng() * 4);
+  const skel = { branches: [], leaves: [], noShade: true, crownC: V(0, -0.6, 0) };
+  const tall = opts.look === 1, sc = opts.scale ?? 1, n = tall ? 3 : 4, a0 = rng() * Math.PI;
   for (let i = 0; i < n; i++) {
-    const az = (i / n) * Math.PI + rng() * 0.5;
-    const h = (tall ? 1.1 + rng() * 0.7 : 0.55 + rng() * 0.45) * sc;
-    const side = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const out = new THREE.Vector3(-side.z, 0, side.x).multiplyScalar((rng() - 0.5) * 0.5);
-    const spine = [], sides = [];
-    for (let k = 0; k <= 3; k++) {
-      const t = k / 3;
-      spine.push(new THREE.Vector3(out.x * t * t * h, -0.05 + t * h, out.z * t * t * h));
-      sides.push(side);
-    }
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: () => h * 0.5, slot: tall ? SLOT.tallGrass : SLOT.grass, tint: jitterTint(rng, tall ? [0.5, 0.54, 0.34] : [0.42, 0.5, 0.28], 0.04, 0.3), fold: 0, keepNormal: false, shadeFn: (t) => 0.45 + t * 0.5 });
+    const a = a0 + (i / n) * Math.PI + (rng() - 0.5) * 0.5, o = horiz(a + Math.PI / 2), r = (rng() - 0.5) * (tall ? 0.24 : 0.3);
+    skel.leaves.push({ p: V(o.x * r + (rng() - 0.5) * 0.12, -0.03, o.z * r + (rng() - 0.5) * 0.12), d: V(o.x * r * 1.6, 1, o.z * r * 1.6), n: o, card: tall ? 'cogon' : pick(rng, ['tuftA', 'tuftB']), s: (tall ? range(rng, 0.62, 0.95) : range(rng, 0.75, 1.15)) * sc, tint: shadeTint(rng, 0.95, 0.3), droop: 0.3 * Math.sign(r || 1), bend: 0.35, ny: 2, root: 0.35, free: true, lod1: 'keep' });
   }
-  return { skel, height: tall ? 1.8 : 1, radius: 0.8, crownY: 0.5, trunkR: 0, kind: 'ground' };
+  return { skel, height: tall ? 1.4 : 0.6, radius: 0.6 * sc, crownY: 0.3, trunkR: 0.05, kind: 'ground' };
 }
 
-/** Elephant-ear (colocasia): big heart leaves on long petioles. */
+/** Taro / elephant ear (บอน): fleshy petioles, big heart leaves hanging from the notch. */
 function elephantEar(rng, opts) {
-  const skel = { branches: [], leaves: [] };
-  const sc = opts.scale ?? 1;
-  const n = 4 + Math.floor(rng() * 4);
+  const skel = { branches: [], leaves: [], noShade: true };
+  const sc = opts.scale ?? 1, n = 6 + Math.floor(rng() * 5);
   for (let i = 0; i < n; i++) {
-    const az = i * 2.3 + rng() * 0.6;
-    const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-    const ph = (0.6 + rng() * 0.8) * sc;
-    const tip = new THREE.Vector3(out.x * ph * 0.35, ph, out.z * ph * 0.35);
-    skel.branches.push({ pts: [{ x: 0, y: -0.05, z: 0, r: 0.03 * sc }, { x: tip.x * 0.5, y: ph * 0.55, z: tip.z * 0.5, r: 0.025 * sc }, { x: tip.x, y: tip.y, z: tip.z, r: 0.018 * sc }], level: 1, mat: 'stem', radial: 4, color: () => [0.52, 0.62, 0.36] });
-    // blade: strip from the petiole tip outward & drooping
-    const L = (0.7 + rng() * 0.45) * sc;
-    const d = out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.25 - rng() * 0.5, 0)).normalize();
-    const spine = [], sides = [];
-    const p = tip.clone().addScaledVector(d, -L * 0.18);
-    for (let k = 0; k <= 4; k++) {
+    const az = i * GOLDEN + rng() * 0.5, out = horiz(az), k = 1 - (0.55 * i) / n, ph = range(rng, 0.55, 1.05) * sc * k, lean = range(rng, 0.25, 0.55);
+    const pet = growPath(rng, { x: out.x * 0.04, y: -0.05, z: out.z * 0.04 }, out.clone().multiplyScalar(lean).add(UP), ph, 0.018 * sc, 0.008 * sc, 5, { gravity: 0.9, wobble: 0.05 }), e = pet[5];
+    skel.branches.push({ pts: pet, level: 1, mat: 'stem', radial: 5, noCollar: true, color: (j, t) => [0.3 + 0.1 * t, 0.36 + 0.12 * t, 0.2 + 0.06 * t] });
+    const s = range(rng, 0.62, 1.0) * sc * (0.6 + 0.4 * k), L = 0.62 * s, d = out.clone().multiplyScalar(0.8).add(V(0, -0.15 - rng() * 0.5, 0)).normalize(), side = V(-out.z, 0, out.x);
+    const spine = [], sides = [], p = V(e.x, e.y, e.z).addScaledVector(d, -L * 0.2);
+    for (let j = 0; j <= 4; j++) {
       spine.push(p.clone());
-      sides.push(new THREE.Vector3(-out.z, 0, out.x));
-      d.y -= 0.18;
+      sides.push(side);
+      d.y -= 0.16;
       d.normalize();
       p.addScaledVector(d, L / 4);
     }
-    skel.leaves.push({ type: 'strip', spine, sides, widthFn: () => L * 0.5, slot: SLOT.elephant, tint: jitterTint(rng, [0.55, 0.66, 0.4], 0.03, 0.25), fold: 0.1 });
+    skel.leaves.push({ spine, sides, card: pick(rng, ['taroA', 'taroB']), s, lobes: true, tint: shadeTint(rng, 0.95, 0.3), fold: 0.12, lod1: 'keep' });
   }
-  return { skel, height: 2, radius: 1.2, crownY: 1, trunkR: 0.15, kind: 'ground' };
+  return { skel, height: 1.4 * sc, radius: 1 * sc, crownY: 0.8, trunkR: 0.1, kind: 'ground' };
 }
 
-/**
- * Wild ginger / galangal stand (Zingiberaceae, everywhere on Thai forest edges): leafy canes
- * 1-2 m from a creeping rhizome, two ranks of long lanceolate leaves that arch and droop.
- */
+/** Wild ginger / galangal stand (ข่าป่า): leafy canes from a creeping rhizome, two ranks of long blades. */
 function gingerStand(rng, opts) {
-  const skel = { branches: [], leaves: [] };
-  const sc = opts.scale ?? 1;
-  const n = 4 + Math.floor(rng() * 6);
-  const lean0 = rng() * TAU;
+  const skel = { branches: [], leaves: [], noShade: true };
+  const sc = opts.scale ?? 1, n = 8 + Math.floor(rng() * 6), la0 = rng() * TAU;
   for (let i = 0; i < n; i++) {
-    const az = rng() * TAU, rr = Math.sqrt(rng()) * 0.45 * sc;
-    const H = (0.9 + rng() * 1.2) * sc * (1 - rr * 0.4);
-    const la = lean0 + (rng() - 0.5) * 1.6;
-    const d = new THREE.Vector3(Math.cos(la) * 0.22 + Math.cos(az) * 0.12, 1, Math.sin(la) * 0.22 + Math.sin(az) * 0.12).normalize();
-    const pts = growPath(rng, { x: Math.cos(az) * rr, y: -0.06, z: Math.sin(az) * rr }, d, H, 0.013 * sc, 0.006 * sc, 5, { wobble: 0.1 });
-    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 4, color: () => [0.3, 0.33, 0.2] });
-    const nl = 6 + Math.floor(rng() * 5);
-    const rank = rng() * TAU;
+    const az = i * GOLDEN, rr = 0.55 * Math.sqrt((i + 0.5) / n) * sc, H = range(rng, 0.9, 1.9) * sc * (1 - rr * 0.35), la = la0 + (rng() - 0.5) * 1.8;
+    const pts = growPath(rng, { x: Math.cos(az) * rr, y: -0.06, z: Math.sin(az) * rr }, V(Math.cos(la) * 0.16 + Math.cos(az) * 0.22, 1, Math.sin(la) * 0.16 + Math.sin(az) * 0.22), H, 0.012 * sc, 0.005 * sc, 5, { wobble: 0.08, gravity: 0.35 });
+    skel.branches.push({ pts, level: 2, mat: 'stem', radial: 4, noCollar: true, color: () => [0.3, 0.34, 0.18] });
+    const nl = 8 + Math.floor(rng() * 5), rank = rng() * TAU;
     for (let j = 0; j < nl; j++) {
-      const t = 0.18 + (j / nl) * 0.8;
-      const q = pointOn(pts, t);
-      const a = rank + (j % 2 ? Math.PI : 0) + (rng() - 0.5) * 0.5;
-      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      const L = (0.32 + rng() * 0.26) * sc * (1.1 - t * 0.35);
-      const dir = out.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, 0.55 - rng() * 0.3, 0)).normalize();
-      const spine = [], sides = [];
-      const p = new THREE.Vector3(q.x, q.y, q.z);
-      const side = new THREE.Vector3(-out.z, 0, out.x);
-      for (let k = 0; k <= 4; k++) {
-        spine.push(p.clone());
-        sides.push(side);
-        dir.y -= 0.2 + rng() * 0.06;
-        dir.normalize();
-        p.addScaledVector(dir, L / 4);
-      }
-      const dead = rng() < 0.08;
-      skel.leaves.push({ type: 'strip', spine, sides, widthFn: (u) => L * 0.26 * Math.sin(Math.min(1, u * 0.95 + 0.05) * Math.PI) ** 0.75, slot: SLOT.banana, tint: dead ? [0.62, 0.52, 0.32] : jitterTint(rng, [0.5, 0.6, 0.34], 0.04, 0.3), fold: 0.14, shadeFn: (u) => 0.55 + u * 0.4 });
+      const t = 0.22 + (j / nl) * 0.78, q = pointOn(pts, t);
+      frond(rng, skel, V(q.x, q.y, q.z), rank + (j % 2 ? Math.PI : 0) + (rng() - 0.5) * 0.6, 'ginger', range(rng, 0.75, 1.1) * sc * (0.6 + 0.8 * Math.sin(t * 2.6)), 0.75 - rng() * 0.35, 1.3, { segs: 3, fold: 0.22, lum: rng() < 0.07 ? 0.6 : 0.95 });
     }
   }
-  return { skel, height: 2.3 * sc, radius: 1.0 * sc, crownY: 0.9 * sc, trunkR: 0.12, kind: 'ground' };
+  return { skel, height: 2 * sc, radius: 1 * sc, crownY: 0.9 * sc, trunkR: 0.12, kind: 'ground' };
 }
 
-/** Woody shrub with dense small-leaf clusters. */
+/** Leafy shrub: whole scanned-leaf sprays fanning out of one stool. */
 function shrub(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 1, lod1MinR: 0.05 };
-  const sc = opts.scale ?? 1;
-  const H = (1.0 + rng() * 1.3) * sc;
-  const n = 3 + Math.floor(rng() * 4);
-  const slot = rng() < 0.6 ? SLOT.shrub : SLOT.broadA;
+  const skel = { branches: [], leaves: [] };
+  const sc = opts.scale ?? 1, n = 8 + Math.floor(rng() * 4), cards = pick(rng, [['shrubA', 'shrubB'], ['shrubB', 'lush'], ['lush', 'smallA'], ['shrubA', 'shrubA', 'smallB']]);
   for (let i = 0; i < n; i++) {
-    const az = rng() * TAU;
-    const d = new THREE.Vector3(Math.cos(az) * 0.5, 1, Math.sin(az) * 0.5).normalize();
-    const pts = growPath(rng, { x: 0, y: -0.1, z: 0 }, d, H * (0.7 + rng() * 0.4), 0.035 * sc, 0.01, 4, { wobble: 0.3 });
-    skel.branches.push({ pts, level: 2, radial: 4, color: aoColor([0.45, 0.4, 0.34], 0.7, 0, 1) });
-    leafSpray(rng, skel, pts, slot, (1.0 + rng() * 0.4) * sc, 3, [0.36, 0.48, 0.23], { t0: 0.35, up: 0.5, spread: 1 });
+    const t = i / n, a = i * GOLDEN + rng() * 0.4, el = 0.35 + 1.05 * t, o = horiz(a), up = i > n - 4 ? 0.35 * rng() : 0;
+    const d = o.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0));
+    skel.leaves.push({ p: V(o.x * 0.05, up * sc - 0.02, o.z * 0.05), d, n: V(0, 1, 0).addScaledVector(o, -0.8).addScaledVector(randPerp(rng, d), 0.5), card: pick(rng, cards), s: range(rng, 0.65, 0.95) * sc, tint: shadeTint(rng, 0.95, 0.32), fold: 0.16, droop: 0.6, bend: 0.55, ny: 2 });
   }
-  skel.crownC = new THREE.Vector3(0, H * 0.4, 0);
-  skel.shadeFn = (y) => 0.55 + 0.45 * Math.min(1, Math.max(0, y / H));
-  return { skel, height: H + 0.6, radius: 1.2 * sc, crownY: H * 0.5, trunkR: 0.2, kind: 'ground' };
+  skel.crownC = V(0, 0.1, 0);
+  return { skel, height: 1.4 * sc, radius: 1.1 * sc, crownY: 0.6, trunkR: 0.15, kind: 'ground' };
 }
 
-/** Mossy fallen log with ferns. */
+/** Creeper mat (look 0 broad heart leaves, 1 small leaves, 2 low herbs): covers banks and verges. */
+function creeperMat(rng, opts) {
+  const skel = { branches: [], leaves: [], noShade: true };
+  if (opts.look === 3) { // creepers trailing down a bank: local +X points downhill
+    for (let i = 0; i < 6; i++) {
+      const y = (i / 5 - 0.5) * 1.9 + (rng() - 0.5) * 0.3, l = pick(rng, ['hangA', 'hangA', 'hangB']);
+      skel.leaves.push({ p: V(-0.7 + (rng() - 0.5) * 0.8, 0.12 + rng() * 0.12, y), d: V(-1, 0, (rng() - 0.5) * 0.35), n: V((rng() - 0.5) * 0.3, 1, (rng() - 0.5) * 0.4), card: l, s: range(rng, 0.7, 1), tint: shadeTint(rng, 0.95, 0.32), droop: 0.12, fold: -0.12, bend: 0, ny: 2, lod1: 'keep', free: true });
+    }
+    return { skel, height: 0.4, radius: 1.8, crownY: 0.2, trunkR: 0, kind: 'ground' };
+  }
+  const sc = opts.scale ?? 1, look = opts.look ?? 0, cards = [['matA', 'matA', 'matB'], ['matB', 'matB', 'herb'], ['herb']][look], n = [8, 8, 9][look], W = [1.15, 1.05, 0.7][look] * sc;
+  for (let i = 0; i < n; i++) {
+    const a = i * GOLDEN + rng(), r = W * Math.sqrt((i + 0.3) / n), o = horiz(a), d = horiz(rng() * TAU);
+    d.y = (rng() - 0.5) * 0.35;
+    const hump = 0.1 + 0.2 * (1 - r / W) * (0.5 + rng());
+    skel.leaves.push({ p: V(o.x * r, hump * (look === 2 ? 0.6 : 1), o.z * r), d, n: V(o.x * 0.45 * (r / W), 1, o.z * 0.45 * (r / W)).addScaledVector(randPerp(rng, UP), 0.22), card: pick(rng, cards), s: range(rng, 0.8, 1.1) * sc * (look === 2 ? 0.95 : 0.85), center: true, tint: shadeTint(rng, 0.95, 0.32), droop: 0.5, fold: -0.1, bend: 0, ny: 2, lod1: 'keep', free: true });
+  }
+  return { skel, height: 0.4, radius: W + 0.5, crownY: 0.2, trunkR: 0, kind: 'ground' };
+}
+
+/** Drift of dead leaves (scanned litter) lying on the soil. */
+function litterDrift(rng, opts) {
+  const skel = { branches: [], leaves: [], noShade: true };
+  const sc = opts.scale ?? 1, n = 4;
+  for (let i = 0; i < n; i++) {
+    const o = horiz(i * GOLDEN + rng()), r = 0.6 * Math.sqrt(i / n) * sc;
+    skel.leaves.push({ p: V(o.x * r, 0.018 + i * 0.006, o.z * r), d: horiz(rng() * TAU), n: V((rng() - 0.5) * 0.05, 1, (rng() - 0.5) * 0.05), card: pick(rng, ['litterA', 'litterB', 'litterB']), s: range(rng, 0.7, 1) * sc, center: true, tint: shadeTint(rng, 0.8, 0.35, 0.05), droop: -0.12, fold: 0.03, bend: 0, ny: 2, lod1: 'keep', free: true });
+  }
+  return { skel, height: 0.1, radius: 1.1 * sc, crownY: 0, trunkR: 0, kind: 'ground' };
+}
+
+/** Rotting log: split bark, moss mats and ferns along its back. */
 function fallenLog(rng, opts) {
-  const skel = { branches: [], leaves: [] };
-  const sc = opts.scale ?? 1;
-  const len = (4 + rng() * 5) * sc, R = (0.22 + rng() * 0.22) * sc;
-  const pts = [];
-  for (let k = 0; k <= 8; k++) {
-    const t = k / 8;
-    pts.push({ x: (t - 0.5) * len, y: R * 0.6 + Math.sin(t * 3 + rng()) * 0.05, z: Math.sin(t * 2.5) * 0.3, r: R * (1 - t * 0.25) });
+  const skel = { branches: [], leaves: [], noShade: true };
+  const sc = opts.scale ?? 1, len = range(rng, 3.5, 7.5) * sc, R = range(rng, 0.2, 0.36) * sc, pts = [], ph = rng() * 6;
+  for (let k = 0; k <= 12; k++) {
+    const t = k / 12;
+    pts.push({ x: (t - 0.5) * len, y: R * 0.55 + Math.sin(t * 3 + ph) * 0.05, z: Math.sin(t * 2.5 + ph) * 0.25, r: R * (1 - t * 0.35) });
   }
-  skel.branches.push({ pts, level: 0, cap: true, radial: 9, noCollar: true, color: (i, t, y) => [0.5, 0.52, 0.42] });
-  for (let k = 0; k < 4; k++) {
-    const q = pointOn(pts, 0.15 + rng() * 0.7);
-    skel.leaves.push({ type: 'cluster', p: { x: q.x, y: q.y + q.r * 0.7, z: q.z }, dir: new THREE.Vector3(0, 1, 0), size: 0.8 + rng() * 0.5, slot: rng() < 0.5 ? SLOT.epiphyte : SLOT.fern, tint: jitterTint(rng, [0.5, 0.6, 0.32]), rot: rng() * 3, back: 0.05, bend: 0.4 });
+  skel.branches.push({ pts, level: 0, cap: true, radial: 14, noCollar: true, color: () => [0.52, 0.48, 0.4], rFn: (i, a, r, p) => r * (1 + 0.06 * Math.sin(a * 5 + p.x * 2 + ph) + 0.05 * Math.sin(a * 9 - p.x * 3.3) + 0.05 * Math.sin(p.x * 5 + ph)) });
+  for (let k = 0; k < 5; k++) { // broken limb stubs
+    const q = pointOn(pts, 0.1 + rng() * 0.8), a = (rng() - 0.5) * 2.4, d = V(rng() - 0.5, Math.cos(a), Math.sin(a) * 1.2).normalize();
+    skel.branches.push({ pts: growPath(rng, q, d, range(rng, 0.35, 0.9) * sc, R * 0.24, R * 0.09, 3, { wobble: 0.4 }), level: 1, radial: 6, color: () => [0.5, 0.45, 0.37], cap: true });
   }
-  return { skel, height: 1.5, radius: len / 2, crownY: 0.5, trunkR: R, kind: 'ground' };
+  for (let k = 0; k < 6; k++) {
+    const q = pointOn(pts, 0.06 + (k / 6) * 0.88 + rng() * 0.05);
+    skel.leaves.push({ p: V(q.x, q.y + q.r + 0.03, q.z), d: V(1, 0, rng() - 0.5), n: V(0, 1, (rng() - 0.5) * 0.8), card: pick(rng, ['herb', 'matB', 'litterB']), s: range(rng, 0.55, 0.8), center: true, wrapR: q.r + 0.1, tint: shadeTint(rng, 0.85, 0.3), bend: 0, free: true, ny: 1 });
+  }
+  for (let k = 0; k < 2; k++) {
+    const q = pointOn(pts, 0.15 + rng() * 0.7), a0 = rng() * TAU, card = pick(rng, ['fernA', 'fernB']);
+    for (let i = 0; i < 6; i++) frond(rng, skel, V(q.x, q.y + q.r * 0.8, q.z), a0 + i * GOLDEN, card, range(rng, 0.45, 0.7), 0.4 + 0.15 * i, 1.1, { segs: 3 });
+  }
+  return { skel, height: 1.2, radius: len / 2, crownY: 0.5, trunkR: R, kind: 'ground' };
 }
 
-/** Hanging liana curtain (origin at the TOP, hangs down to -len). */
-function vineCurtain(rng, opts) {
-  const skel = { branches: [], leaves: [] };
-  const len = 4 + rng() * 4;
-  const n = 3 + Math.floor(rng() * 3);
+/** Hanging creeper curtain (origin at the TOP, hangs down). */
+function vineCurtain(rng) {
+  const skel = { branches: [], leaves: [], noShade: true }, n = 3 + Math.floor(rng() * 3), h = CARDS.hangA[5];
   for (let i = 0; i < n; i++) {
-    const x = (rng() - 0.5) * 3, z = (rng() - 0.5) * 1.2;
-    const l = len * (0.6 + rng() * 0.4);
-    skel.leaves.push({ type: 'cluster', p: { x, y: -l, z }, dir: new THREE.Vector3(0, 1, 0), size: l, slot: SLOT.vines, tint: jitterTint(rng, [0.55, 0.62, 0.42]), rot: rng() * Math.PI, back: 0, bend: 0.3, quads: 1 });
+    const card = pick(rng, ['hangA', 'hangB', 'hangB']);
+    skel.leaves.push({ p: V((rng() - 0.5) * 2.4, -rng() * 0.3, (rng() - 0.5) * 1.1), d: UP.clone(), n: horiz(rng() * TAU), card, s: range(rng, 0.8, 1.05), tint: shadeTint(rng, 0.95, 0.3), fold: 0.12, bend: 0.2, free: true, lod1: 'keep' });
   }
-  skel.crownC = new THREE.Vector3(0, -len * 0.5, 0);
-  return { skel, height: len, radius: 2, crownY: -len / 2, trunkR: 0, kind: 'vine' };
+  skel.crownC = V(0, -h * 0.5, 0);
+  return { skel, height: h, radius: 1.8, crownY: -h / 2, trunkR: 0, kind: 'vine' };
 }
 
 /**
@@ -1179,7 +1201,7 @@ function rockNoise() {
 function surfaceRoots(rng, opts) {
   const skel = { branches: [], leaves: [] };
   const sc = opts.scale ?? 1;
-  const tint = BARK_TINT(rng, [0.42, 0.39, 0.34]);
+  const tint = BARK_TINT(rng, [0.55, 0.5, 0.43]);
   const n = 4 + Math.floor(rng() * 3);
   for (let k = 0; k < n; k++) {
     const a = (rng() - 0.5) * 2.2;
@@ -1216,19 +1238,23 @@ function surfaceRoots(rng, opts) {
 export const SPECIES = {
   reachTree: { fn: reachTree, variants: 5, lods: 2, impostor: true },
   rainTree: { fn: rainTree, variants: 3, lods: 2, impostor: true },
-  dipterocarp: { fn: dipterocarp, variants: 3, lods: 2, impostor: true },
+  dipterocarp: { fn: dipterocarp, variants: 3, lods: 2, impostor: true, looks: [0, 1, 2] },
   banyan: { fn: banyan, variants: 2, lods: 2, impostor: true },
-  understory: { fn: understory, variants: 4, lods: 2, impostor: true },
-  deadTree: { fn: deadTree, variants: 2, lods: 2, impostor: true },
-  palm: { fn: palm, variants: 2, lods: 1, impostor: true, looks: [0, 1] },
+  teak: { fn: teak, variants: 2, lods: 2, impostor: true },
+  kapok: { fn: kapok, variants: 1, lods: 2, impostor: true },
+  understory: { fn: understory, variants: 4, lods: 2, impostor: true, looks: [0, 1, 2, 3] },
+  deadTree: { fn: deadTree, variants: 3, lods: 2, impostor: true, looks: [0, 1, 0] },
+  palm: { fn: palm, variants: 4, lods: 2, impostor: true, looks: [0, 1, 2, 0] },
   bamboo: { fn: bamboo, variants: 3, lods: 2, impostor: true },
   banana: { fn: banana, variants: 4, lods: 2, impostor: false, looks: [0, 1, 0, 1] },
-  treeFern: { fn: fernPlant, variants: 2, lods: 1, impostor: false, looks: [1, 1] },
+  treeFern: { fn: fernPlant, variants: 2, lods: 2, impostor: false, looks: [1, 1] },
   fern: { fn: fernPlant, variants: 5, lods: 2, impostor: false, looks: [0, 0, 0, 0, 0] },
-  grass: { fn: grassClump, variants: 5, lods: 1, impostor: false, looks: [0, 0, 1, 0, 1] },
+  grass: { fn: grassClump, variants: 6, lods: 1, impostor: false, looks: [0, 0, 1, 0, 1, 0] },
   elephantEar: { fn: elephantEar, variants: 3, lods: 1, impostor: false },
-  ginger: { fn: gingerStand, variants: 4, lods: 1, impostor: false },
-  shrub: { fn: shrub, variants: 5, lods: 2, impostor: false },
+  ginger: { fn: gingerStand, variants: 3, lods: 2, impostor: false },
+  shrub: { fn: shrub, variants: 6, lods: 2, impostor: false },
+  mat: { fn: creeperMat, variants: 8, lods: 2, impostor: false, looks: [0, 1, 2, 0, 1, 2, 3, 3] },
+  litter: { fn: litterDrift, variants: 4, lods: 1, impostor: false },
   log: { fn: fallenLog, variants: 2, lods: 1, impostor: false },
   vine: { fn: vineCurtain, variants: 3, lods: 1, impostor: false },
   roots: { fn: surfaceRoots, variants: 3, lods: 1, impostor: false },
@@ -1243,35 +1269,4 @@ export function buildVariant(name, variant, seed, opts = {}) {
   const lods = [];
   for (let l = 0; l < sp.lods; l++) lods.push(meshSkeleton(res.skel, l));
   return { name, variant, lods, height: res.height, radius: res.radius, crownY: res.crownY, trunkR: res.trunkR, kind: res.kind, skel: res.skel };
-}
-
-/** Bamboo culm texture (green, node rings, dusty bloom). */
-let _bambooTex = null;
-export function bambooTexture() {
-  if (_bambooTex) return _bambooTex;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
-  const g = c.getContext('2d');
-  const rng = makeRng(991);
-  const grd = g.createLinearGradient(0, 0, 64, 0);
-  grd.addColorStop(0, '#4f6a2a');
-  grd.addColorStop(0.5, '#7d9440');
-  grd.addColorStop(1, '#4a6328');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 60; i++) {
-    g.fillStyle = `rgba(${200 + rng() * 40},${200 + rng() * 40},${150},${0.05 + rng() * 0.06})`;
-    g.fillRect(rng() * 64, rng() * 256, 2 + rng() * 6, 8 + rng() * 40);
-  }
-  // node ring near the bottom of the tile
-  g.fillStyle = 'rgba(40,45,20,0.85)';
-  g.fillRect(0, 246, 64, 5);
-  g.fillStyle = 'rgba(200,200,150,0.35)';
-  g.fillRect(0, 240, 64, 5);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  _bambooTex = t;
-  return t;
 }

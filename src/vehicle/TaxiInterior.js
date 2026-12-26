@@ -72,7 +72,7 @@ function interiorMaterials() {
 
 /** Per-instance emissive / dynamic materials (also used by the GLB binding). */
 export function instanceMaterials() {
-  const g = (kind) => paintedMaterial({ map: VT.gaugeTex(kind, false), emissiveMap: VT.gaugeTex(kind, true), emissive: 0x6dffb0, emissiveIntensity: 0, roughness: 0.5, brush: 0.1, name: 'int_gauge_' + kind });
+  const g = (kind) => paintedMaterial({ map: VT.gaugeTex(kind, false), emissiveMap: VT.gaugeTex(kind, true), emissive: 0xffd29a, emissiveIntensity: 0, roughness: 0.5, brush: 0.1, name: 'int_gauge_' + kind });
   // supersampled: the LED digits and radio text are read up close all game
   const meter = new VT.DynamicCanvas(256, 96, { scale: 3 });
   const radio = new VT.DynamicCanvas(256, 48, { scale: 3 });

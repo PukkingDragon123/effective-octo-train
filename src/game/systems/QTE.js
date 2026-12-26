@@ -28,6 +28,7 @@ import { QTEPrompt } from '../../ui/QTE.js';
 import { scaleQTE } from './Fairness.js';
 
 const STEER_DEAD = 0.55;
+const PAD_COMBO = { pray: [4, 5], highBeam: [4, 12], doorLock: [4, 13] };
 
 export class QTE {
   constructor() {
@@ -126,13 +127,20 @@ export class QTE {
   _down(action) {
     if (this._touch.down) return true;
     if (action === 'brake') return input.axis.brake > 0.5 || input.down('back') || input.down('handbrake');
-    return input.down(action);
+    return input.down(action) || this._combo(action);
+  }
+  /** Actions that are two buttons on a pad (glyphs.js PAD_FOR_ACTION). */
+  _combo(action) {
+    const c = PAD_COMBO[action], b = input.gamepad?.buttons;
+    return !!c && !!b && c.every((i) => b[i] && (b[i].pressed || b[i].value > 0.5));
   }
   _pressed(action) {
     const taps = this._touch.taps - this._prevTaps;
     if (taps > 0) return true;
     if (action === 'brake') return input.pressed('back') || input.pressed('handbrake');
-    return input.pressed(action);
+    const c = this._combo(action), hit = c && !this._comboWas;
+    this._comboWas = c;
+    return input.pressed(action) || hit;
   }
 
   _tick(rawDt) {

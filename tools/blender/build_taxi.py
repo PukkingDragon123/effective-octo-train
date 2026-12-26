@@ -23,7 +23,7 @@ from vlib import log, join, delete, duplicate, set_origin, parent_keep, empty, s
 import taxi_body as tb
 import taxi_exterior as te
 import taxi_parts as tp
-import taxi_interior as ti
+import taxi_cabin as tc
 import weather
 
 ATLASES = ['ext_paint', 'ext_parts', 'int_hard', 'int_soft']
@@ -39,7 +39,7 @@ TAXI_ANCHORS = ['driverSeat', 'frontPassengerSeat', 'rearLeftSeat', 'rearRightSe
 def parse_args():
     a = vlib.args_after_dashes()
     opt = dict(bake=True, size=2048, samples=4, ao=8, out=os.path.join(REPO, 'public', 'assets', 'vehicle'), blend=None,
-               pack=True)
+               pack=True, lod=True)
     i = 0
     while i < len(a):
         k = a[i]
@@ -57,6 +57,8 @@ def parse_args():
             opt['ao'] = int(a[i + 1]); i += 1
         elif k == '--nopack':
             opt['pack'] = False
+        elif k == '--nolod':
+            opt['lod'] = False
         i += 1
     return opt
 
@@ -106,15 +108,15 @@ DECIMATE = {
     'wheel_fl': 0.34, 'wheel_fr': 0.34, 'wheel_rl': 0.34, 'wheel_rr': 0.34, 'grille': 0.42,
     'roof_sign_base': 0.42, 'bumper_inserts': 0.45, 'underbody': 0.3, 'exhaust': 0.45, 'wiper_l': 0.5,
     'wiper_r': 0.5, 'seal_ws': 0.5, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
-    'floor': 0.5, 'steering_wheel': 0.72, 'centre_stack': 0.7, 'seat_driver': 0.6, 'seat_pass': 0.6,
-    'rear_bench': 0.6, 'doorcard_fl': 0.5, 'doorcard_fr': 0.5, 'doorcard_rl': 0.5, 'doorcard_rr': 0.5,
-    'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.7, 'seat_belts': 0.55, 'light_head_l': 0.7,
+    'floor': 0.5, 'centre_stack': 0.8, 'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75,
+    'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 0.7,
     'light_head_r': 0.7, 'headlamp_unit_l': 0.55, 'headlamp_unit_r': 0.55, 'tail_unit_l': 0.55,
     'tail_unit_r': 0.55, 'body': 0.76, 'roof_trim': 0.45,
 }
 KEEP = {'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'dash', 'cluster', 'meter_box',
         'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display', 'cluster_glass',
-        'dome_light'}
+        'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver', 'seatframe_pass',
+        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass'}
 
 
 def decimate_part(o, ratio):
@@ -158,7 +160,7 @@ def main():
     P = tp.Parts(E)
     P.build()
     log('parts', round(time.time() - t0, 1))
-    I = ti.Interior(E, P)
+    I = tc.Cabin(E, P)
     I.build()
     log('interior', round(time.time() - t0, 1))
     X = dict(E.objs)
@@ -336,7 +338,7 @@ def main():
             heel=(0.40, 0.62), dash=(0.40, 0.95, 0.78), length=4.27)
         files, lod_files = weather.bake_all([o for o in meshes if o not in glass_like], ATLASES, ctx,
                                             size=opt['size'], samples=opt['samples'], ao_samples=opt['ao'],
-                                            out_dir=tex_dir, sizes={'int_soft': opt['size'] // 2,
+                                            out_dir=tex_dir, sizes={
                                                                            'ext_parts': opt['size'] * 3 // 4})
         for o in glass_like:
             o.hide_render = False
@@ -351,7 +353,8 @@ def main():
 
     # ---------------- export full model -------------------------------------------------------
     export_atlas = {'paint': 'ext_paint', 'chrome': 'ext_parts', 'rubber_black': 'ext_parts', 'lens': 'ext_parts',
-                    'sign_lamp': 'ext_parts', 'plastic_dash': 'int_hard', 'fabric_carpet': 'int_hard',
+                    'sign_lamp': 'ext_parts', 'plastic_dash': 'int_hard', 'cloth_headliner': 'int_hard',
+                    'carpet_floor': 'int_hard',
                     'vinyl_seat': 'int_soft'}
     glb = os.path.join(out, 'taxi.glb')
     vlib.export_glb(glb, all_objs)
@@ -365,6 +368,8 @@ def main():
     log('exported', glb, os.path.getsize(glb) // 1024, 'KB', 'tris', extras['tris'])
 
     # ---------------- LOD -------------------------------------------------------------------
+    if not opt['lod']:
+        return
     for o in all_objs:
         o.name = o.name + '__full'
         if o.type == 'MESH':

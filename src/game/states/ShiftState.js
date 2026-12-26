@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { INTERLUDES } from '../data/interludes.js';
 import { kongWalk, kongSit, offTheRoad } from '../opening/kong.js';
-import { teachRule, nextRule, isRuleGiven, RULE_ORDER } from '../systems/Fairness.js';
+import { writeMonsterRules } from '../systems/Fairness.js';
 import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { resolveLines } from '../data/logic.js';
@@ -183,10 +183,10 @@ export const ShiftState = {
         const rr = taxiRoad();
         saveCheckpoint('ride', { ride: i, s: rr?.id === 'main' ? rr.s : undefined, progress: 0, dist: 0, tSeated: 0 });
       }
-      let res = 'retry';
+      let res = 'retry', side = null;
       for (let attempt = 0; res === 'retry' && attempt < 3; attempt++) {
         // 'retry': the giant hand let them go once and the road folded back before the fork
-        const side = await ride.ride({ resume: attempt > 0 || !!cp });
+        side = await ride.ride({ resume: attempt > 0 || !!cp });
         if (!side || !alive()) return;
         bus.emit('ride:fork', { index: i, id: data.id, side });
         res = await resolveFork(ride, side);
@@ -255,11 +255,12 @@ export const ShiftState = {
     }
     await Promise.race([g.dialogue.play(resolveLines(IL.lines, { save: g.save, hour: g.clock?.hour })), wait(40)]);
     if (!alive()) return;
-    // the next rules, in person (spread so every rule is taught by the last visit)
-    const left = RULE_ORDER.filter((id) => !isRuleGiven(id)).length;
-    const visitsLeft = Math.max(1, PASSENGERS.slice(this.rideIndex + 1).filter((p) => INTERLUDES[p.id]).length + 1);
-    const n = Math.min(3, Math.ceil(left / visitsLeft));
-    void n; // the paper keeps its three rules: no more are taught (owner)
+    // he takes the paper through the window and writes what Ton met on the road since the last visit
+    if (writeMonsterRules().length) {
+      await Promise.race([g.dialogue.play([
+        { who: 'ahKong', th: 'เอากระดาษมา… ที่ลื้อเจอมาน่ะ อั๊วเขียนเพิ่มไว้ให้แล้ว', en: 'Give me that paper… what you met out there, I’ve written it in for you.' },
+      ]), wait(12)]);
+    }
     if (!alive()) return;
     // a detail to look at in the garage (optional: get out and look)
     if (IL.inspect) this._inspectable(IL.inspect);

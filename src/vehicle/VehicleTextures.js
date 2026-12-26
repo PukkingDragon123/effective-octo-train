@@ -752,8 +752,8 @@ export function gaugeTex(kind, lit = false) {
       g.fillStyle = grd;
       g.fillRect(0, 0, S, S);
     }
-    const ink = lit ? '#7dffb0' : '#c8cfc2';
-    const ink2 = lit ? '#3fd68a' : '#8a9086';
+    const ink = lit ? '#ffe2b4' : '#d2ccbe';
+    const ink2 = lit ? '#e0a860' : '#948e80';
     g.strokeStyle = ink;
     g.fillStyle = ink;
     g.textAlign = 'center';
@@ -783,7 +783,7 @@ export function gaugeTex(kind, lit = false) {
       // odometer window
       g.fillStyle = lit ? '#000' : '#050505';
       g.fillRect(cx - S * 0.16, cy + R * 0.12, S * 0.32, S * 0.08);
-      g.fillStyle = lit ? '#59c98a' : '#bfbfb0';
+      g.fillStyle = lit ? '#e8bd80' : '#bfbaac';
       g.font = `700 ${S * 0.06}px ${FONTS.lcd}`;
       g.fillText('387214', cx, cy + R * 0.12 + S * 0.04);
     } else if (kind === 'tacho') {

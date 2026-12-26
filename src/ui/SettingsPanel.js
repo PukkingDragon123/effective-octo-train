@@ -6,6 +6,7 @@ import { screen, corners } from './common.js';
 import { icon } from './ornament.js';
 import { navItem } from './nav.js';
 import { keyHints, NAV_HINTS, CONTROL_GROUPS, controlRowGlyphs, glyph } from './glyphs.js';
+import { bindKey, resetKeys, isRemappable, keysChanged } from './keybinds.js';
 
 const ONOFF = [[false, 'Off', 'ปิด'], [true, 'On', 'เปิด']];
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -364,19 +365,92 @@ export class SettingsPanel {
     return row;
   }
 
+  /** The controls list: every remappable row is a button (press it, then press the new key). */
   _reference() {
+    const cells = [];
+    const redraw = () => cells.forEach((c) => c());
     CONTROL_GROUPS.forEach((g, gi) => {
       this.body.appendChild(h('div', { class: 'dlb-group' }, h('span', { class: 'th', attrs: { lang: 'th' } }, g.th), h('span', { class: 'en' }, g.en),
         gi === 0 ? h('span', { class: 'dlb-group__cols' }, h('span', null, 'Keyboard'), h('span', null, 'Gamepad')) : null));
       for (const r of g.rows) {
-        const { kb, pad } = controlRowGlyphs(r);
-        const row = h('div', { class: 'dlb-row is-info is-ctl' },
-          h('div', { class: 'dlb-row__label' }, h('span', { class: 'th', attrs: { lang: 'th' } }, r.th), h('span', { class: 'en' }, r.en)),
-          h('div', { class: 'dlb-row__ctl' }, kb, pad));
-        navItem(this.ui.nav, row, { kind: 'info' });
+        const can = isRemappable(r.a);
+        const ctl = h('div', { class: 'dlb-row__ctl' });
+        const draw = () => {
+          const { kb, pad } = controlRowGlyphs(r);
+          ctl.textContent = '';
+          ctl.append(kb, pad);
+        };
+        draw();
+        cells.push(draw);
+        this.rows.push({ update: () => !this._capturing && draw() });
+        const row = h('div', { class: `dlb-row is-info is-ctl${can ? ' is-key' : ''}`, attrs: can ? { role: 'button' } : {} },
+          h('div', { class: 'dlb-row__label' }, h('span', { class: 'th', attrs: { lang: 'th' } }, r.th), h('span', { class: 'en' }, r.en)), ctl);
+        navItem(this.ui.nav, row, can ? { kind: 'button', activate: () => this._capture(r, ctl, redraw) } : { kind: 'info' });
         this.body.appendChild(row);
       }
     });
+    this.body.appendChild(h('div', { class: 'dlb-spacer', style: 'height:14px' }));
+    this.body.appendChild(this._button({
+      en: 'Reset keys to default', th: 'คืนค่าปุ่มเริ่มต้น',
+      onSelect: () => {
+        if (!keysChanged()) return;
+        resetKeys();
+        redraw();
+      },
+    }));
+  }
+
+  /** Wait for one key press for this row (Esc, or a gamepad button, leaves it as it was). */
+  _capture(r, ctl, redraw) {
+    if (this._capturing) return;
+    this._capturing = true;
+    const nav = this.ui.nav;
+    const say = (th, en) => {
+      ctl.textContent = '';
+      ctl.append(h('span', { class: 'dlb-row__note', attrs: { lang: 'th', title: en } }, th));
+    };
+    const ask = () => say('กดปุ่มใหม่… (Esc ยกเลิก)', 'Press a key (Esc to cancel)');
+    ask();
+    let ctx = null;
+    const end = (note) => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      nav.remove(ctx);
+      setTimeout(() => (this._capturing = false), 60);
+      redraw();
+      if (note) {
+        say(note.th, note.en);
+        setTimeout(() => this.el && redraw(), 1700);
+      }
+    };
+    const take = (code) => {
+      if (code === 'Escape') return end();
+      const res = bindKey(r.a, code);
+      if (!res.ok) {
+        nav.sound('back');
+        say('ปุ่มนี้ใช้กับเมนู เลือกปุ่มอื่น', 'That key belongs to the menus');
+        return setTimeout(() => this._capturing && ctx && ask(), 1300);
+      }
+      nav.sound('select');
+      const other = res.swapped && CONTROL_GROUPS.flatMap((x) => x.rows).find((x) => x.a === res.swapped);
+      end(other ? { th: `สลับปุ่มกับ “${other.th}”`, en: `Swapped with ${other.en}` } : null);
+    };
+    // every key goes to the capture, none to the menu behind it
+    ctx = nav.push({
+      root: h('div'), modal: true, name: 'capture-key',
+      keymap: new Proxy({}, { get: (_, code) => (typeof code === 'string' ? 'key:' + code : undefined) }),
+      padmap: { back: 'key:Escape', select: 'key:Escape', start: 'key:Escape' },
+      onAction: (act) => {
+        if (act.startsWith('key:')) take(act.slice(4));
+        return true;
+      },
+    });
+    // a click anywhere cancels
+    const onPointer = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      end();
+    };
+    setTimeout(() => this._capturing && window.addEventListener('pointerdown', onPointer, true), 0);
   }
 
   async _reset() {

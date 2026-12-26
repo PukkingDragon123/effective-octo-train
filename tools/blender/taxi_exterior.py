@@ -613,6 +613,9 @@ class Ext:
             return d is not None and d < 0.03
         vg = o.vertex_groups.get('skin')
         roll_edges(o, segs=2, normal_src=self.bvh, radius=0.002, depth=0.02, vsel=near)
+        # ... and slivers the roll left hanging in the middle of the openings
+        for P_, nm in ((self.ws_loop[0], 'ws2'), (self.rw_loop[0], 'rw2')):
+            self._clear_inside(self.objs['body'], P_, nm, inset=0.03, sheet_d=0.05)
         # glass panes from the greenhouse surface, slightly larger than the opening
         ws = self._g_patch('glass_windshield', -cmax - 0.35, cmax + 0.35, 0.40, r_top_ws + 0.12, inset=0.004,
                            nu=40, nv=16)
@@ -728,10 +731,10 @@ class Ext:
     def side_dlo(self):
         """Side-view (y, z) outlines of the four door windows + quarter glass, right side."""
         # A-pillar rear edge moved forward at the top (slimmer pillar), beltline 2.5 cm lower
-        Ab, At = np.array([0.800, 0.859]), np.array([-0.030, 1.283])   # A-pillar rear edge line
-        Cb, Ct = np.array([-1.060, 0.871]), np.array([-0.885, 1.283])  # C-pillar front edge line
+        Ab, At = np.array([0.800, 0.859]), np.array([-0.030 - tb.HDR_BACK, tb.RAIL_Z])   # A-pillar rear edge line
+        Cb, Ct = np.array([-1.060, 0.871]), np.array([-0.885, tb.RAIL_Z])  # C-pillar front edge line
         sash = 0.026
-        top = 1.283 - sash
+        top = tb.RAIL_Z - sash
         belt_f, belt_r = 0.868, 0.874
 
         def line_off(a, b, d, toward):
@@ -877,7 +880,7 @@ class Ext:
             # drip moulding along the roof rail over both doors
             pts = []
             for yy in np.linspace(fa_top[0] + 0.02, ctp[0] - 0.02, 70):
-                loc, n = self.surf_x(yy, 1.287, side)
+                loc, n = self.surf_x(yy, tb.RAIL_Z + 0.004, side)
                 if loc is not None:
                     pts.append(np.array(loc))
             P = np.array(pts)

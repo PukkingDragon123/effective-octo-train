@@ -36,7 +36,7 @@ export default async function ({ engine, cameraRig, params }) {
   const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.06, 0.08), paintedMaterial({ color: 0x5a5c58 }));
   arm.position.set(-1.9, 5.9, 1.4);
   scene.add(arm);
-  const lamp = new THREE.SpotLight(0xffc27a, 90, 18, 0.85, 0.6, 1.5);
+  const lamp = new THREE.SpotLight(0xffc27a, +(params.get('lamp') || 32), 18, 0.85, 0.6, 1.5);
   lamp.position.set(-1.4, 5.8, 1.2);
   lamp.target.position.set(0, 0, 0);
   scene.add(lamp, lamp.target);

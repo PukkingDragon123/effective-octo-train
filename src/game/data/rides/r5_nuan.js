@@ -32,7 +32,6 @@ export const RIDE_NUAN = {
     { rule: 'r3', lookBack: 'death' },
   ],
   encounters: [
-    { id: 'krasue', at: 0.23 },
     { id: 'meter444', at: 0.29 }, // chains windowKnock (after midnight)
     { id: 'nameCall', at: 0.74 },
     { id: 'krahang', at: 0.86 },
@@ -71,14 +70,6 @@ export const RIDE_NUAN = {
       P('...เมื่อก่อนตรงนั้นมีท่าน้ำ', '...there used to be a landing there.', { emotion: 'smile', pause: 1.0 }),
     ],
     beats: [
-      {
-        id: 'krasue',
-        trigger: { type: 'event', event: 'encounter:krasue' },
-        lines: [
-          P('อย่าตกใจไปเลย นั่นแค่เพื่อนบ้านฉัน', "Don't be frightened. That's only my neighbour.", { emotion: 'smile' }),
-          P('นางออกมาหากินตอนดึก ๆ ทุกคืนแหละ', 'She comes out to feed late every night.'),
-        ],
-      },
       {
         // r11: fired when the meter rolls to 444 (before the counting starts, which waits for the stop).
         id: 'meter444',

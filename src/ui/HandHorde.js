@@ -1,105 +1,33 @@
-// The loading screen's last beat: as the ember dies, about a hundred pale human hands reach out of
-// the dark from every side, crawl over the zebras and the ledge, grasp at the urn with twitching
-// fingers, converge, and at the end rush the camera and smother the view.
+// About a hundred dead people's hands reaching out of the dark (HorrorHands.js, the wrong fork): they
+// crawl in from every side, grasp, converge, and at the end rush the camera and smother the view.
 //
-// Cheap by design: the HandRig mesh (src/creatures/hand.js) is baked into a few static pose
-// variants (claw / reaching / grasping; a slender and a bony, long-nailed build) and drawn with
-// InstancedMesh, one draw call per pose variant. Only the woman's hand that takes the stick is a
-// skinned rig (IncenseScene). Skin: the CC0 MakeHuman skin scans (public/assets/characters/mh/tex,
-// young / middle / old, sampled triplanar from a clean patch of the atlas and tinted pale), chosen
-// per hand; blood and grime on some fingertips and nails come from the CC0 blood decal scan
-// (public/assets/textures/decals). Nothing is drawn.
+// Every hand is the scanned hand of the characters (HeroHand.js) in one of several builds (women's
+// slender hands with grown nails, men's, old bony ones, children's) and poses, baked into static
+// geometry and drawn with InstancedMesh: one draw call per variant. Skin tone, relief (age), earth in
+// the creases and dried blood (from a CC0 blood scan) differ per hand; the fingers flex in the shader.
 import * as THREE from 'three';
-import { HandRig } from '../creatures/hand.js';
+import { heroHandPose, heroSkinMaterial, loadHandPack, HAND_SHAPES } from '../characters/HeroHand.js';
 
-const POSES = {
-  claw: { c: { i: -0.25, m: -0.2, r: -0.18, p: -0.14, t: -0.25 }, spread: 3 },
-  reach: { c: { i: 0.1, m: 0.06, r: 0.12, p: 0.18, t: -0.1 }, spread: 2.6 },
-  grasp: { c: { i: 0.55, m: 0.62, r: 0.68, p: 0.74, t: 0.35 }, spread: 1.2 },
-};
-const SHAPES = [
-  { fingerScale: 1.2, thickness: 0.74, bony: 0.3, nails: 0.2, forearm: 0.7, wrist: 0.8, color: [0.66, 0.61, 0.56] },
-  { fingerScale: 1.18, thickness: 0.78, bony: 0.85, nails: 0.12, forearm: 0.7, wrist: 0.84, color: [0.6, 0.57, 0.53] },
+const ARM = { arm: 5 };
+const VARIANTS = [
+  // near hands: the subdivided mesh
+  { near: true, age: 1, shape: { ...HAND_SHAPES.woman, ...ARM }, curl: { i: 0.06, m: 0.14, r: 0.22, p: 0.16, t: 0.0 }, spread: 1.9, wrist: -0.22 },
+  { near: true, age: 2, shape: { ...HAND_SHAPES.old, ...ARM }, curl: { i: 0.32, m: 0.4, r: 0.36, p: 0.46, t: 0.2 }, spread: 1.7, wrist: -0.35 },
+  { near: true, age: 1, shape: { ...HAND_SHAPES.man, ...ARM }, curl: { i: 0.22, m: 0.3, r: 0.42, p: 0.34, t: 0.1 }, spread: 1.5, wrist: -0.15 },
+  // the crowd
+  { age: 1, shape: { ...HAND_SHAPES.woman, ...ARM }, curl: { i: 0.42, m: 0.5, r: 0.56, p: 0.6, t: 0.3 }, spread: 1.2, wrist: -0.3 },
+  { age: 2, shape: { ...HAND_SHAPES.old, ...ARM }, curl: { i: -0.05, m: 0.05, r: 0.0, p: 0.1, t: -0.1 }, spread: 2.4, wrist: -0.25 },
+  { age: 1, shape: { ...HAND_SHAPES.man, ...ARM }, curl: { i: 0.05, m: 0.1, r: 0.2, p: 0.28, t: 0.05 }, spread: 1.8, wrist: 0.1 },
+  { age: 1, shape: { ...HAND_SHAPES.man, ...ARM }, curl: { i: 0.6, m: 0.62, r: 0.7, p: 0.66, t: 0.45 }, spread: 1.0, wrist: -0.1 },
+  { age: 0, shape: { ...HAND_SHAPES.child, ...ARM }, curl: { i: 0.12, m: 0.2, r: 0.26, p: 0.22, t: 0.05 }, spread: 1.7, wrist: -0.2 },
 ];
-
-/** Bake a skinned hand into static geometry in one pose (bone transforms applied on the CPU). */
-function bakePose(shape, pose) {
-  const rig = new HandRig({ shape, material: new THREE.MeshBasicMaterial(), twitch: 0 });
-  Object.assign(rig.curl, pose.c);
-  Object.assign(rig.curlT, pose.c);
-  rig.spread = rig.spreadT = pose.spread;
-  rig.update(0);
-  const mesh = rig.mesh;
-  mesh.updateMatrixWorld(true);
-  mesh.skeleton.update();
-  const src = mesh.geometry;
-  const pos = src.attributes.position;
-  const out = new Float32Array(pos.count * 3);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    mesh.applyBoneTransform(i, v);
-    out[i * 3] = v.x;
-    out[i * 3 + 1] = v.y;
-    out[i * 3 + 2] = v.z;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
-  for (const k of ['uv', 'color', 'aAO']) if (src.attributes[k]) g.setAttribute(k, src.attributes[k]);
-  if (src.index) g.setIndex(src.index);
-  g.computeVertexNormals();
-  g.computeBoundingSphere();
-  mesh.material.dispose();
-  return g;
-}
+// linear skin tones of the drowned, the burnt-out, the long buried
+const TONES = [[0.4, 0.355, 0.315], [0.33, 0.29, 0.265], [0.27, 0.215, 0.18], [0.37, 0.34, 0.33], [0.22, 0.17, 0.14], [0.31, 0.29, 0.27]];
 
 const rnd = (() => {
   let s = 9127;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 })();
-
-/** One material for the whole horde: per-hand skin scan, age, pale tint, blood and dirt (aVar). */
-function hordeMaterial(tex) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, vertexColors: true });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tSkin0: { value: tex.young }, tSkin1: { value: tex.middle }, tSkin2: { value: tex.old }, tBlood: { value: tex.blood } });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aVar; varying vec3 vVar; varying vec3 vHp; varying vec3 vHn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVar = aVar; vHp = position; vHn = normal;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform sampler2D tSkin0; uniform sampler2D tSkin1; uniform sampler2D tSkin2; uniform sampler2D tBlood;
-varying vec3 vVar; varying vec3 vHp; varying vec3 vHn;
-// a clean patch of the MakeHuman atlas (the thigh), mirrored so it tiles without seams
-vec2 hzWin(vec2 p) { vec2 m = abs(fract(p * 0.5) * 2.0 - 1.0); return vec2(0.28, 0.31) + m * vec2(0.11, 0.12); }
-vec3 hzSkin(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, hzWin(p.yz)).rgb * w.x + texture2D(t, hzWin(p.xz)).rgb * w.y + texture2D(t, hzWin(p.xy)).rgb * w.z;
-}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec3 w = abs(normalize(vHn)); w /= (w.x + w.y + w.z);
-  vec3 p = vHp * 1.7;
-  vec3 skin = vVar.x < 0.5 ? hzSkin(tSkin0, p, w) : vVar.x < 1.5 ? hzSkin(tSkin1, p, w) : hzSkin(tSkin2, p, w);
-  // pale: drained toward a cold grey, a little of the scan's warmth left
-  float l = dot(skin, vec3(0.3, 0.55, 0.15));
-  skin = mix(vec3(l) * vec3(0.93, 0.95, 1.0), skin, 0.35) * 1.18;
-  vec3 col = skin * mix(vec3(1.0), diffuseColor.rgb * 1.5, 0.45);
-  // fingertips and nails: blood (vVar.y) or grime (vVar.z), broken up by the decal scan
-  float tip = smoothstep(1.35, 1.75, vHp.y);
-  float splat = texture2D(tBlood, fract(vHp.xz * 2.3 + vHp.y * 0.7)).a;
-  col = mix(col, vec3(0.28, 0.02, 0.02), tip * vVar.y * smoothstep(0.15, 0.6, splat));
-  col = mix(col, vec3(0.16, 0.12, 0.08), tip * vVar.z * smoothstep(0.05, 0.5, splat + 0.2));
-  // the forearm dissolves into the dark well before its end (dithered, so no cap is ever seen)
-  float keep = smoothstep(-0.62, -0.08, vHp.y);
-  float bayer = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
-  if (keep < bayer) discard;
-  col *= 0.35 + 0.65 * keep;
-  diffuseColor.rgb = col;
-}`);
-  };
-  m.customProgramCacheKey = () => 'dlb-hand-horde';
-  return m;
-}
 
 export class HandHorde {
   /** Bakes the variants step by step (call build() early, during loading; it yields between steps). */
@@ -117,47 +45,39 @@ export class HandHorde {
 
   async build() {
     const pause = () => new Promise((r) => setTimeout(r, 0));
-    const geos = [];
-    for (const shape of SHAPES) {
-      for (const name of Object.keys(POSES)) {
-        geos.push({ shape: SHAPES.indexOf(shape), pose: name, geo: bakePose(shape, POSES[name]) });
-        await pause();
-      }
-    }
-    const L = new THREE.TextureLoader();
-    const load = (f, srgb = true) => L.loadAsync(f).then((t) => {
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    });
-    const [young, middle, old, blood] = await Promise.all([
-      load('assets/characters/mh/tex/skin_young_f.jpg'), load('assets/characters/mh/tex/skin_middle_m.jpg'),
-      load('assets/characters/mh/tex/skin_old_m.jpg'), load('assets/textures/decals/blood_spatter_1.webp'),
-    ]);
-    const mat = hordeMaterial({ young, middle, old, blood });
-    // assign every hand a variant; one InstancedMesh per pose variant with exactly its hands
-    const buckets = new Map();
+    const [ok, decal] = await Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/decals/blood_smear_1.webp')]);
+    if (!ok) throw new Error('hand pack missing');
+    decal.wrapS = decal.wrapT = THREE.RepeatWrapping;
+    decal.anisotropy = 4;
+    const buckets = VARIANTS.map((v) => ({ v, list: [] }));
+    const near = buckets.filter((b) => b.v.near), crowd = buckets.filter((b) => !b.v.near);
     for (let i = 0; i < this.count; i++) {
-      const gi = Math.floor(rnd() * geos.length);
-      if (!buckets.has(gi)) buckets.set(gi, { gi, list: [] });
-      const h = this._newHand(i, geos[gi].pose);
-      // old, wrinkled skin goes on the bony build; young and middle on the slender one
-      h.var = [geos[gi].shape === 1 ? 2 : rnd() < 0.5 ? 0 : 1, rnd() < 0.3 ? 0.6 + rnd() * 0.4 : 0, rnd() < 0.4 ? 0.5 + rnd() * 0.5 : 0];
-      buckets.get(gi).list.push(h);
+      const set = i < 18 ? near : crowd;
+      const b = set[Math.floor(rnd() * set.length)];
+      const h = this._newHand(i, b.v);
+      b.list.push(h);
       this.hands.push(h);
     }
-    for (const b of buckets.values()) {
-      const im = new THREE.InstancedMesh(geos[b.gi].geo, mat, b.list.length);
-      const vars = new Float32Array(b.list.length * 3);
-      b.list.forEach((h, j) => vars.set(h.var, j * 3));
-      im.geometry = im.geometry.clone(); // per-mesh instanced attribute (shares the vertex buffers' data)
-      im.geometry.setAttribute('aVar', new THREE.InstancedBufferAttribute(vars, 3));
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.frustumCulled = false;
-      b.list.forEach((h, j) => {
+    const mat = heroSkinMaterial({ decal, pale: 0.72, vein: 0.85, armFade: [-4.6, -0.45], dither: true });
+    this.material = mat;
+    for (const { v, list } of buckets) {
+      if (!list.length) continue;
+      const geo = heroHandPose(v.shape, v.curl, { level: v.near ? 1 : 0, spread: v.spread, wrist: v.wrist });
+      await pause();
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      const vars = new Float32Array(list.length * 4), tones = new Float32Array(list.length * 3);
+      list.forEach((h, j) => {
+        const T = TONES[Math.floor(rnd() * TONES.length)], g = 0.85 + rnd() * 0.3;
+        // relief by age, then blood on some, earth on most
+        vars.set([[0.6, 1.0, 1.25][v.age] * (0.9 + rnd() * 0.2), rnd() < 0.34 ? 0.55 + rnd() * 0.45 : 0, rnd() < 0.75 ? 0.35 + rnd() * 0.65 : 0.12, rnd()], j * 4);
+        tones.set(T.map((x) => x * g), j * 3);
         h.mesh = im;
         h.slot = j;
       });
+      geo.setAttribute('aVar', new THREE.InstancedBufferAttribute(vars, 4));
+      geo.setAttribute('aTone', new THREE.InstancedBufferAttribute(tones, 3));
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled = false;
       im.visible = false;
       this.scene.add(im);
       this.meshes.push(im);
@@ -166,16 +86,16 @@ export class HandHorde {
   }
 
   /** One hand's script: where it comes from, what it grasps, when, how it twitches. */
-  _newHand(i, pose) {
+  _newHand(i, v) {
     const wave = i < 30 ? 0 : 1;
     const a = rnd() * Math.PI * 2;
     const r0 = 0.5 + rnd() * 0.6;
     const start = new THREE.Vector3(Math.cos(a) * r0, -0.08 + rnd() * 0.32, Math.sin(a) * r0 * 0.9 - 0.1);
     // targets: the urn's rim, the ledge, the zebras' backs, the stick
     const ta = a + (rnd() - 0.5) * 0.9;
-    const tr = 0.08 + rnd() * (pose === 'grasp' ? 0.06 : 0.36);
+    const tr = 0.08 + rnd() * (v.curl.m > 0.45 ? 0.06 : 0.36);
     const target = new THREE.Vector3(Math.cos(ta) * tr, -0.07 + rnd() * 0.2, Math.sin(ta) * tr);
-    const child = rnd() < 0.15;
+    const child = v.age === 0;
     if (i < 18) {
       // the nearer ones: on the front edge of the ledge, to the sides (the centre is the stick's)
       const sx = rnd() < 0.5 ? -1 : 1;
@@ -204,6 +124,7 @@ export class HandHorde {
   update(t, camera) {
     if (!this.ready) return;
     for (const m of this.meshes) m.visible = t > 0.1;
+    this.material.userData.uniforms.uTime.value = t;
     const m4 = this._m, q = this._q, p = this._p, s = this._s;
     const fwd = new THREE.Vector3(), up = new THREE.Vector3(), x = new THREE.Vector3(), z = new THREE.Vector3();
     const camFwd = camera.getWorldDirection(new THREE.Vector3());

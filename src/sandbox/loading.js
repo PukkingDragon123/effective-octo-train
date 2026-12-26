@@ -3,6 +3,21 @@
 import { IncenseScene } from '../ui/IncenseScene.js';
 
 export default async function (ctx) {
+  // ?horde=<seconds>: the wrong fork's hands (HorrorHands / HandHorde), one frozen moment
+  if (ctx.params.get('horde') != null) {
+    const { HorrorHands } = await import('../ui/HorrorHands.js');
+    const H = new HorrorHands({});
+    await H.prewarm();
+    const W = H._warm, cv = W.renderer.domElement;
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:60';
+    document.body.appendChild(cv);
+    W.renderer.setSize(innerWidth, innerHeight, false);
+    W.camera.aspect = innerWidth / innerHeight;
+    W.camera.updateProjectionMatrix();
+    window.__horde = (t) => { W.horde.update(t, W.camera); W.renderer.render(W.scene, W.camera); console.info('[horde] tris', W.renderer.info.render.triangles, 'calls', W.renderer.info.render.calls); };
+    window.__horde(Number(ctx.params.get('horde')));
+    return;
+  }
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;z-index:50;background:#000';
   const vig = document.createElement('div');
@@ -26,6 +41,7 @@ export default async function (ctx) {
   window.__incStep = step;
   const grab = ctx.params.get('grab');
   if (grab != null) {
+    await sc._handReady;
     sc._buildHand();
     sc.playGrab();
     step(Number(grab));

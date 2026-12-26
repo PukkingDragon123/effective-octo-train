@@ -150,7 +150,7 @@ export const IntroState = {
     else this.idle = 0;
     if (this.idle > 6 && !this.hinted.throttle && this.t > 3) {
       this.hinted.throttle = true;
-      g.ui.hint({ th: 'ขี่', en: 'Ride', keys: ['W', 'A', 'D'], duration: 6 });
+      g.ui.hint({ th: 'ขี่', en: 'Ride', keys: ['forward', 'left', 'right'], duration: 6 });
     }
     // ridden back the wrong way, or not moving at all: the bike carries on by itself
     if (onSpur && pr.s < 2.5 && speed > 3) this.stuck += dt * 2;

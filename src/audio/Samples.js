@@ -75,6 +75,8 @@ const SAMPLE_LOUD = {
   engine_idle: -16, engine_rev: -12, car_interior_cruise: -20, handbrake_pull: -20, handbrake_release: -20, indicator_loop: -29,
   tyres_gravel: -18, tyres_gravel_roll: -14, bike_idle: -16, bike_ride_away: -12, gong: -12, wind_chime_loop: -22,
   fluorescent_hum: -22, electric_arc: -18, breath: -18, scream_close: -10, rumble_rise: -12, drone_low: -16, rumble_sub: -12,
+  tiger_roar: -8, tiger_growl: -14, tiger_call: -12, buffalo_bellow: -10, bamboo_creak: -16, hooves_run: -13,
+  lullaby_hum: -20, barefoot_run: -16, wet_squelch: -18,
   radio_static: -20, ranat_note: -16, khim_phrase: -16, khaen_phrase: -16, ching: -18,
 };
 const SPATIAL_KEYS = ['cabin', 'ref', 'rolloff', 'reverb', 'bus', 'stereo', 'stereoCenter'];

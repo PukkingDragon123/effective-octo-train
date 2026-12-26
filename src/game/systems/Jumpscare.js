@@ -14,7 +14,7 @@ import { grab, scream, eat, release, earlyGame } from '../encounters/scare.js';
 import { shriekBuffer, playVoice } from '../../creatures/voices.js';
 import { DEATHS } from '../encounters/deaths.js';
 
-const DEATH_FOR = { treeWatcher: 'roadFigure', womanRunning: 'windowAttack', salaShadows: 'dragBack', fingersDoorFrame: 'windowArm', upsideDownHead: 'roofHanger', faceAgainstGlass: 'windowAttack', twistedNeckReflection: 'trueForm', roofCrawler: 'roofHanger', reflectionStays: 'trueForm' };
+const DEATH_FOR = { treeWatcher: 'roadFigure', salaShadows: 'dragBack', fingersDoorFrame: 'windowArm', upsideDownHead: 'roofHanger', faceAgainstGlass: 'windowAttack', twistedNeckReflection: 'trueForm', reflectionStays: 'trueForm' };
 const play = (id, o = {}) => {
   try {
     return g.audio?.play?.(id, { bus: 'sfx', mustPlay: true, ...o });

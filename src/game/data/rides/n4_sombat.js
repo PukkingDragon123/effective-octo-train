@@ -31,6 +31,7 @@ export const RIDE_SOMBAT = {
     greet: [P('โอ้โห รถคันนี้… ยังวิ่งอยู่อีกเหรอเนี่ย', 'Goodness, this car… still on the road?', { emotion: 'surprise' })],
     destination: [P('ไปตลาดเช้านะ ทางขวาที่ศาล', 'The morning market, right at the shrine.')],
     beats: [
+      { id: 'khwai', trigger: { type: 'event', event: 'encounterEnd:khwaiThanu' }, lines: [P('อุ๊ย ตกใจหมด… ข้าวเหนียวเกือบหกแล้วไหมล่ะ', 'Oh, what a fright… I nearly lost all my sticky rice.'), P('ควายธนูน่ะ ไม่น่ากลัวเท่าคนที่ปล่อยมันมาหรอก', 'A khwai thanu is not half as frightening as whoever sent it.')] },
       {
         id: 'taxi', essential: true, trigger: { type: 'progress', at: 0.22 },
         lines: [

@@ -24,9 +24,10 @@ import { interact } from '../../core/Interact.js';
 import { colliders } from '../../core/Colliders.js';
 import { LAYERS } from '../../core/layers.js';
 import { clamp, damp, easeInOut, smoothstep } from '../../core/math.js';
-import { paintedMaterial } from '../../render/index.js';
+import { rulesSheetGeometry, rulesSheetMaterial, registerHeldSheet, SHEET_TEX } from '../../characters/glb/rulesSheet.js';
 import { wait } from '../util.js';
 import { rulesGiven, rulesNew, markRulesSeen } from './Fairness.js';
+import { MONSTER_RULES } from '../data/monsters.js';
 
 const TAXI_EYE_BACK = 0.2; // m behind the head (local +Z is backward in the cab)
 const _v = new THREE.Vector3();
@@ -41,24 +42,11 @@ const PAPER_W = 0.205;
 const EYE_UP = 0.085;
 const EYE_FWD = 0.09;
 const PAPER_H = 0.282;
-const TEX_W = 896;
-const TEX_H = 1232;
+const [TEX_W, TEX_H] = SHEET_TEX;
 
 // ------------------------------------------------------------------------------- paper art
 function paperGeometry() {
-  const geo = new THREE.PlaneGeometry(PAPER_W, PAPER_H, 12, 16);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / (PAPER_W / 2);
-    const y = p.getY(i) / (PAPER_H / 2);
-    // the sheet curls away from the eye at the sides, and keeps the memory of its folds
-    let z = -0.011 * x * x;
-    z += -0.0035 * Math.max(0, 1 - Math.abs(y - 0.33) * 14) + -0.0035 * Math.max(0, 1 - Math.abs(y + 0.33) * 14);
-    z += 0.0025 * Math.max(0, 1 - Math.abs(x) * 9) * (0.5 + 0.5 * y);
-    p.setZ(i, z);
-  }
-  geo.computeVertexNormals();
-  return geo;
+  return rulesSheetGeometry(PAPER_W, PAPER_H);
 }
 
 /** Turn the ballpoint ink of a drawn page into smudged red ink (Somchai's back side). */
@@ -287,11 +275,7 @@ export class PlayerActions {
     const mk = (canvas) => {
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      const m = paintedMaterial({
-        map: tex, emissive: 0xfff0d8, emissiveMap: tex, emissiveIntensity: 0.16, alphaTest: 0.45, roughness: 0.96,
-        brush: 0.12, wet: 0, puddles: 0, envReflect: 0, atmoRim: 0, side: THREE.FrontSide, name: 'rulesPaper',
-      });
+      const m = rulesSheetMaterial(tex);
       return { tex, m };
     };
     this._canvas = { front: document.createElement('canvas'), back: document.createElement('canvas') };
@@ -303,9 +287,10 @@ export class PlayerActions {
     const B = mk(this._canvas.back);
     this._tex = { front: F.tex, back: B.tex };
     const front = new THREE.Mesh(geo, F.m);
+    // the blank back: the same sheet seen from behind, so both sides share every curl and torn edge
+    B.m.side = THREE.BackSide;
     const back = new THREE.Mesh(geo, B.m);
-    back.rotation.y = Math.PI;
-    back.position.z = -0.0006;
+    back.position.z = -0.0003;
     for (const m of [front, back]) {
       m.frustumCulled = false;
       m.renderOrder = 5;
@@ -316,17 +301,21 @@ export class PlayerActions {
     this._paperGroup = new THREE.Group();
     this._paperGroup.add(this._flipPivot);
     this._paperGroup.visible = false;
+    registerHeldSheet(this._paperGroup, PAPER_W, PAPER_H);
     g.engine.scene.add(this._paperGroup);
   }
 
   /** What Ton has written on the paper (knowledge), the hidden line, for one side. */
   _paperData(side) {
     const R = g.data?.rules || {};
-    const given = rulesGiven();
+    // Ah Kong's three stand first, in his numbers ("rule three" is the third line); the rest as they came
+    const basic = ['r1', 'r2', 'r3'];
+    const all = rulesGiven();
+    const given = [...basic.filter((id) => all.includes(id)), ...all.filter((id) => !basic.includes(id))];
     const fresh = rulesNew();
     // only what Ah Kong has given him so far (more appear as the night goes on)
     // one side only: every rule he has been given, in the order Ah Kong gave them
-    const rules = side === 'back' ? [] : given.map((id) => (R.RULES || []).find((r) => r.id === id)).filter(Boolean);
+    const rules = side === 'back' ? [] : given.map((id) => (R.RULES || []).find((r) => r.id === id) || MONSTER_RULES.find((r) => r.id === id)).filter(Boolean);
     let ann = {};
     let revealed = [];
     const K = g.knowledge;
@@ -426,7 +415,7 @@ export class PlayerActions {
     const before = document.createElement('canvas');
     before.width = W;
     before.height = H;
-    const bd = { ...data, rules: data.rules.filter((r) => !fresh.includes(r.id)), annotations: { ...data.annotations } };
+    const bd = { ...data, fit: data.rules, rules: data.rules.filter((r) => !fresh.includes(r.id)), annotations: { ...data.annotations } };
     for (const id of fresh) delete bd.annotations[id];
     const bctx = before.getContext('2d', { willReadFrequently: true });
     g.ui.drawRulesPaper(bctx, W, H, bd);
@@ -583,7 +572,7 @@ export class PlayerActions {
     this._flipPivot.position.z = -Math.sin(Math.min(Math.PI, Math.abs(P.flip))) * 0.035;
     // readable in the dark, a touch more under the cabin light
     const cabin = this.inTaxi ? g.taxi?.cabinBrightness ?? 0 : 0;
-    for (const m of this._flipPivot.children[0].children) m.material.emissiveIntensity = 0.13 + cabin * 0.1;
+    for (const m of this._flipPivot.children[0].children) m.material.emissiveIntensity = 0.1 + cabin * 0.09;
   }
 
   /** Fold the sheet: u1 opens the vertical crease, u2 the horizontal one (0 folded, 1 flat). */
@@ -913,13 +902,15 @@ export class PlayerActions {
     local.lerpVectors(nom, local, w);
     if (mode === 'taxi' && this._eyeNominal) {
       // a sane box around the cab's nominal eye (a broken rig never puts the view in the back seat)
-      local.x = clamp(local.x, nom.x - 0.16, nom.x + 0.16);
-      local.y = clamp(local.y, nom.y - 0.06, nom.y + 0.3);
-      local.z = clamp(local.z, nom.z - 0.32, nom.z + 0.12);
+      // the rebuilt cab (its driverEye sits further forward, z < 0.21) is composed around the anchor itself:
+      // the eye stays on it; the old cab keeps the head-led eye and the setback
+      const pinned = nom.z < 0.21;
+      if (pinned) local.set(clamp(local.x, nom.x - 0.03, nom.x + 0.03), clamp(local.y, nom.y - 0.02, nom.y + 0.02), clamp(local.z, nom.z - 0.03, nom.z + 0.03));
+      else local.set(clamp(local.x, nom.x - 0.16, nom.x + 0.16), clamp(local.y, nom.y - 0.06, nom.y + 0.3), clamp(local.z, nom.z - 0.32, nom.z + 0.12));
       if (this._roofY === undefined) this._roofY = this._measureRoof(carrier, nom);
       if (this._roofY !== null) local.y = Math.min(local.y, this._roofY - 0.1);
       // owner: sit the view well back from the windshield so the glass, pillars and mirrors all read
-      local.z += TAXI_EYE_BACK;
+      if (!pinned) local.z += TAXI_EYE_BACK;
     } else if (mode === 'bike') {
       local.y = clamp(local.y, nom.y - 0.35, nom.y + 0.15);
     } else if (mode === 'foot' && head && this._settleT > 1.5 && (g.player.speed || 0) < 0.08 && local.y > 1.2) {
@@ -980,6 +971,7 @@ export class PlayerActions {
       const up = new THREE.Vector3(0, 1, 0).transformDirection(carrier.matrixWorld);
       const rc = new THREE.Raycaster(from, up, 0.02, 0.9);
       rc.layers.set(LAYERS.DEFAULT);
+      rc.camera = g.engine.camera; // (sprites on the car need it)
       const isPlayer = (o) => {
         for (let p = o; p; p = p.parent) if (p === g.player?.root) return true;
         return false;

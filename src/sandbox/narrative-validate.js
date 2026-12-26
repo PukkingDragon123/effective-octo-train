@@ -606,7 +606,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
   for (const d of ENCOUNTER_DEATHS) if (!DEATH_CARDS[d]) err('ENCOUNTER_DEATHS', `no card for ${d}`);
   for (const d of WRONG_FORK_DEATHS) if (!DEATH_CARDS[d]) err('WRONG_FORK_DEATHS', `no card for ${d}`);
   // every GAME_DESIGN §6 encounter, plus one rule event (and its exception) per back-of-paper rule
-  for (const id of ['treeWatcher', 'womanRunning', 'wireCrawler', 'salaShadows', 'upsideDownHead', 'fingersDoorFrame', 'faceAgainstGlass', 'roofCrawler', 'reflectionStays', 'twistedNeckReflection', 'somethingEnormous', 'yaiSpeed', 'krasue', 'krahang', 'phiTaiHong', 'nameCall', 'breathOnNeck', 'cabinLightDies', 'elephants', 'fireflies', 'monksAlms', 'monkBlessing', 'noodleShopOpen', 'trunkKnocks', 'meter444', 'roadFigure', 'bloodDrip', 'betelSpit', 'windowKnock', 'radioName', 'fatherDedication', 'extraPassenger']) {
+  for (const id of ['treeWatcher', 'wireCrawler', 'salaShadows', 'upsideDownHead', 'fingersDoorFrame', 'faceAgainstGlass', 'reflectionStays', 'twistedNeckReflection', 'nangTani', 'pret', 'yaiSpeed', 'krasue', 'kongKoi', 'khwaiThanu', 'sueaSaming', 'krahang', 'phiTaiHong', 'nameCall', 'breathOnNeck', 'cabinLightDies', 'elephants', 'fireflies', 'monksAlms', 'monkBlessing', 'noodleShopOpen', 'trunkKnocks', 'meter444', 'roadFigure', 'bloodDrip', 'betelSpit', 'windowKnock', 'radioName', 'fatherDedication', 'extraPassenger']) {
     if (!ENCOUNTERS[id]) err('ENCOUNTERS', `missing design encounter ${id}`);
   }
   for (const r of RULES.filter((x) => x.side === 'back')) {
@@ -671,7 +671,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
     if (!Array.isArray(h.keys)) err(p, 'hint.keys');
     if (keyBindings) {
       const all = new Set(Object.values(keyBindings).flat());
-      for (const k of h.keys || []) if (!all.has(KEY_LABEL(k))) err(p, `hint key ${k} is not bound to any action`);
+      for (const k of h.keys || []) if (!keyBindings[k] && !all.has(KEY_LABEL(k))) err(p, `hint key ${k} is not bound to any action`);
     }
   };
   for (const s of TUTORIAL_STEPS) {
@@ -873,7 +873,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
 
   // ---------------------------------------------------------------- credits
   const creditsText = JSON.stringify(CREDITS) + JSON.stringify(CREDITS_HEADLINE);
-  for (const must of ['Made by Pukking Dragon', 'Game by', 'three.js', 'MIT', 'Srisakdi', 'SIL Open Font License 1.1', 'procedurally generated']) {
+  for (const must of ['Made by Pukking Dragon', 'Game by', 'three.js', 'MIT', 'Noto Serif Thai', 'SIL Open Font License 1.1', 'procedurally generated']) {
     if (!creditsText.includes(must)) err('CREDITS', `missing "${must}"`);
   }
 

@@ -10,8 +10,9 @@
 // disposed when the loading screen leaves. If WebGL fails, Loading keeps its 2D stick.
 import * as THREE from 'three';
 import { makeRng } from '../core/math.js';
-import { HandRig } from '../creatures/hand.js';
-import { creatureMaterial } from '../creatures/skin.js';
+import { HANDS } from '../characters/glb/handpack.js';
+import { HeroHand, HAND_SHAPES, heroSkinMaterial, loadHandPack } from '../characters/HeroHand.js';
+
 import { buildZebraShrine } from './ZebraShrine.js';
 
 const S = { base: -0.04, stem: 0.075, top: 0.3, rCore: 0.00105, rCoat: 0.00235 };
@@ -465,6 +466,10 @@ export class IncenseScene {
     this.cold = new THREE.PointLight(0x8796b4, 0, 1.6, 2);
     this.cold.position.set(0.34, 0.22, 0.06);
     scene.add(this.cold);
+    // a low, warmish key near the lens: only while the hand is there, so her skin reads against the dark
+    this.handKey = new THREE.PointLight(0xd8c4a8, 0, 1.4, 2);
+    this.handKey.position.set(-0.22, 0.16, 0.42);
+    scene.add(this.handKey);
 
     // ---- the shrine
     this.urn = urn(rng);
@@ -472,7 +477,7 @@ export class IncenseScene {
     const stubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     for (let i = 0; i < 17; i++) {
       const a = rng() * Math.PI * 2, r = 0.012 + rng() * 0.042;
-      const st = new THREE.Mesh(stubGeometry(0.008 + rng() * rng() * 0.07, rng), stubMat);
+      const st = new THREE.Mesh(stubGeometry(0.008 + rng() * rng() * 0.026, rng), stubMat);
       st.position.set(Math.cos(a) * r, SAND_Y, Math.sin(a) * r);
       st.rotation.set((rng() - 0.5) * 0.35, rng() * 6.28, (rng() - 0.5) * 0.35);
       scene.add(st);
@@ -571,7 +576,8 @@ export class IncenseScene {
     };
     if (!manual) this._raf = requestAnimationFrame(this._loop);
     // sculpt the hand while the rest loads (it takes a moment)
-    this._handTimer = setTimeout(() => this._buildHand(), 1200);
+    this._handReady = Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/decals/blood_smear_1.webp').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; this._decal = t; }, () => {})]);
+    this._handReady.then(() => { if (!this.disposed) this._handTimer = setTimeout(() => this._buildHand(), 600); });
   }
 
   resize() {
@@ -586,16 +592,13 @@ export class IncenseScene {
   }
 
   _buildHand() {
-    if (this.hand || this.disposed) return;
+    if (this.hand || this.disposed || !HANDS.ready) return;
     try {
-      const material = creatureMaterial({
-        detail: 'ghostSkin', detailScale: 3.6, detailAmount: 0.45, bump: 0.8, color: 0xffffff, roughness: 0.55,
-        skin: true, sss: 0.8, pale: 0.38, wet: 0.2, brush: 0.2, emissive: 0x000000, rim: 0.3, puddles: 0,
-      });
-      // a woman's hand: slender long fingers, a narrow wrist, long nails
-      const hand = new HandRig({
-        shape: { fingerScale: 1.2, thickness: 0.72, bony: 0.3, nails: 0.2, forearm: 2.4, wrist: 0.76, color: [0.66, 0.61, 0.56] },
-        material,
+      // a woman's left hand (the scanned hand, slender, long nails), drained of blood, earth in the creases
+      const hand = new HeroHand({
+        shape: { ...HAND_SHAPES.woman, k: 0.9, arm: 2.6 },
+        side: 'L',
+        material: heroSkinMaterial({ tone: [0.44, 0.4, 0.375], pale: 0.9, vein: 0.9, relief: 1.15, dirt: 0.55, blood: 0, seed: 0.37, decal: this._decal, armFade: [-3.6, -1.6] }),
         twitch: 0.12,
       });
       const root = new THREE.Group();
@@ -711,7 +714,11 @@ export class IncenseScene {
     this.halo.position.copy(ember);
     this.halo.material.opacity = (0.55 + 0.35 * heat) * Math.min(1, heat);
     this.halo.visible = heat > 0.01;
-    this.cold.intensity = this.out ? 0.05 * smooth(0.3, 2.6, since) * (1 - this.fade) : 0;
+    // the cold creeps in; it comes with the hand, and lights it from above and behind
+    const hk = this.grab ? smooth(0.1, 1.5, this.grab.time / 1.35) : 0;
+    this.cold.intensity = (this.out || this.grab ? 0.05 * Math.max(smooth(0.3, 2.6, since || 0), hk) + 0.9 * hk : 0) * (1 - this.fade);
+    this.handKey.intensity = 0.42 * hk * (1 - this.fade);
+    this.cold.position.set(0.34 - 0.1 * hk, 0.22 + 0.12 * hk, 0.06 - 0.02 * hk);
     this.scene.traverse((o) => {
       if (o.material?.uniforms?.uSeed) o.material.uniforms.uTime.value = t;
     });
@@ -836,14 +843,18 @@ export class IncenseScene {
     }
     this.scene.updateMatrixWorld(true);
     const grip = this.stick.localToWorld(new THREE.Vector3(0, S.stem - 0.016, 0));
-    // fingers toward the stick, palm away from camera, thumb down; forearm in from the right
+    // a left hand out of the dark behind: fingers toward the stick and the lens, thumb up, back of the hand in the light
     const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1));
     const q = new THREE.Quaternion().setFromRotationMatrix(basis);
-    q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -0.55));
+    q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.92));
     q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.06));
     this.handRoot.quaternion.copy(q);
     const s = this.handRoot.scale.x;
-    const gripLocal = new THREE.Vector3(0, 0.98, 0.27).multiplyScalar(s).applyQuaternion(q);
+    // the stick crosses the hand between the pads of the thumb and the first two fingers
+    const pc = new THREE.Vector3(0.25, 1.05, 0.6), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q.clone().invert());
+    up.x *= -1; // the left hand is a mirrored right one
+    this.hand.setPose(this.hand.pinch(pc, up, S.rCore / s));
+    const gripLocal = pc.clone().multiply(new THREE.Vector3(-1, 1, 1)).multiplyScalar(s).applyQuaternion(q);
     g.wristAt = grip.clone().sub(gripLocal);
     const forearm = new THREE.Vector3(0, -1, 0).applyQuaternion(q);
     g.from = g.wristAt.clone().addScaledVector(forearm, 0.3).add(new THREE.Vector3(0.0, 0.07, 0.05));
@@ -858,7 +869,7 @@ export class IncenseScene {
     this.handRoot.position.copy(g.from);
     this.handRoot.visible = true;
     // start already in the reaching pose (no visible settling the moment she appears)
-    const pose = { i: -0.15, m: -0.12, r: -0.1, p: -0.08, t: -0.05 };
+    const pose = { i: 0.02, m: 0.1, r: 0.2, p: 0.24, t: 0.05 };
     this.hand.setCurl(pose, 6);
     Object.assign(this.hand.curl, pose);
     this.hand.spreadT = 1;
@@ -919,7 +930,7 @@ export class IncenseScene {
       }
       if (T > 1.4 && !g.opened) {
         g.opened = true;
-        H.setCurl({ i: 0.08, m: 0.06, r: 0.1, p: 0.14, t: 0.12 }, 3.5); // relaxed, slightly open
+        H.setCurl({ i: 0.2, m: 0.26, r: 0.36, p: 0.34, t: 0.12 }, 3.5); // relaxed, slightly open
         H.spreadT = 0.6;
       }
       for (const s of this.smoke) {
@@ -931,11 +942,12 @@ export class IncenseScene {
       const k = easeInOut(clamp((T - 1.9) / 0.24, 0, 1));
       hr.position.lerpVectors(g.near, g.wristAt, k);
       g.wrist = -0.05 * k;
-      const close = [['i', 1.95, 0.84], ['m', 2.02, 0.82], ['r', 2.09, 0.8], ['p', 2.16, 0.78], ['t', 2.24, 0.62]];
+      const close = [['i', 1.95, 0.5], ['m', 2.02, 0.5], ['r', 2.09, 0.62], ['p', 2.16, 0.52], ['t', 2.0, 0.4]];
       g.fing ||= {};
       for (const [f, at, c] of close) if (T > at && !g.fing[f]) {
         g.fing[f] = true;
         H.setCurl({ [f]: c }, 7);
+        if (f !== 'r' && f !== 'p') H.poseT[f] = 1;
         if (f === 'i') {
           this._cue('grab');
           H.spreadT = 0.15;

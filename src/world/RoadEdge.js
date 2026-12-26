@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { SimplexNoise } from '../core/math.js';
 import { GeoBuilder, addTube } from './TreeFactory.js';
-import { SLOT, slotRect } from './foliageAtlas.js';
+import { CARDS } from './foliageSlots.js';
 
 const TAU = Math.PI * 2;
 let _nz = null;
@@ -71,7 +71,7 @@ function asphaltChip(B, rng, cx, cz, r, h, tilt) {
   };
   const seed = rng() * 50;
   const col = (x, z, top) => {
-    const k = 0.17 + 0.05 * nz().noise2D(x * 40 + seed, z * 40) + (nz().noise2D(x * 90, z * 90 + seed) > 0.55 ? 0.12 : 0) + (top ? 0.02 : -0.03);
+    const k = 0.3 + 0.07 * nz().noise2D(x * 40 + seed, z * 40) + (nz().noise2D(x * 90, z * 90 + seed) > 0.55 ? 0.12 : 0) + (top ? 0.02 : -0.03);
     return [k * 1.02, k, k * 0.96];
   };
   const bev = 0.25; // bevel inset fraction of the height
@@ -110,36 +110,24 @@ function asphaltChip(B, rng, cx, cz, r, h, tilt) {
   }
 }
 
-/** A drift of fallen leaves: a few gently curled cards lying on the ground (atlas leaf clusters). */
-function leafLitter(B, rng, cx, cz, size, slot, tint) {
-  const R = slotRect(slot);
-  const nCards = 2 + Math.floor(rng() * 3);
-  for (let k = 0; k < nCards; k++) {
-    const a = rng() * TAU, d = rng() * size * 0.5;
-    const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
-    const w = size * (0.55 + rng() * 0.5), l = w * (0.8 + rng() * 0.4);
-    const yaw = rng() * TAU, c = Math.cos(yaw), s = Math.sin(yaw);
-    const curl = 0.04 + rng() * 0.05;
-    const N = 3;
-    const base = B.count;
-    const shade = 0.75 + rng() * 0.35;
-    for (let j = 0; j <= N; j++) {
-      for (let i = 0; i <= N; i++) {
-        const u = i / N - 0.5, v = j / N - 0.5;
-        const x = u * w, z = v * l;
-        const y = 0.012 + k * 0.004 + curl * (u * u * 4) * w + (rng() - 0.5) * 0.006;
-        const X = px + x * c - z * s, Z = pz + x * s + z * c;
-        const nx = -u * curl * 6, ny = 1;
-        const nl = Math.hypot(nx, ny);
-        B.v(X, y, Z, (nx * c) / nl, ny / nl, (nx * s) / nl, R.u0 + (R.u1 - R.u0) * (i / N), R.v0 + (R.v1 - R.v0) * (j / N), tint[0] * shade, tint[1] * shade, tint[2] * shade);
-      }
+/** Fallen leaves: scanned dead leaves at true size, lying on the ground with a slight curl. */
+function leafLitter(B, rng, card, scale, tint) {
+  const K = CARDS[card] || CARDS.litterB;
+  const w = K[4] * scale, l = K[5] * scale, curl = 0.05 + rng() * 0.05, N = 3, base = B.count;
+  const wob = rng() * 6;
+  for (let j = 0; j <= N; j++) {
+    for (let i = 0; i <= N; i++) {
+      const u = i / N - 0.5, v = j / N - 0.5;
+      const y = 0.012 + curl * (u * u + v * v) * 0.12 + 0.008 * Math.sin(i * 2.1 + j * 1.7 + wob);
+      const nx = -u * curl * 2, nz = -v * curl * 2, nl = Math.hypot(nx, 1, nz);
+      B.v(u * w, y, v * l, nx / nl, 1 / nl, nz / nl, K[0] + (K[2] - K[0]) * (i / N), K[1] + (K[3] - K[1]) * (j / N), tint[0], tint[1], tint[2]);
     }
-    for (let j = 0; j < N; j++) {
-      for (let i = 0; i < N; i++) {
-        const a0 = base + j * (N + 1) + i, b0 = a0 + 1, c0 = a0 + N + 1, d0 = c0 + 1;
-        B.t(a0, c0, b0);
-        B.t(b0, c0, d0);
-      }
+  }
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const a0 = base + j * (N + 1) + i, b0 = a0 + 1, c0 = a0 + N + 1, d0 = c0 + 1;
+      B.t(a0, c0, b0);
+      B.t(b0, c0, d0);
     }
   }
 }
@@ -213,9 +201,8 @@ export const EDGE_SPECIES = {
     variants: 4,
     build(rng, v) {
       const B = new GeoBuilder();
-      const slot = [SLOT.smallDark, SLOT.broadB, SLOT.small, SLOT.deadTwigs][v % 4];
-      const tint = v % 2 ? [0.55, 0.42, 0.24] : [0.44, 0.4, 0.22];
-      leafLitter(B, rng, 0, 0, 0.55 + rng() * 0.35, slot, tint);
+      const k = 0.7 + rng() * 0.25;
+      leafLitter(B, rng, v % 4 === 3 ? 'litterB' : 'litterC', 0.8 + rng() * 0.3, [k * 1.02, k, k * 0.95]);
       return { lods: [{ leaves: B.build() }] };
     },
   },

@@ -104,7 +104,9 @@ export function wornAccessoryGeometry(t, look) {
         for (let i = 0; i < 24; i++) { const a2 = (i / 24) * Math.PI * 2; ring.push([s * ex + Math.cos(a2) * 0.0175, ey0 + Math.sin(a2) * 0.013, z - Math.abs(Math.cos(a2)) * 0.002]); }
         mb.add(tube(ring, 0.0011, 48, 5, true), 0x2a2018, iHead);
         mb.add(tube([[s * (ex + 0.0175), ey0 + 0.003, z - 0.001], [s * 0.07, ey0 + 0.006, z - 0.03], [s * 0.074, ey0 + 0.006, z - 0.07], [s * 0.072, ey0 - 0.008, z - 0.09], [s * 0.066, ey0 - 0.02, z - 0.094]], 0.0011, 20, 5), 0x2a2018, iHead);
-        mb.add(new THREE.SphereGeometry(0.0022, 6, 4).scale(0.5, 1, 1), 0xd8d0c0, iHead, M4(s * 0.0075, ey0 - 0.008, z - 0.006));
+        // nose pads: worn horn teardrops carried by their own bent wires, not loose beads
+        mb.add(tube([[s * (ex - 0.0166), ey0 - 0.0045, z - 0.001], [s * (ex - 0.0195), ey0 - 0.0075, z - 0.0035], [s * 0.0092, ey0 - 0.0075, z - 0.006]], 0.0006, 10, 5), 0x2a2018, iHead);
+        mb.add(lathe([[0.0, -0.0032], [0.0015, -0.0022], [0.0019, -0.0004], [0.0013, 0.0018], [0.0, 0.0028]], 10).scale(0.55, 1, 1), 0x5a4632, iHead, M4(s * 0.0086, ey0 - 0.008, z - 0.007, 0.15, 0, s * 0.35));
       }
       mb.add(tube([[-(ex - 0.0175), ey0 + 0.002, z], [0, ey0 + 0.006, z + 0.003], [ex - 0.0175, ey0 + 0.002, z]], 0.0011, 10, 5), 0x2a2018, iHead);
     }

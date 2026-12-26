@@ -32,6 +32,7 @@ import { bloodFX } from './BloodFX.js';
 import { brushTexture, canvasTexture, glowTexture } from './noiseTex.js';
 import { RENDER_CAPS, captureCaps, crispTexture, crispMaterialTextures } from './caps.js';
 import { installShadowBudget } from './Shadows.js';
+import { setHeadlightBeam } from './ShaderPatches.js';
 import { clamp } from '../core/math.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
@@ -42,7 +43,7 @@ export {
   postfx, sky, lightPool, particles, createVolumetricBeam, silhouetteMaterial, bloodDecalMaterial, GORE_UNIFORM, LIGHT_ACCENTS,
   paintBloodDecal, bloodDecalImage, preloadBloodDecals, whenBloodDecalsReady, bloodDecalTexture, bloodFX,
   brushTexture, canvasTexture, glowTexture,
-  RENDER_CAPS, crispTexture, crispMaterialTextures,
+  RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
 };
 
 const _dir = new THREE.Vector3();

@@ -7,6 +7,7 @@ import { mat, glowMat } from './materials.js';
 import { dancerGeo } from './figures.js';
 import { zebraGeometry, zebraMaterial } from './zebraFigurine.js';
 import { addAsset, hasAsset, assetSize } from './assets.js';
+import { addBuilding, hasBuilding } from './buildings.js';
 import { labelBand } from './print.js';
 import { flowerHead, flowerCard, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
 
@@ -58,8 +59,8 @@ export function forkPlank(k, signMaterial, o = {}) {
 
 // palettes (sRGB hex)
 export const PAL = {
-  chairRed: 0xb02a22, chairBlue: 0x2a4a8a, chairGreen: 0x3a7a4a, chairWhite: 0xd8d2c4, chairPink: 0xd06a7a,
-  sodaRed: 0xb0101a, sodaGreen: 0x2a8a3a, sodaOrange: 0xe0601a,
+  chairRed: 0x8c342c, chairBlue: 0x3a4a6c, chairGreen: 0x4c6854, chairWhite: 0xb0a896, chairPink: 0xa8707a,
+  sodaRed: 0x960c14, sodaGreen: 0x2a6a34, sodaOrange: 0xe0601a,
   jasmine: 0xf2efe0, marigold: 0xf09a1a, rose: 0xb0122a, leafGreen: 0x3a6a2a,
   gold: 0xd8a848, red: 0x9a1a14, black: 0x141414, white: 0xe8e4dc,
 };
@@ -108,13 +109,19 @@ function smoothProfile(prof, n = 40) {
   return [prof[0], ...pts, prof[prof.length - 1]];
 }
 
+const _clearGlass = new THREE.Color(0x4a5048);
 export function bottle(k, o = {}) {
   const kind = o.kind || 'soda';
   // smooth shoulders / neck, 28 sides, real glass for the glass bottles
   const g = G('bottle2:' + kind, () => lathe(smoothProfile(BOTTLE_PROFILES[kind], 44), 28));
   const col = o.color ?? (kind === 'soda' ? PAL.sodaRed : kind === 'beer' ? 0x3a2a10 : kind === 'whisky' ? 0x8a5a1a : kind === 'oil' ? 0xc8a020 : 0xa8c0c0);
   k.at(o.p, o.r, o.s, () => {
-    k.add(mat(kind === 'oil' || kind === 'water' ? 'plastic' : 'glass_bottle'), g, { color: col, w: { grime: 0.3, grimeH: 0.08, vary: 0.2 } });
+    // half-drunk by the sun: clear dusty glass above the liquid line
+    const fill = 0.13 + (Math.abs(Math.sin((o.p?.[0] ?? 0) * 91 + (o.p?.[2] ?? 0) * 57)) * 0.05);
+    k.add(mat(kind === 'oil' || kind === 'water' ? 'plastic' : 'glass_bottle'), g, {
+      color: col, w: { grime: 0.45, grimeH: 0.1, dust: 0.25, vary: 0.25 },
+      colorFn: kind === 'soda' ? (p, nn, c, lp) => { if (lp.y > fill) c.lerp(_clearGlass, 0.86); else c.multiplyScalar(0.55 + 0.45 * Math.min(1, lp.y / 0.08)); } : undefined,
+    });
     // label band
     if (o.label !== false && kind !== 'small') {
       const r0 = BOTTLE_PROFILES[kind][2][0] + 0.0015;
@@ -244,6 +251,15 @@ export function plasticChair(k, o = {}) {
 /** Squat Thai plastic stool (frustum shell with four leg cut-outs). */
 export function plasticStool(k, o = {}) {
   const color = o.color ?? PAL.chairRed;
+  if (hasBuilding('stool')) {
+    // modelled square stool (tools/blender/buildings/small.py), sun-bleached on top, feet dark with floor water
+    const tint = new THREE.Color(color), grey = new THREE.Color(0x8a867c);
+    k.at(o.p, o.r, o.s, () => addBuilding(k, 'stool', { colorFn: (p, n, c, lp) => {
+      const f = lp.y > 0.4 ? 0.22 : 0.06, g = 0.55 + 0.45 * Math.min(1, lp.y / 0.13);
+      c.r *= (tint.r + (grey.r - tint.r) * f) * g; c.g *= (tint.g + (grey.g - tint.g) * f) * g; c.b *= (tint.b + (grey.b - tint.b) * f) * g;
+    } }));
+    return;
+  }
   k.at(o.p, o.r, o.s, () => {
     const g = G('stoolShell', () => {
       const prof = [[0.0, 0.39], [0.155, 0.39]];
@@ -503,10 +519,22 @@ export function zebras(k, o = {}) {
   });
 }
 
-/** Thai dancer figurines in a row. */
+/**
+ * Servant figurines (ตุ๊กตาถวาย) in a row: scanned kneeling / standing statues (CC BY, docs/credits/props.md)
+ * with their old paint and gilding rubbed down, else the sculpted dancer.
+ */
+const FIG_TINT = [0xd8b878, 0xc8a898, 0xb8b4a4, 0xc09060];
 export function dancers(k, o = {}) {
   const n = o.n ?? 2;
   k.at(o.p, o.r, o.s, () => {
+    if (hasAsset('statue_kneel')) {
+      const q = Math.round(Math.abs((o.p?.[0] ?? 0) * 37 + (o.p?.[2] ?? 0) * 23 + (o.size ?? 1) * 7));
+      for (let i = 0; i < n; i++) {
+        const kneel = (q + i) % 3 !== 1;
+        useAsset(k, kneel ? 'statue_kneel' : 'statue_lady', { p: [(i - (n - 1) / 2) * (o.gap ?? 0.07) * 1.5, 0, 0], r: ((q * 7 + i * 5) % 9) * 0.06 - 0.24 }, { fit: { h: (kneel ? 0.17 : 0.23) * (o.size ?? 1) }, color: FIG_TINT[(q + i) % 4], w: { grime: 0.5, grimeH: 0.05, dust: 0.3, moss: 0.2, vary: 0.2 } });
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) k.add(mat('ceramic'), dancerGeo(), { p: [(i - (n - 1) / 2) * (o.gap ?? 0.07), 0, 0], s: o.size ?? 1, w: { grime: 0.25, grimeH: 0.04 } });
   });
 }

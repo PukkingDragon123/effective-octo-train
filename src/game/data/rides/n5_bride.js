@@ -31,6 +31,7 @@ export const RIDE_BRIDE = {
     greet: [P('วันนี้วันแต่งงานของฉันค่ะ', 'Today is my wedding day.', { emotion: 'smile' }), P('ทุกคนรออยู่ที่บ้านเจ้าบ่าว', 'Everyone is waiting at the groom’s house.')],
     destination: [P('บ้านเจ้าบ่าวอยู่ท้ายทุ่ง ทางซ้ายที่ศาลค่ะ', 'His house is past the fields. Left at the shrine.')],
     beats: [
+      { id: 'suea', trigger: { type: 'event', event: 'encounterEnd:sueaSaming' }, lines: [P('มันเรียกเป็นเสียงเจ้าบ่าวด้วยค่ะ… ฉันเกือบขานไปแล้ว', 'It called in my groom’s voice too… I nearly answered.', { tone: 'whisper', emotion: 'sad' })] },
       { id: 'mirror', trigger: { type: 'progress', at: 0.2 }, lines: [P('อย่าหันมานะคะ ดูในกระจกก็พอ', 'Don’t turn round. The mirror is enough.', { tone: 'whisper' })] },
       {
         id: 'morning', essential: true, trigger: { type: 'progress', at: 0.4 },

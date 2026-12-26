@@ -21,7 +21,7 @@ export const RIDE_CHUEN = {
     smell: 'latex',
   },
   specialRules: [{ rule: 'r3', lookBack: 'warn', note: 'He sits in front: nothing behind but empty seats.' }],
-  encounters: [{ id: 'treeWatcher', at: 0.55, optional: true }],
+  encounters: [] /* its monster: data/monsters.js */,
   deathOnWrong: 'giantHand',
   memoryHooks: [],
   pacing: { cruiseKmh: 45, minSeconds: 390, stretch: 'fog' },
@@ -45,6 +45,7 @@ export const RIDE_CHUEN = {
     ],
     destination: [P('ไปสวนยางนะ ตีสามต้องเริ่มกรีดแล้ว', 'The rubber trees. I start tapping at three.')],
     beats: [
+      { id: 'tani', trigger: { type: 'event', event: 'encounterEnd:nangTani' }, lines: [P('ลุงไม่เห็นอะไรนะ ไม่เห็นอะไรทั้งนั้น', 'I saw nothing. Nothing at all.', { tone: 'whisper' }), P('ป่ากล้วยตรงนั้นน่ะ ลุงเดินอ้อมทุกคืนแหละ', 'That banana grove… I walk the long way round it every night.')] },
       { id: 'torch', trigger: { type: 'progress', at: 0.18 }, lines: [P('ไฟฉายลุงดับอีกแล้ว ถ่านใหม่แท้ ๆ', 'My torch died again. New batteries, too.'), P('ในสวนยางน่ะ ไฟฉายดับบ่อยกว่าที่อื่น', 'In the plantation torches die more than anywhere.')] },
       {
         id: 'woman', essential: true, trigger: { type: 'progress', at: 0.36 },

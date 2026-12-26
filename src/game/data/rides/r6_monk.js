@@ -31,7 +31,6 @@ export const RIDE_MONK = {
     { rule: 'r3', lookBack: 'warn' },
   ],
   encounters: [
-    { id: 'krahang', at: 0.28 },
     { id: 'meter444', at: 0.44 }, // outcome 'monkAboard': no voice, no count
     { id: 'monkBlessing', at: 0.62 },
   ],
@@ -65,6 +64,7 @@ export const RIDE_MONK = {
       P('เช้านี้อาตมาจะไปบิณฑบาตที่นั่น', "I'll go on my alms round there at dawn."),
     ],
     beats: [
+      { id: 'kongKoi', trigger: { type: 'event', event: 'encounterEnd:kongKoi' }, lines: [P('ประตูล็อกไว้ก็พอแล้วโยม เขาก็แค่หิว', 'A locked door is enough, layman. It is only hungry.'), P('ตอนอาตมาเดินธุดงค์ เขากระโดดตามมาทั้งคืนเลย', 'On my wanderings one hopped along behind me all night long.', { emotion: 'smile' })] },
       {
         id: 'radioRequest',
         trigger: { type: 'progress', at: 0.17 },
@@ -104,14 +104,6 @@ export const RIDE_MONK = {
         trigger: { type: 'time', seconds: 45 },
         if: { taxi: { radioOn: false } },
         lines: [P('ไม่เปิดก็ไม่เป็นไร... อาตมาเทศน์เองก็ได้', 'No radio? Never mind... I can preach myself.', { emotion: 'smile', action: 'laugh' })],
-      },
-      {
-        id: 'krahang',
-        trigger: { type: 'event', event: 'encounter:krahang' },
-        lines: [
-          P('อ้อ กระหัง... ไม่ต้องกลัวนะโยม', "Ah, a krahang... don't be afraid, layman."),
-          P('เขาก็แค่หลงทาง เหมือนพวกเรานั่นแหละ', "He's only lost. Like the rest of us."),
-        ],
       },
       {
         id: 'heavyHeart',

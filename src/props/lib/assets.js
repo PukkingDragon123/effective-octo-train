@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { paintedMaterial } from '../../render/index.js';
+import { loadBuildings } from './buildings.js';
 
 /**
  * Model list: id -> { tint (greyscale the albedo so the vertex colour sets the hue), grade
@@ -102,6 +103,17 @@ export const PROP_ASSETS = {
   propane_torch: { path: 'polyhaven/propane_torch.glb', shadows: false },
 };
 
+// models that travel together in buildings/clutter.glb (lib/buildings.js)
+const PACKED = {
+  wooden_broom: { shadows: false },
+  zebra_statue: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
+  naga_hood: { brush: 0.25, grade: 'saturate(0.55) brightness(0.95)' },
+  statue_kneel: { brush: 0.25, grade: 'sepia(0.35) saturate(1.1) brightness(1.35)' },
+  statue_lady: { brush: 0.25, grade: 'sepia(0.3) brightness(0.78)' },
+  statue_buddha: { brush: 0.25, grade: 'saturate(0.7) brightness(1.25)' },
+  zebra_statue_lo: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
+};
+
 const ready = new Map(); // id -> { parts:[{geo, mat}], size: Vector3 }
 const failed = new Set();
 let loading = null;
@@ -174,7 +186,7 @@ function floatGeometry(src, matrix) {
 }
 
 function prepare(id, gltf) {
-  const def = PROP_ASSETS[id] || {};
+  const def = PROP_ASSETS[id] || PACKED[id] || {};
   const parts = [];
   const matCache = new Map();
   gltf.scene.updateMatrixWorld(true);
@@ -331,7 +343,9 @@ export function loadPropAssets(opts = {}) {
   const all = Object.keys(PROP_ASSETS);
   const early = all.filter((id) => !LATE.has(id));
   const late = all.filter((id) => LATE.has(id));
-  loading = loadIds(early, base, opts.onProgress).then(() => propAssetsStatus());
+  // the modelled buildings (+ their furniture) come with the boot set
+  const built = loadBuildings((id, scene) => prepare(id, { scene }), base + 'buildings/').catch((e) => console.warn('[props] buildings failed', e?.message || e));
+  loading = Promise.all([loadIds(early, base, opts.onProgress), built]).then(() => propAssetsStatus());
   lateLoading = loading.then(() => loadIds(late, base)).then(() => propAssetsStatus());
   return loading;
 }

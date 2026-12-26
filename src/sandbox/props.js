@@ -199,6 +199,7 @@ export default async function ({ engine, cameraRig, params }) {
     const s = new THREE.SpotLight(0xfff0d8, 2500 * fill * Math.min(1, (dd / 22) ** 2), 70, 0.6, 0.55, 2);
     s.position.copy(hl);
     s.target.position.copy(look);
+    s.userData.fill = true;
     s.castShadow = params.get('shadows') !== '0';
     s.shadow.mapSize.set(1024, 1024);
     s.shadow.bias = -0.0005;
@@ -209,5 +210,39 @@ export default async function ({ engine, cameraRig, params }) {
     GLOBAL_UNIFORMS.uHeadlightOn.value = 1;
   }
   engine.onUpdate((dt) => P.updateCloth(dt));
-  window.__props = { placed, P, ITEMS };
+
+  // several views in one page load (tools/shot.mjs --shots=N --eval / --evalEach):
+  //   __props.show('garage', 'dist=5&yaw=20&eye=1&fill=0')
+  const roadMesh = scene.children.find((o) => o.material === roadMat) || null;
+  let spot = null;
+  function show(name, qs = '') {
+    const it = ITEMS[name];
+    const q = new URLSearchParams(qs);
+    if (!placed.length || placed[0].name !== name) {
+      for (const p of placed.splice(0)) P.disposeProp(p.r);
+      addItem(name, 0, 0, 0);
+      P.addPropLights(placed[0].r, lightPool);
+    }
+    const v = { ...it.view };
+    const n = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+    const d = n('dist', v.dist), y = n('yaw', v.yaw) * (Math.PI / 180);
+    const t = V(n('tx', v.tx ?? 0), n('ty', v.ty ?? 1), n('tz', v.tz ?? 0));
+    const c = V(t.x + Math.sin(y) * d, q.get('eye') === '1' ? 1.6 : n('h', v.h ?? 1.6), t.z + Math.cos(y) * d);
+    cameraRig.cinematic({ position: c, lookAt: t, cut: true, fov: n('fov', 60) });
+    ground.position.y = it.groundY ?? -0.02;
+    if (roadMesh) roadMesh.visible = (it.road || 'front') === road;
+    if (spot) scene.remove(spot, spot.target);
+    scene.traverse((o) => { if (o.isSpotLight && o.userData.fill) o.visible = false; });
+    const f = n('fill', 1);
+    spot = new THREE.SpotLight(0xfff0d8, 2500 * f * Math.min(1, (d / 22) ** 2), 70, 0.6, 0.55, 2);
+    spot.position.copy(c).add(V(0, -0.7, 0));
+    spot.target.position.set(t.x, Math.min(t.y, spot.position.y), t.z);
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.bias = -0.0005;
+    spot.shadow.camera.near = 0.3;
+    scene.add(spot, spot.target);
+    return placed[0].r;
+  }
+  window.__props = { placed, P, ITEMS, show };
 }

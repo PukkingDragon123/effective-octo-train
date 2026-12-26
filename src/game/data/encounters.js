@@ -32,24 +32,32 @@
 // owns the talking (its options set flags.ruleBreak, see RULE_BREAKS) and the encounter only stages,
 // whispers and resolves outcomes. Thai-first: most encounters say nothing at all on screen.
 
+import { MONSTERS, MONSTER_NIGHT, MONSTER_ORDER } from './monsters.js';
+
 const V = (th, en, x = {}) => ({ who: 'voice', th, en, tone: 'ghost', ...x });
 const W = (th, en) => ({ who: 'voice', th, en, tone: 'whisper' });
 const S = (who, th, en, x = {}) => ({ who, th, en, ...x });
 
+/** The seven monsters: started only by encounters/MonsterNight.js (data/monsters.js says where and when). */
+const FACTORY = { nangTani: 'createNangTani', pret: 'createPret', yaiSpeed: 'createYaiSpeed', krasue: 'createKrasue', kongKoi: 'createKongKoi', khwaiThanu: 'createKhwaiThanu', sueaSaming: 'createSueaSaming' };
+const monster = (id) => {
+  const m = MONSTERS[id];
+  const ride = Object.keys(MONSTER_NIGHT).find((k) => MONSTER_NIGHT[k].id === id);
+  return {
+    id, nameTH: m.nameTH, nameEN: m.nameEN, kind: 'folklore', ownScare: true, monster: true,
+    hours: [21, 30], where: 'ride:' + ride, gazeMode: 'any', cooldownSec: 0, chance: 0, durationSec: [30, 60], creature: FACTORY[id],
+    staging: `${m.rule.en} Tell (sound first), silhouette, pressure while the wrong thing is done, an exit of its own when it is done right.`,
+  };
+};
+
 export const ENCOUNTERS = {
+  ...Object.fromEntries(MONSTER_ORDER.map((id) => [id, monster(id)])),
   // ---------------------------------------------------------------- dread 21–23
   treeWatcher: {
     id: 'treeWatcher', nameTH: 'คนยืนในป่า', nameEN: 'Tree Watcher', kind: 'scare',
     hours: [21, 23], where: ['freeDrive', 'ride:sri'], gazeMode: 'sideWindow',
     cooldownSec: 150, chance: 0.35, durationSec: [6, 14], creature: 'createWindowGhost', respectSoftens: true,
     staging: 'Pale figure 8–15 m off the road between trunks, visible only through a side window. When looked at directly (>0.4 s) it is gone; reappears 60–90 m ahead on the same side.',
-  },
-  womanRunning: {
-    id: 'womanRunning', nameTH: 'ผู้หญิงวิ่งข้างรถ', nameEN: 'Woman Running Beside the Car', kind: 'scare',
-    hours: [21, 23], where: 'freeDrive', gazeMode: 'mirrorOnly',
-    cooldownSec: 240, chance: 0.2, durationSec: [8, 12], creature: 'createWindowGhost', amuletRepels: true,
-    whispers: [W('รอด้วย...', 'Wait for me...'), W('ช้าหน่อย...', 'Slow down...')],
-    staging: 'First only in the left side mirror, keeping pace at any speed; then through the side window. Her neck turns toward the driver while her body keeps running.',
   },
   salaShadows: {
     id: 'salaShadows', nameTH: 'เงาหลังศาลา', nameEN: 'Shadows Behind the Sala', kind: 'scare',
@@ -108,35 +116,6 @@ export const ENCOUNTERS = {
     hours: [22, 25], where: ['freeDrive', 'ride:piak'], gazeMode: 'any',
     cooldownSec: 400, chance: 0.25, durationSec: [6, 10], creature: 'createWireCrawler',
     staging: 'Long-limbed thing crawling along the sagging wires overhead, lit in pulses by flickering streetlights; the wires bounce. Visible through the top of the windshield.',
-  },
-  roofCrawler: {
-    id: 'roofCrawler', nameTH: 'อะไรอยู่บนหลังคา', nameEN: 'Roof Crawler', kind: 'scare',
-    hours: [22, 26], where: 'freeDrive', gazeMode: 'any',
-    cooldownSec: 500, chance: 0.18, durationSec: [5, 9], amuletRepels: true,
-    staging: 'Dents and thumps on the roof, the headliner bulges, a shadow crosses the windshield top edge; a hand slaps the windshield once, then it leaps into the trees.',
-  },
-  somethingEnormous: {
-    id: 'somethingEnormous', nameTH: 'ร่างยักษ์ในป่า', nameEN: 'Something Enormous', kind: 'folklore',
-    hours: [23, 25], where: ['freeDrive', 'ride:piak', 'ride:boyM'], gazeMode: 'any',
-    cooldownSec: 900, chance: 0.15, durationSec: [5, 8], creature: 'createForestGiant',
-    staging: 'A vast silhouette moves between the trunks 40–80 m away, lit for a moment by a streetlight. The ground thuds faintly; the amulet warms.',
-  },
-  yaiSpeed: {
-    id: 'yaiSpeed', nameTH: 'ยายสปีด', nameEN: 'Yai Speed', kind: 'folklore',
-    hours: [23, 25], where: ['freeDrive', 'ride:piak'], gazeMode: 'any',
-    cooldownSec: 600, chance: 0.3, durationSec: [10, 18], creature: 'createYaiSpeed', amuletRepels: true, respectSoftens: true,
-    whispers: [V('หึ หึ หึ...', 'Heh heh heh...')],
-    outcomes: {
-      slowed: { lines: [], result: 'safe' },
-      raced: { lines: [V('แข่งกับยายเหรอ...', 'Racing Granny, are we...')], result: 'scare:hood' },
-    },
-    staging: 'An old woman sprints alongside at any speed with an impossible gait, overtakes, turns her head 180° while running. Slow down (<35 km/h) and she passes. Stare + accelerate and she lands on the hood (scare, crack in the glass); holding the amulet throws her off.',
-  },
-  krasue: {
-    id: 'krasue', nameTH: 'กระสือ', nameEN: 'Krasue', kind: 'folklore',
-    hours: [24, 26], where: ['nearLandmark:bananaGrove', 'ride:boyM', 'ride:nuan'], gazeMode: 'any',
-    cooldownSec: 600, chance: 0.6, durationSec: [8, 14], creature: 'createKrasue',
-    staging: 'A floating woman\'s head with glowing entrails drifts through the banana trees, green-gold light on the leaves. It notices the car, then loses interest.',
   },
   krahang: {
     id: 'krahang', nameTH: 'กระหัง', nameEN: 'Krahang', kind: 'folklore',

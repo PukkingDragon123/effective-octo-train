@@ -3865,5 +3865,227 @@
    }
   ],
   "notes": "Voice bank (teenage girl (used for the child voices)): syllable-grain atlas for the gibberish voice, loaded by src/audio/VoiceBanks.js (not a playable sound; .mp3 fallback and .json grain index alongside)."
+ },
+ "tiger_roar": {
+  "files": [
+   "animal/tiger_roar.mp3"
+  ],
+  "loop": false,
+  "gain": 1.0,
+  "category": "animal",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/videog/sounds/149190/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 149190.wav)",
+    "author": "videog",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "tiger roar"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "notes": "Tiger: a growl that breaks into one loud close roar."
+ },
+ "tiger_growl": {
+  "files": [
+   "animal/tiger_growl.mp3"
+  ],
+  "loop": false,
+  "gain": 0.9,
+  "category": "animal",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/videog/sounds/149190/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 149190.wav)",
+    "author": "videog",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "tiger roar"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "notes": "Tiger: low close growl, falling away."
+ },
+ "tiger_call": {
+  "files": [
+   "animal/tiger_call.mp3"
+  ],
+  "loop": false,
+  "gain": 0.9,
+  "category": "animal",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/jeremywen/sounds/347258/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 347258.wav)",
+    "author": "jeremywen",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "tiger roards at zoo - edit.wav"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "notes": "Tiger: the long moaning call that carries through a forest."
+ },
+ "buffalo_bellow": {
+  "files": [
+   "animal/buffalo_bellow_1.mp3",
+   "animal/buffalo_bellow_2.mp3"
+  ],
+  "loop": false,
+  "gain": 1.0,
+  "category": "animal",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/confusion_music/sounds/103423/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 103423.wav)",
+    "author": "confusion_music",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "bull 1 (B).wav"
+   },
+   {
+    "source": "https://freesound.org/people/confusion_music/sounds/103428/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 103428.wav)",
+    "author": "confusion_music",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "bull 6 (C).wav"
+   }
+  ],
+  "fileCredit": [
+   0,
+   1
+  ],
+  "notes": "Bull bellowing, pitched down for a big water buffalo."
+ },
+ "bamboo_creak": {
+  "files": [
+   "foley/bamboo_creak_1.mp3",
+   "foley/bamboo_creak_2.mp3"
+  ],
+  "loop": false,
+  "gain": 0.8,
+  "category": "foley",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/rightpurdy/sounds/159645/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 159645.wav)",
+    "author": "rightpurdy",
+    "license": "CC0 1.0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "title": "CHAIR,_WOODEN_SQUEAKS2.wav"
+   }
+  ],
+  "fileCredit": [
+   0,
+   0
+  ],
+  "notes": "Old dry wood creaking, slowed down: bamboo ribs under strain."
+ },
+ "hooves_run": {
+  "files": [
+   "animal/hooves_run.mp3"
+  ],
+  "loop": true,
+  "gain": 1.0,
+  "category": "animal",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/n_audioman/sounds/321943/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 321943.wav)",
+    "author": "n_audioman",
+    "license": "CC BY 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by/3.0/",
+    "title": "Horse Gallop & Stop In Dirt.wav"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "loopSamples": [
+   118313
+  ],
+  "notes": "Heavy hooves galloping on dirt."
+ },
+ "lullaby_hum": {
+  "files": [
+   "horror/lullaby_hum.mp3"
+  ],
+  "loop": true,
+  "gain": 0.8,
+  "category": "horror",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/PSsoundproject/sounds/183565/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 183565.wav)",
+    "author": "PSsoundproject",
+    "license": "CC0 1.0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "title": "woman humming"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "loopSamples": [
+   810666
+  ],
+  "notes": "A woman humming (her own nondescript tune)."
+ },
+ "barefoot_run": {
+  "files": [
+   "foley/barefoot_run.mp3"
+  ],
+  "loop": true,
+  "gain": 0.9,
+  "category": "foley",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/SpliceSound/sounds/369639/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 369639.wav)",
+    "author": "SpliceSound",
+    "license": "CC0 1.0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "title": "01-29 Footsteps, Wood, Barefoot, Running 1.wav"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "loopSamples": [
+   422442
+  ],
+  "notes": "Bare feet running."
+ },
+ "wet_squelch": {
+  "files": [
+   "horror/wet_squelch.mp3"
+  ],
+  "loop": true,
+  "gain": 0.8,
+  "category": "horror",
+  "credits": [
+   {
+    "source": "https://freesound.org/people/niittymaa/sounds/365844/",
+    "file": "https://huggingface.co/datasets/Fhrozen/FSD50k (FSD50K clip 365844.wav)",
+    "author": "niittymaa",
+    "license": "CC0 1.0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+    "title": "Eat_Slime_01.wav"
+   }
+  ],
+  "fileCredit": [
+   0
+  ],
+  "loopSamples": [
+   241577
+  ],
+  "notes": "Something wet and soft, moving."
  }
 }

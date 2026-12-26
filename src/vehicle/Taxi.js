@@ -536,7 +536,9 @@ export class Taxi {
    * The rear-view mirror, bigger and nearer: housing and glass scaled 1.4× about their centre and
    * moved toward the driver (RHD: +X) and back toward his eye, so it reads from the driver's seat.
    */
+  /** Procedural fallback only: the GLB's glass-mounted mirror already has its real size and place. */
   _enlargeRearMirror() {
+    if (this.model === 'glb') return;
     try {
       const rv = this.parts.rearview, mount = this.parts.rearviewMount;
       const ref = rv || mount;
@@ -607,7 +609,7 @@ export class Taxi {
     // a gentle assist: something solid right ahead at low speed -> it eases the brake on (never past half)
     if (sim.v > 1.5 && sim.v < 9 && brk < 0.45) {
       const probe = _probe.copy(sim.pos).addScaledVector(sim.forward, 2.3 + sim.v * 0.45);
-      const res = colliders.resolve(probe, 0.5);
+      const res = colliders.resolve(probe, 0.5, probe.y, true);
       if (res && res.isVector3 && Math.abs(res.x - probe.x) + Math.abs(res.z - probe.z) > 1e-3) brk = Math.max(brk, 0.45);
     }
     // pickup assist: near a waiting passenger it eases in to the kerb beside them; any throttle overrides

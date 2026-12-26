@@ -348,7 +348,17 @@ export default async function ({ params, saves }) {
       const keys = Object.keys(PN);
       const pick = notesLevel >= 2 ? keys : notesLevel === 1 ? ['r3', 'r5', 'r7', 'p:sri', 'p:womanWhite'] : [];
       const annotations = Object.fromEntries(pick.map((k) => [k, PN[k]]));
+      // ?n=3|8|14|23: how many rules Ah Kong has given him so far (the game's own order)
+      const D = await import('../game/data/index.js');
+      const mons = [...(await import('../game/data/monsters.js')).MONSTER_RULES];
+      const n = Number(params.get('n') || 0);
+      const by = (id) => D.RULES.find((r) => r.id === id);
+      const list = [by('r1'), by('r2'), by('r3')];
+      const rest = D.RULES.filter((r) => !list.includes(r));
+      while (rest.length || mons.length) { if (mons.length) list.push(mons.shift()); if (rest.length) list.push(rest.shift()); if (rest.length) list.push(rest.shift()); }
       ui.drawRulesPaper(c.getContext('2d'), 1024, 1408, {
+        rules: n ? list.slice(0, n) : undefined,
+        fit: params.get('fit') ? list.slice(0, Number(params.get('fit'))) : undefined, // room kept for lines about to be written
         hiddenLine: params.get('hidden') === '1',
         revealed: notesLevel ? ['r1', 'r3', 'r5', 'r6', 'r7'] : [],
         annotations,
@@ -356,7 +366,7 @@ export default async function ({ params, saves }) {
       console.log('[ui sandbox] rules paper drawn in', Math.round(performance.now() - t0), 'ms');
       window.__paperMs = Math.round(performance.now() - t0);
       c.style.cssText = full
-        ? 'position:fixed;left:0;top:0;width:1024px;height:1408px;z-index:5;'
+        ? 'position:fixed;left:0;top:0;width:1024px;height:1408px;z-index:9999;'
         : 'position:fixed;left:50%;top:50%;height:94vh;transform:translate(-50%,-50%) rotate(-2.2deg);z-index:5;filter:drop-shadow(0 18px 30px rgba(0,0,0,.65));';
       document.body.appendChild(c);
       break;

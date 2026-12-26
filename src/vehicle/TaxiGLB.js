@@ -398,6 +398,9 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
   for (const [kind, names] of Object.entries({ speed: ['gauge_speedo', 'gauge_speed', 'gauge_face_speedo'], tacho: ['gauge_tacho', 'gauge_face_tacho'], fuel: ['gauge_fuel', 'gauge_face_fuel'], temp: ['gauge_temp', 'gauge_face_temp'] })) {
     for (const nm of names) if (skin(nm, parts.im.gauges[kind])) break;
   }
+  // the cluster lens would veil the dials in the night grade: real cluster glass is all but invisible
+  const clusterGlass = N('cluster_glass');
+  if (clusterGlass) clusterGlass.visible = false;
   const plate = sharedMaterials().plate;
   skin('plate_front', plate);
   skin('plate_rear', plate);

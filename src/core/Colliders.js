@@ -34,6 +34,7 @@ class Colliders {
     const e = {
       type: 'b', x, z, hx, hz, cos: Math.cos(yaw), sin: Math.sin(yaw),
       yMin: opts.yMin ?? -Infinity, yMax: opts.yMax ?? Infinity, tag: opts.tag || '',
+      rail: !!opts.rail, // guardrail: vehicles skip it, src/vehicle/rails.js is their wall
     };
     this.boxes.push(e);
     this._insert(e, x, z, Math.hypot(hx, hz));
@@ -58,8 +59,9 @@ class Colliders {
   removeTag(tag) {
     for (const e of [...this.circles, ...this.boxes]) if (e.tag === tag) this.remove(e);
   }
-  /** Push a walker (circle radius r at pos, feet height y) out of all colliders. Mutates & returns pos. */
-  resolve(pos, r = 0.3, y = pos.y) {
+  /** Push a walker (circle radius r at pos, feet height y) out of all colliders. Mutates & returns pos.
+   *  skipRails: for vehicles, which hit guardrails through src/vehicle/rails.js instead. */
+  resolve(pos, r = 0.3, y = pos.y, skipRails = false) {
     const c = this.cell;
     const ix = Math.floor(pos.x / c), iz = Math.floor(pos.z / c);
     const seen = new Set();
@@ -70,6 +72,7 @@ class Colliders {
         for (const e of list) {
           if (seen.has(e)) continue;
           seen.add(e);
+          if (skipRails && e.rail) continue;
           if (y + 1.6 < e.yMin || y + 0.3 > e.yMax) continue;
           if (e.type === 'c') {
             const ddx = pos.x - e.x, ddz = pos.z - e.z;

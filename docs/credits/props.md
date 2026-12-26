@@ -70,3 +70,42 @@ was rejected because its texture carries a brand-like label.
 | Handsaw Wood (`handsaw_wood`) | https://polyhaven.com/a/handsaw_wood | Konrad Szałankiewicz | CC0 |
 | Metal Tool Chest (`metal_tool_chest`) | https://polyhaven.com/a/metal_tool_chest | Yann Kervran, John Hutcheson | CC0 |
 | Oil Tin (`oil_tin`) | https://polyhaven.com/a/oil_tin | Niklas | CC0 |
+
+## Buildings and shrines (`public/assets/props/buildings/`)
+
+Geometry (`buildings.glb`) is original, modelled with the scripts in `tools/blender/buildings/`.
+`materials.glb` packs these photo sets (cropped, re-graded, combined; the worn-gilding set mixes the
+Rusty Metal 04 scan's own wear pattern into gold leaf over red lacquer):
+
+| photo set | source | author(s) | licence |
+|---|---|---|---|
+| Worn Plaster Wall | https://polyhaven.com/a/worn_plaster_wall | Dimitrios Savva | CC0 |
+| Blue Plaster Weathered | https://polyhaven.com/a/blue_plaster_weathered | Amal Kumar | CC0 |
+| Worn Mossy Plasterwall | https://polyhaven.com/a/worn_mossy_plasterwall | Amal Kumar | CC0 |
+| Damaged Plaster | https://polyhaven.com/a/damaged_plaster | Amal Kumar | CC0 |
+| Concrete Floor Damaged 01 | https://polyhaven.com/a/concrete_floor_damaged_01 | Rob Tuytel | CC0 |
+| Dirty Concrete | https://polyhaven.com/a/dirty_concrete | Rob Tuytel | CC0 |
+| Weathered Brown Planks | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| Worn Planks | https://polyhaven.com/a/worn_planks | Dimitrios Savva | CC0 |
+| Clay Roof Tiles 03 | https://polyhaven.com/a/clay_roof_tiles_03 | Amal Kumar | CC0 |
+| Rusty Metal 04 | https://polyhaven.com/a/rusty_metal_04 | Amal Kumar | CC0 |
+| Metal041B (galvanised, rusted) | https://ambientcg.com/view?id=Metal041B | ambientCG (Lennart Demes) | CC0 |
+| Leaking 001, 003, 004, 006, 007, 008, 010A (water stains) | https://ambientcg.com/list?q=leaking | ambientCG (Lennart Demes) | CC0 |
+
+`clutter.glb` packs these models (decimated, textures reduced):
+
+| model | source | author | licence |
+|---|---|---|---|
+| Old Military Compressor | https://polyhaven.com/a/old_military_compressor | Brian Speight | CC0 |
+| Old Drill Press | https://polyhaven.com/a/old_drill_press | Harsh Vardhan Singh | CC0 |
+| Portable Welding Cart | https://polyhaven.com/a/portable_welding_cart | Georgii Gorbunov | CC0 |
+| Wooden Ladder | https://polyhaven.com/a/wooden_ladder | Miroslav Turura | CC0 |
+| Wooden Broom | https://polyhaven.com/a/wooden_broom | Balen | CC0 |
+| Rusted Wheel Rim 02 | https://polyhaven.com/a/rusted_wheel_rim_02 | John Hutcheson | CC0 |
+| Planter Pot Clay | https://polyhaven.com/a/planter_pot_clay | Amal Kumar | CC0 |
+| Old Engine (diesel on the garage floor) | https://sketchfab.com/3d-models/c9130ed48cee420186e06b83c4c880af | TraianDumbrava | CC BY 4.0 (decimated, re-graded) |
+| Plain Zebra (shrine zebra figures) | https://sketchfab.com/3d-models/ff2875fb1a5b4771805a5fd35c8fe7bb | GentryHS EAST, modelled by Jeffery Lopez | CC BY 4.0 (decimated, re-graded as painted plaster) |
+| Thai Buddha miniature (kneeling devotee, spirit-house servants) | https://sketchfab.com/3d-models/108c23f4da0447268e0a7e15732e536b | Jonas Schramme | CC BY 4.0 (one of the two copies, decimated, re-graded) |
+| Thai Female Sandstone Sculpture (standing servant) | https://sketchfab.com/3d-models/85a7ec2cc3f844d9bb02c5dae0f29b70 | Casper | CC BY 4.0 (decimated, re-graded) |
+| 10th C CE Thai Seated Buddha (ruined temple) | https://sketchfab.com/3d-models/2d214e38f3bf4735a6757ea8cef3ae48 | Minneapolis Institute of Art | CC0 (decimated, re-graded) |
+| Pont Khmer (details), a photogrammetry scan of a naga balustrade head | https://sketchfab.com/3d-models/3234244c7aac4e6ea7b0b9763140a1be | Minuit | CC BY 4.0 (decimated, re-graded) |

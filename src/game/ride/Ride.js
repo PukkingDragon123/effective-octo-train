@@ -228,6 +228,7 @@ export class Ride {
   _pump() {
     if (this.playing || !this.queue.length || !g.dialogue.idle) return;
     if (g.qte?.active && g.qte.active.kind !== 'still') return; // nobody chats through a struggle
+    if (g.monster) return; // ...nor while one of the seven is at the car
     const item = this.queue.shift();
     this.playing = item;
     this._silence = 0;
@@ -364,6 +365,7 @@ export class Ride {
   }
 
   _encountersUpdate() {
+    if (g.monster || (g.monsterEnd ?? -1e9) > g.engine.time - 20) return; // one thing at a time
     for (const e of this.encs) {
       if (e.fired || this.progress < e.at) continue;
       e.fired = true;

@@ -31,9 +31,7 @@ export const RIDE_BOY_M = {
     { rule: 'r3', lookBack: 'warn', note: 'Turning round shows an empty seat; soft line, no death.' },
   ],
   encounters: [
-    { id: 'krasue', at: 0.18 },
     { id: 'radioSelfOn', at: 0.23 },
-    { id: 'somethingEnormous', at: 0.5, optional: true },
     { id: 'extraPassenger', at: 0.59 },
     { id: 'twistedNeckReflection', at: 0.9, optional: true }, // or as the rule-6 escalation
   ],
@@ -74,11 +72,6 @@ export const RIDE_BOY_M = {
       hail: { 1: [P('พี่ครับ... รอผมด้วย', 'Mister... wait for me.', { tone: 'whisper' })] },
     },
     beats: [
-      {
-        id: 'krasue',
-        trigger: { type: 'event', event: 'encounter:krasue' },
-        lines: [P('พี่ครับ มีไฟลอยอยู่ตรงต้นกล้วยแน่ะ... สวยจัง', "Mister, there's a light floating by the banana trees... pretty.", { emotion: 'surprise' })],
-      },
       {
         id: 'radioSelfOn',
         trigger: { type: 'event', event: 'encounter:radioSelfOn' },

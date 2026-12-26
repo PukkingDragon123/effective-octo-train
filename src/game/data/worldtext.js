@@ -81,6 +81,12 @@ export const DEATH_CARDS = {
   offRoad: { th: 'ถนนสายนี้ไม่ปล่อยคนที่ออกนอกทาง', en: 'This road keeps whoever leaves it.', rule: null, respawn: true },
   procession: { th: 'ขบวนศพไม่หยุดให้ใคร คนเป็นต้องหยุดให้เขา', en: 'A funeral stops for no one. The living stop for it.', rule: 'r12' },
   pret: { th: 'อย่าเงยหน้ามองสิ่งที่หิวมาตลอดชาติ', en: 'Never look up at what has been hungry for a lifetime.', rule: 'r12' },
+  // the seven monsters
+  nangTani: { th: 'คุณไม่ได้ไหว้เธอ', en: 'You did not wai to her.', rule: null },
+  krasue: { th: 'มันเห็นไฟของคุณ', en: 'It saw your lights.', rule: null },
+  kongKoi: { th: 'คุณไม่ได้ล็อกประตู', en: 'You left a door unlocked.', rule: null },
+  khwaiThanu: { th: 'คุณหลบไม่พ้น', en: 'You did not swerve in time.', rule: null },
+  sueaSaming: { th: 'มันเข้ามาตอนที่มืด', en: 'It came in the dark.', rule: null },
   flood: { th: 'น้ำที่ท่วมถนนคืนนี้ มีมือรออยู่ข้างใต้', en: 'Tonight the flood on the road has hands beneath it.', rule: 'r10' },
 };
 

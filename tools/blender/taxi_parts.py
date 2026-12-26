@@ -920,12 +920,12 @@ class Parts:
             path = []
             for x in xs_:
                 z = tb.T_roof(x, y) + 0.03 if abs(x) < 0.55 else tb.T_roof(min(abs(x), 0.6), y) + 0.03 - (abs(x) - 0.55) * 0.25
-                path.append((x, y, max(z, 1.27)))
+                path.append((x, y, max(z, 1.27 + tb.RISE)))
             bar = sweep('rack_bar', np.array(path), rrect_profile(0.028, 0.02, 0.004, 2), cap=True,
                         normals=np.tile(np.array([0, 0, 1.0]), (30, 1)))
             rack.append(bar)
             for sx in (-1, 1):
-                loc, n = E.surf_x(y, 1.284, sx)
+                loc, n = E.surf_x(y, tb.RAIL_Z + 0.001, sx)
                 if loc is None:
                     continue
                 cl = box('clamp', (0.03, 0.05, 0.05), center=(loc[0] + sx * 0.004, y, loc[2] + 0.012), bevel_w=0.003)
