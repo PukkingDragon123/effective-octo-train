@@ -28,6 +28,15 @@ export function dropOff(side) {
   return { id, s: Math.max(20, Math.min(L - 10, s)), lm };
 }
 
+/** The money changes hands (src/game/economy). It may show its own scene, but it can never hold up the ride. */
+async function takeFare(ride, how) {
+  try {
+    await Promise.race([g.economy.takeFare(ride, { how }), wait(15)]);
+  } catch (e) {
+    console.error('[fork] fare', e);
+  }
+}
+
 export async function resolveFork(ride, side) {
   const data = ride.data;
   const alive = () => ride.alive;
@@ -133,8 +142,12 @@ export async function resolveFork(ride, side) {
     } catch (e) {
       /* ignore */
     }
-    g.audio?.play?.(pay?.type === 'coins' ? 'coins' : 'paper_rustle', { object: p.humanoid.root, volume: 0.7 });
-    await wait(1.2);
+    if (g.economy) await takeFare(ride, 'hand');
+    else {
+      g.audio?.play?.(pay?.type === 'coins' ? 'coins' : 'paper_rustle', { object: p.humanoid.root, volume: 0.7 });
+      await wait(1.2);
+    }
+    if (!alive()) return 'dead';
   }
   // the fare is settled: meter off, the ว่าง lamp lights again
   if (t.state.meterOn) t.setControl('meter', false);
@@ -151,8 +164,9 @@ export async function resolveFork(ride, side) {
     if (data.id === 'boyM') t.setInteriorBlood(p.seatId, 0.2);
     g.audio?.play?.(pay?.type === 'leaves' ? 'paper_rustle' : 'paper_rustle', { object: t.seats[p.seatId], volume: 0.4 });
     g.audio?.play?.('wind_chime', { position: to, volume: 0.35 });
+    if (g.economy) await takeFare(ride, 'seat');
   }
-  if (pay?.note) {
+  if (pay?.note && !g.economy) { // (with the wallet the thought comes when Ton looks at the money)
     await wait(human ? 0.6 : 2.2);
     if (!alive()) return 'dead';
     await Promise.race([ride.playLines([{ who: 'player', th: pay.note.th, en: pay.note.en, tone: 'thought', pause: 0.8 }]), wait(8)]);

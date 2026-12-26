@@ -4,7 +4,9 @@ cfg['morphs'] = {
     'scream': lr('mouthStretch', .8) + lr('mouthLowerDown', .8) + lr('mouthUpperUp', .8) + lr('browInnerUp', 0) if 0 else lr('mouthStretch', .8) + lr('mouthLowerDown', .8) + lr('mouthUpperUp', .8) + lr('eyeWide', .8),
     'blink': lr('eyeBlink', 1.0),
 }
-cfg['body_dec'] = (1, .80, 1)
+cfg['round'] = {}
+cfg['body_dec'] = (1, .62, 1)
+cfg['body_lod'] = .125
 cfg['hide'] = cloaked(S_['bhead'][src.index('lowerleg01.R')][2] + .012, S_['bhead'][src.index('upperarm01.R')][2] - .20, ['sarong', 'blouse'])
 cfg['eyelashes'] = False
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
@@ -12,7 +14,7 @@ cfg['lash_color'] = (.16, .14, .12)
 
 
 def build():
-    add_hair((.62, .58, .52), .6)
+    add_hair((.40, .385, .36), .62)
     pl, li = fabric('cloth_sarong', 'plaid'), fabric('cloth_blouse', 'linen')
     # the sarong well inside the blouse is left out: it could only ever show through
     inside = (_cl['sarong_v'][_cl['sarong_F']][..., 2].min(1) > _cl['blouse_v'][-100:, 2].max() + .055)

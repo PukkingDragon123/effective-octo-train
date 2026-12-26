@@ -31,9 +31,10 @@ def shade(T, nm):
         col = col * (1 - 0.40 * eye * (0.7 + 0.6 * nz(T, 120, 2, 2)))[..., None]
         col = mix(col, col * np.array([1.18, .80, .74]), np.clip(eye * .6 + T['ears'] * .5 + NOSE(T) * .5, 0, 1))
         # thin white scalp under thin white hair
-        sn = nz(T, 900, 2, 9, scale=(1, .10, .10)) * np.abs(T['N'][..., 1]) + nz(T, 900, 2, 19, scale=(.1, .10, 1)) * np.abs(T['N'][..., 0]) + nz(T, 900, 2, 29, scale=(1, .1, .1)) * np.abs(T['N'][..., 2])
-        sc = sstep(.45, .85, np.clip(T['scalp'], 0, 1) + .6 * sn)
-        col = mix(col, hexl('a39b8d') * (.62 + 1.1 * np.clip(sn + .25, 0, 1))[..., None], sc * 0.86)
+        sn = strands(T, (.12, -1., .18), 9, 1900)
+        sc = sstep(.02, .30, sn) * sstep(.28, .80, np.clip(T['scalp'], 0, 1) + .25 * nz(T, 60, 2, 39))
+        col = mix(col, col * np.array([.94, .84, .80]), sstep(.3, .9, np.clip(T['scalp'], 0, 1)) * .8)      # the scalp itself, never in the sun
+        col = mix(col, hexl('8f887c') * (.6 + .9 * np.clip(sn + .2, 0, 1))[..., None], sc * .62)
         lt, seam = LIPS(T)
         col = mix(col, hexl('200a08'), seam * .9)
         col = mix(col, hexl('9c9488'), BROWS(T) * .62)

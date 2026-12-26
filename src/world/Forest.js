@@ -6,7 +6,7 @@
 // are re-selected by distance into LOD0 / LOD1 / cross-billboard impostors (rendered from the
 // real trees at build time) or culled. Road-edge litter (RoadEdge.js) is near field only.
 import * as THREE from 'three';
-import { paintedMaterial, foliageMaterial, setPaintedParams } from '../render/index.js';
+import { paintedMaterial, foliageMaterial, setPaintedParams, texturesReady } from '../render/index.js';
 import { tex, hasPhotoTexture, DETAIL_MEAN } from '../textures/index.js';
 import { engine } from '../core/Engine.js';
 import { makeRng, SimplexNoise, smoothstep } from '../core/math.js';
@@ -443,6 +443,11 @@ export class Forest {
     onProgress?.(0.4, 'กำลังวาดป่าไกล…', 'Painting the distant forest…');
     await yieldNow();
     try {
+      // the far trees are photographed once: leaves and bark must be on the GPU by then (render/textureStream.js), or they stay bare
+      const cast = new THREE.Group(), leaf = new THREE.MeshBasicMaterial({ map: worldLeafAtlas().map });
+      for (const m of [leaf, this.mats.bark, this.mats.banyanBark, this.mats.bamboo, this.mats.stem]) cast.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
+      if (!(await texturesReady({ object: cast, timeout: 30 }))) console.error('[world] far trees photographed without all their pictures');
+      leaf.dispose();
       this._buildImpostors();
     } catch (e) {
       console.warn('[world] impostor capture failed', e);
@@ -1068,28 +1073,7 @@ export class Forest {
     }
 
     this._scatterRoadEdge();
-
-    // vine curtains: their own sequence (the per-tile layers draw from per-tile generators)
-    {
-      const rng = makeRng(31337 * 7 + 11);
-      // ---------------- vine curtains over the road edges (under overhanging crowns) ----------
-      for (const sp of road.splines.values()) {
-        for (let s = 6; s < sp.length - 6; s += 7 + rng() * 12) {
-          if (rng() < 0.6) continue;
-          const side = rng() < 0.5 ? -1 : 1;
-          const lat = side * (W.halfWidth + 0.6 + rng() * 2.2);
-          const p = sp.pointAt(s, lat);
-          if (this._blocked(p.x, p.z, 1.5)) continue;
-          const top = sp.heightAt(s) + 6.5 + rng() * 4;
-          // over the asphalt and the 1.5 m strip beside it the lowest strand stays above 4.5 m
-          const len = 2.8; // curtain extent
-          const maxDrop = top - (sp.heightAt(s) + (Math.abs(lat) < W.halfWidth + CLEAR_STRIP + 2 ? CLEAR_HEIGHT : 1.2));
-          const sc = Math.min(1.15, maxDrop / len);
-          if (sc < 0.6) continue;
-          this._place('vine', Math.floor(rng() * 3), p.x, p.z, rng() * 6.28, sc, rng, { y: top });
-        }
-      }
-    }
+    // (no free-standing vine curtains: strands hang from real limbs only, see hangFrom in TreeFactory)
   }
 
   /**

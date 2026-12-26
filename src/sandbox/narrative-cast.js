@@ -58,7 +58,7 @@ export default async function ({ engine, cameraRig, params }) {
   // labels pinned under each character's feet (DOM, so they stay crisp)
   const labels = ids.map((id) => {
     const el = document.createElement('div');
-    el.style.cssText = 'position:fixed;transform:translate(-50%,0);text-align:center;font:12px Sarabun,sans-serif;color:#cbbf9f;z-index:20;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap';
+    el.style.cssText = 'position:fixed;transform:translate(-50%,0);text-align:center;font:12px Niramit,sans-serif;color:#cbbf9f;z-index:20;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap';
     el.innerHTML = `${CHARACTERS[id].nameTH}<br><small style="opacity:.6">${CHARACTERS[id].nameEN}${legacy ? ' (legacy face)' : ''}</small>`;
     document.body.appendChild(el);
     return el;

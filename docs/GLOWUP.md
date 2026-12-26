@@ -42,8 +42,30 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 - The garage sells engine oil, brake fluid, coolant, a headlight, glass and incense, and repairs damage. Never a dead end:
   Ah Kong always gives the essentials on credit.
 
+## 4b. Movement (`motion`)
+- NPCs and Ton move like real people: motion-capture study and clips from sources with a verified CC0 / CC BY licence, then
+  physics on top: weight shift, foot planting, balance recovery, follow-through, reaction to braking, bumps and hits.
+- Alive when nobody looks: breathing, blinks, glances, fidgets, scratching, small talk gestures, tiredness. Never two people in sync.
+
+## 4c. Tired driver and the โจ๊ก shop (`congee`)
+- Stamina has no bar. You feel it: yawns, heavy eyelids, slower blinks, head nods, wandering steering, Ton talking to himself.
+  At the end he blacks out. Always clear warnings and time to stop; no blackout on ride 1; never fatal before night 3.
+- Effects have a visible cause. Eyelids, blinks and a short double image during a nod are fine; random blur is not
+  (the owner complained: "why do I randomly get blurred").
+- The old noodle stall becomes a roadside โจ๊ก shop you can park at: the owner sleeps and must be woken; congee, water and
+  coffee are eaten and drunk by hand, with real movement and physics.
+
+## 4d. The car as a machine (`economy` = function, `cabin-light` = look)
+- Working instrument cluster (หน้าปัด): speed, revs, fuel, temperature, odometer, warning lamps, all driven by real values.
+- Working taxi system: "ว่าง" lamp and meter that start and stop with a fare; distance and waiting time counted in baht.
+
+## 4e. Type
+- New typefaces, always Thai WITH heads: Trirong (titles), Niramit (text, signs, gauges; up to 700), Charm (handwriting).
+  Use only `FONTS` / `FONT_WEIGHTS` from `src/ui/fonts.js`, never a family name in code.
+
 ## 5. Working rules (cost matters)
-- Real asset first, then build, then look. One contact sheet per pass instead of many single shots; at most 3 passes.
+- **Cheap and good:** the simplest thing that looks right. Two passes, then report. No tools, tests or features nobody asked for.
+- Real asset first, then build, then look. One contact sheet per pass instead of many single shots; at most 2 passes.
 - Read only the files you need. No long logs, no status messages. Heavy commands through `tools/heavy.sh`; if every slot is
   busy, do code or asset work meanwhile.
 - Budgets: driving view about 300 draw calls and 1M triangles; page memory under 1.5 GB on medium; at most 12 new files per
@@ -54,14 +76,24 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 ## 6. Ownership for this pass
 | who | owns |
 |---|---|
-| humans | `src/characters/` except hands and rules paper until `hands-paper` hands over; `src/creatures/humans.js`; faces and hair of krasue and nangTani after `monsters-human` hands over |
-| gore | `src/vehicle/Blood.js`, `src/creatures/{gore/*,PhiTaiHong,WindowGhost,Shatter}.js`, `src/game/encounters/list/{windowSmash,phiTaiHong,roadFigure,upsideDownHead}.js`, new `windshieldHead.js` |
-| economy | `src/game/economy/*`, `src/props/economy/*`, `src/vehicle/meter*` |
+| humans | `src/characters/` except motion's files, and except hands and rules paper until `hands-paper` hands over; `src/creatures/humans.js`; faces and hair of krasue and nangTani after `monsters-human` hands over |
+| gore | `src/vehicle/Blood.js`, blood and damage screen effects, `src/creatures/{gore/*,PhiTaiHong,WindowGhost,Shatter}.js`, `src/game/encounters/list/{windowSmash,phiTaiHong,roadFigure,upsideDownHead}.js`, new `windshieldHead.js` |
+| economy | `src/game/economy/*`, `src/props/economy/*`, `src/vehicle/meter*`, gauge values and warning lamps |
+| motion | `src/characters/glb/{anim,actions,rig,PlayerBody,cigarette}.js`, `src/characters/motion/*`, `public/assets/characters/anims*.glb` |
+| congee | `src/game/stamina/*`, `src/game/congee/*`, `src/props/congee/*`, `src/ui/Eyelids.js`, `src/game/encounters/list/noodleShopOpen.js` |
 | cabin-light | `src/vehicle/` (rest), `tools/blender/taxi_*` |
 | buildings | `src/props/` (rest) |
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-SendMessage addresses (a name alone does not reach the three new ones): humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
-economy = `a768ddedb0ee7668a`. By name: `gameplay`, `buildings`, `cabin-light`, `foliage`, `hands-paper`, `monsters-human`,
-`monsters-beast`, `main`.
+Running now, four people at most (owner: save tokens): `gameplay`, humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
+economy = `a768ddedb0ee7668a`. **Message nobody else:** a message restarts a stopped agent. motion, congee, the car and
+small goods come later, one at a time, when a place is free. If you need something of theirs, use what is in the repo now.
+
+## 7. Queue (one at a time, when one of the four places is free)
+1. **congee**: stamina, sleepiness, blackout, the โจ๊ก shop with its sleeping owner, eating and drinking (§4c). Pay with
+   `g.economy?.pay(amount, { reason, credit, at, to, quick }) -> { ok, paid, owed, short, refused }`.
+2. **motion**: licensed motion capture, passengers reacting to the car, life while idle, Ton's hands (§4b).
+3. **car**: exterior panels, headlights, wheels, seats, motorbike; calm the bright gold door frame and shade the garland.
+4. **goods**: rice, food, drinks, small props; tiger hands and body fur, giant hand anatomy, buffalo skull eyes.
+Unchecked leftovers: Ton's closed sleeve ends, yaiSpeed / pret hair, foliage motion test and 4.5 m clearance, building final round.

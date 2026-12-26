@@ -18,11 +18,11 @@ import { glassDirtTex, makeCanvas, toTexture } from './VehicleTextures.js';
 import { setupPortalCamera , reducedPass, cheapPreset } from './Mirrors.js';
 import { FONTS } from '../ui/fonts.js';
 import { DIM, belt } from './TaxiBody.js';
-import { paintGlassBlood, smearGlassBlood, handPath } from './Blood.js';
+import { paintGlassBlood, wipeGlassBlood, clearGlassBlood, glassBloodUniforms, stampPrint, GLASS_BLOOD_GLSL, GLASS_BLOOD_APPLY } from './Blood.js';
 
-/** Fade blood and marks (handprints, mud) inside a swept wiper sector by `k` (0..1). */
+/** Fade marks (handprints, mud) inside a swept wiper sector by `k` (0..1). Blood: Blood.js wipeGlassBlood. */
 function cleanSector(pane, pivot, phi0, phi1, r0, r1, asp, k) {
-  for (const layer of [pane.blood, pane.marks]) {
+  for (const layer of [pane.marks]) {
     if (!layer?.g) continue;
     const g = layer.g, W = layer.canvas.width, H = layer.canvas.height;
     const toC = (phi, r) => [(pivot[0] - r * Math.cos(phi)) * W, (1 - (pivot[1] + r * Math.sin(phi) * asp)) * H];
@@ -38,19 +38,12 @@ function cleanSector(pane, pivot, phi0, phi1, r0, r1, asp, k) {
       g.lineTo(x, y);
     }
     g.closePath();
-    if (layer === pane.blood) {
-      g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = `rgba(0,0,0,${k})`;
-    } else {
-      g.fillStyle = `rgba(0,0,0,${k})`; // the marks mask: black = clean
-    }
+    g.fillStyle = `rgba(0,0,0,${k})`; // the marks mask: black = clean
     g.fill();
     g.restore();
     layer.tex.needsUpdate = true;
   }
 }
-import { makeRng } from '../core/math.js';
-
 const _plane = new THREE.Plane();
 
 const GLASS_VERT = /* glsl */ `
@@ -70,7 +63,6 @@ void main() {
 
 const GLASS_FRAG = /* glsl */ `
 #include <dlb_common>
-#include <dlb_glass_blood>
 uniform sampler2D tSceneColor;
 uniform sampler2D tSceneBlur;
 uniform sampler2D tMask;
@@ -93,9 +85,7 @@ uniform vec3 uFogCol;
 uniform float uFogDen;
 uniform vec4 uClip;
 uniform float uClipOn;
-uniform sampler2D tBlood;
-uniform float uBloodOn;
-uniform float uBloodAge;
+${GLASS_BLOOD_GLSL}
 varying vec2 vUv;
 varying vec2 vM;
 varying vec3 vWP;
@@ -238,20 +228,8 @@ void main() {
       alpha = max(alpha, clamp(k * 3.0, 0.0, 1.0));
     }
   }
-  // blood on the glass (over everything: refracts nothing). Thick fresh blood is near-opaque,
-  // dark crimson, lit only a little by the cabin; thin films stain what is behind them deep
-  // red (multiplicative, so they never turn pink); a wet glint on the thick parts.
-  // (the grad is taken in uniform control flow; the shared liquid-blood chunk does the rest)
-  vec4 bl = texture2D(tBlood, vM);
-  vec2 bgrad = vec2(dFdx(bl.a), dFdy(bl.a));
-  if (uBloodOn > 0.5 && bl.a > 0.004) {
-    vec2 suv = gl_FragCoord.xy / uResolution;
-    vec3 refr = uHasScene > 0.5 ? texture2D(tSceneColor, suv + dlbGlassBloodOffset(bgrad)).rgb : col;
-    float lit = 0.32 + dot(uCabin, vec3(0.28)) + (uHasScene > 0.5 ? dot(texture2D(tSceneBlur, suv).rgb, vec3(0.12)) : 0.0);
-    vec4 b = dlbGlassBlood(col, refr, bl, bgrad, lit, fres, uBloodAge);
-    col = b.rgb;
-    alpha = max(alpha, b.a);
-  }
+  // blood on the glass (liquid: Blood.js)
+${GLASS_BLOOD_APPLY}
   // a little fog on the glass itself when seen from far away (exterior shots)
   float dcam = length(cameraPosition - vWP);
   float tf = exp(-uFogDen * max(dcam - 2.0, 0.0));
@@ -358,9 +336,7 @@ class Pane {
       uFogDen: GLOBAL_UNIFORMS.uFogDensity,
       uClip: { value: new THREE.Vector4() },
       uClipOn: { value: 0 },
-      tBlood: { value: BLACK },
-      uBloodOn: { value: 0 },
-      uBloodAge: { value: 0 },
+      ...glassBloodUniforms(),
     };
     this.blood = null;
     // body-space clip plane at the belt line for the winding door glass (normal up, slight slope)
@@ -447,30 +423,10 @@ class Pane {
     this.uniforms.tMarks.value = tex;
     return this.marks;
   }
-  /** Blood canvas (RGBA, premultiplied-free; rgb colour, a thickness), created on first use. */
-  ensureBlood() {
-    if (this.blood) return this.blood;
-    // detailed enough for finger pads, joint creases and ridges (~1.4 mm / px on the windshield)
-    const W = this.id === 'windshield' ? 1024 : 512, H = this.id === 'windshield' ? 614 : 384;
-    const canvas = makeCanvas(W, H);
-    const g = canvas.getContext('2d');
-    const tex = toTexture(canvas, { srgb: true });
-    tex.flipY = true;
-    tex.premultiplyAlpha = false;
-    this.blood = { canvas, g, tex, drips: [], any: true, rng: makeRng(this.id.length * 31 + 7) };
-    this.uniforms.tBlood.value = tex;
-    this.uniforms.uBloodOn.value = 1;
-    return this.blood;
-  }
   clearBlood() {
-    if (!this.blood) return;
-    this.blood.g.clearRect(0, 0, this.blood.canvas.width, this.blood.canvas.height);
-    this.blood.drips.length = 0;
-    this.blood.tex.needsUpdate = true;
-    this.uniforms.uBloodOn.value = 0;
+    clearGlassBlood(this);
   }
   update(dt, fogRate) {
-    if (this.blood && this.uniforms.uBloodOn.value > 0.5) this.uniforms.uBloodAge.value = Math.min(1, this.uniforms.uBloodAge.value + dt / 240);
     // relax condensation toward its target (edges fog first), decay smear
     const W = this.mw, H = this.mh;
     const tgt = this.fogTarget;
@@ -626,7 +582,6 @@ export class GlassSystem {
     if (!p) return;
     if (kind.startsWith('blood_')) {
       paintGlassBlood(p, kind, uv, opts);
-      p.uniforms.uBloodAge.value = 0; // fresh
       return;
     }
     if (kind === 'clear_blood') {
@@ -648,11 +603,9 @@ export class GlassSystem {
       g.fillStyle = '#000';
       g.fillRect(0, 0, W, H);
     } else if (kind === 'handprint') {
-      // palm + fingers in one connected shape
+      // a scanned impression
       g.restore();
-      handPath(g, x, y, s, opts.angle ?? 0);
-      g.fillStyle = `rgba(255,255,255,${a})`;
-      g.fill();
+      stampPrint(g, x, y, s * 1.7, opts.angle ?? 0, a, false, () => (mk.tex.needsUpdate = true));
       // drag smear downward
       if (opts.drag) {
         g.save();
@@ -756,7 +709,7 @@ export class GlassSystem {
         }
         p.dirty = true;
         // blood is dragged, not cleaned
-        if (p.blood) smearGlassBlood(p, w.pivot, a0, a1, w.r0, w.r1, asp, w.angle - w.prev);
+        wipeGlassBlood(p, w.pivot, Math.min(w.prev, w.angle), Math.max(w.prev, w.angle), w.r0, w.r1, w.angle - w.prev, this.washing > 0);
         // ...then, pass by pass, it thins out: a little dry, much more with washer fluid
         cleanSector(p, w.pivot, a0, a1, w.r0, w.r1, asp, this.washing > 0 ? 0.42 : 0.12);
         p._smearAny = true;
@@ -892,6 +845,7 @@ export class GlassSystem {
       p.material.dispose();
       p.tex.dispose();
       p.marks?.tex.dispose();
+      p.blood?.dispose();
     }
     this.reflectRT?.dispose();
   }

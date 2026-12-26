@@ -262,6 +262,17 @@ export const ShiftState = {
       ]), wait(12)]);
     }
     if (!alive()) return;
+    // oil, a new headlight, a bent door: Ah Kong's shop (src/game/economy; optional, never a dead end)
+    if (g.economy?.garageVisit) {
+      g.calmUntil = g.engine.time + 3600; // however long he shops
+      try {
+        await g.economy.garageVisit({ alive });
+      } catch (e) {
+        console.error('[shift] garage visit', e);
+      }
+      g.calmUntil = g.engine.time + 60;
+      if (!alive()) return;
+    }
     // a detail to look at in the garage (optional: get out and look)
     if (IL.inspect) this._inspectable(IL.inspect);
     kongSit().catch(() => {});

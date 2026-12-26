@@ -2,7 +2,7 @@
 //
 // The sheet is assembled from CC0 scans (tools/characters/paper/build_sheet.py, docs/credits/ui.md):
 // a page folded in a grid, a torn binding edge and worn corners in its alpha, tea rings, browning.
-// No stain, fold or edge is drawn here; code only writes on it: the Sriracha hand, grapheme by
+// No stain, fold or edge is drawn here; code only writes on it: the Charm hand, grapheme by
 // grapheme with drift and pressure, then set into the paper (fibres break the stroke, the ink
 // feathers a hair, it stays on the high side of the creases).
 //
@@ -222,13 +222,13 @@ function ruleTokens(rule) {
   return [{ t: th }];
 }
 
-/** Normalise an annotation (string | {th,en} | [..]) to {th, en}. */
+/** Normalise an annotation (string, {th,en} or a list) to {th}: the sheet carries Thai only. */
 function noteOf(a) {
   if (a == null || a === false || a === '') return null;
-  if (typeof a === 'string') return { th: a, en: '' };
-  if (Array.isArray(a)) return { th: a.map((x) => (typeof x === 'string' ? x : x.th)).filter(Boolean).join(' · '), en: '' };
-  if (typeof a === 'object' && (a.th || a.en)) return { th: a.th || '', en: a.en || '' };
-  return { th: String(a), en: '' };
+  if (typeof a === 'string') return { th: a };
+  if (Array.isArray(a)) return { th: a.map((x) => (typeof x === 'string' ? x : x.th)).filter(Boolean).join(' · ') };
+  if (typeof a === 'object') return a.th ? { th: a.th } : null;
+  return { th: String(a) };
 }
 
 function truncate(g, text, font, maxW) {
@@ -334,11 +334,12 @@ function layout(g, rules, ann, notes, data, hasHeader) {
   const titleSize = Math.round(60 - 14 * sstep(5, 13, n));
   const top = hasHeader ? 118 + titleSize * 1.75 - 26 * crowded : 110;
   const bottom = H - 62 + 14 * crowded;
+  const proven = new Set(data.revealed || []);
   let L = null;
-  for (let th = 47; th >= 18; th -= 1) {
-    const en = Math.max(16.5 - 2.5 * sstep(14, 20, n), th * 0.5), pTh = Math.max(18, th * 0.66), pEn = Math.max(14, th * 0.44);
-    const f = { th: `400 ${th}px ${FONTS.hand}`, en: `400 ${en}px ${FONTS.hand}`, pTh: `400 ${pTh}px ${FONTS.hand}`, pEn: `400 ${pEn}px ${FONTS.hand}` };
-    const noteW = (a) => (a.th ? measure(g, a.th, f.pTh) : 0) + (a.en ? measure(g, a.en, f.pEn) + 14 : 0);
+  for (let th = 52; th >= 18; th -= 1) {
+    const pTh = Math.max(18, th * 0.66);
+    const f = { th: `400 ${th}px ${FONTS.hand}`, pTh: `400 ${pTh}px ${FONTS.hand}` };
+    const noteW = (a) => measure(g, a.th, f.pTh);
     const gap = th * (0.86 - 0.44 * sstep(4, 11, n));
     const rows = [];
     let y = top + th * 0.95;
@@ -350,26 +351,10 @@ function layout(g, rules, ann, notes, data, hasHeader) {
       });
       y -= th * 1.24;
       const a = noteOf(ann[r.id]);
-      let enLines = r.en ? wrapTokens(g, [{ t: r.en }], f.en, m.xr - m.x0 - 16, 0.2) : [], enK = 1;
-      if (enLines.length === 2) {
-        // a word or two over: write it a little smaller instead of leaving them alone on a line
-        const over = measure(g, r.en, f.en, 0.2) / (m.xr - m.x0 - 16);
-        if (over < 1.16) {
-          enLines = [[{ t: r.en }]];
-          enK = 0.99 / over;
-        }
-      }
-      if (enLines.length) y += th * 0.3 + en * 0.95;
-      let end = 0;
-      enLines.forEach((toks, j) => {
-        const text = toks.map((t) => t.t).join('');
-        rows.push({ kind: 'en', text, y, k: enK });
-        end = m.x0 + 16 + measure(g, text, f.en, 0.2) * enK;
-        if (j < enLines.length - 1) y += en * 1.2;
-      });
       if (a) {
-        // beside the translation when there is room, otherwise on its own line under it
-        if (enLines.length && end + 46 + noteW(a) <= m.xr + 20) rows.push({ kind: 'ann', a, x: Math.max(end + 46, m.xr - noteW(a) - 20), y, arrow: 'left' });
+        // beside the last words when there is room, otherwise on its own line under them
+        const end = m.x0 + lines[lines.length - 1].reduce((w, tok) => w + measure(g, tok.t, f.th, 0.3) * (tok.strike ? 1.05 : 1), 0) + (proven.has(r.id) ? th : 0);
+        if (end + 60 + noteW(a) <= m.xr + 20) rows.push({ kind: 'ann', a, x: Math.max(end + 60, m.xr - noteW(a) - 20), y, arrow: 'left' });
         else {
           y += pTh * 1.25;
           rows.push({ kind: 'ann', a, x: m.x0 + 60, y, arrow: 'hook' });
@@ -380,9 +365,7 @@ function layout(g, rules, ann, notes, data, hasHeader) {
     y -= th * 1.0;
     if (data.hiddenLine) {
       rows.push({ kind: 'hidden', y: y + th * 0.9 });
-      y += th * 0.9 + en * 1.5;
-      rows.push({ kind: 'hiddenEn', y });
-      y += gap;
+      y += th * 0.9 + gap;
     }
     if (notes.length) {
       y += pTh * 0.4;
@@ -395,7 +378,7 @@ function layout(g, rules, ann, notes, data, hasHeader) {
       }
       y += gap;
     }
-    L = { rows, th, en, pTh, pEn, f, m, top, bottom, end: y, titleSize, crowded };
+    L = { rows, th, pTh, f, m, top, bottom, end: y, titleSize, crowded };
     if (y + th * 0.75 <= bottom) break;
   }
   return L;
@@ -450,17 +433,16 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
   if (data.fit?.length > rules.length) {
     // same sizes and places as the fuller page
     const F = layout(ink, data.fit, ann, notes, data, hasHeader);
-    L = { ...F, rows: F.rows.filter((r) => r.kind !== 'th' && r.kind !== 'en' ? true : false) };
+    L = { ...F, rows: [] };
     const own = new Set(rules.map((r) => r.id));
     let keep = false;
-    L.rows = [];
     for (const r of F.rows) {
       if (r.kind === 'th') keep = own.has(r.r.id);
-      else if (r.kind !== 'en' && r.kind !== 'ann') keep = true;
+      else if (r.kind !== 'ann') keep = true;
       if (keep) L.rows.push(r);
     }
   }
-  const { th, en, pTh, pEn, f, m } = L;
+  const { th, pTh, f, m } = L;
   // every line gets its own random stream, so a new line never changes the ones above it
   const lineRng = (k) => makeRng((seed * 7919 + 13 + k * 104729) >>> 0);
 
@@ -470,8 +452,6 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
     const hs = L.titleSize, y = 118 - 12 * L.crowded;
     const r = write(ink, rng, paper.title.th, m.x0 - 18, y, { font: `400 ${hs}px ${FONTS.hand}`, size: hs * 0.6, color: INK, seed: 1.3, slope: -0.008, alpha: 0.96, pressure: 0.94 });
     handLine(ink, rng, m.x0 - 22, y + hs * 0.3, Math.min(r.x + 6, 780), y + hs * 0.22, { width: 2.6, alpha: 0.85, wave: 1.6 });
-    const es = Math.max(17, hs * 0.38);
-    write(ink, rng, [paper.title.en, paper.subtitle?.en].filter(Boolean).join('  '), m.x0 - 10, y + hs * 0.3 + es * 1.25, { font: `400 ${es}px ${FONTS.hand}`, size: es, color: INK, seed: 2.1, alpha: 0.58, pressure: 0.8 });
     if (paper.subtitle?.th) {
       const ss = Math.max(19, hs * 0.44);
       const sw = measure(ink, paper.subtitle.th, `400 ${ss}px ${FONTS.hand}`);
@@ -479,7 +459,7 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
     }
   }
 
-  // ---- Ton's pencil: slanted, light, Thai then a smaller English ----
+  // ---- Ton's pencil: slanted, light ----
   const pencil = (row, rng) => {
     const { a: n, x, y, arrow } = row;
     const o = { font: f.pTh, size: pTh, color: GRAPHITE, seed: x * 0.01 + y * 0.003, alpha: 0.95, skew: -0.2, rot: 0.06, wave: 1.8, track: -0.2, pressure: 0.84 };
@@ -493,9 +473,7 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
       ln(x - 38, my - pTh * 0.7, x - 38, my);
       ln(x - 38, my, x - 12, my);
     } else ln(x - 22, my, x - 10, my);
-    let xe = x;
-    if (n.th) xe = write(pen, rng, truncate(pen, n.th, f.pTh, m.xr + 30 - x), x, y, o).x + 14;
-    if (n.en && xe < m.xr - 40) write(pen, rng, truncate(pen, n.en, f.pEn, m.xr + 34 - xe), xe, y, { ...o, font: f.pEn, size: pEn, alpha: 0.78 });
+    write(pen, rng, truncate(pen, n.th, f.pTh, m.xr + 30 - x), x, y, o);
   };
 
   // ---- the lines ----
@@ -575,13 +553,13 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
         handLine(pen, rng, tx, y - th * 0.36, tx + th * 0.2, y - th * 0.06, { width: 2.8, color: GRAPHITE, alpha: 0.9, wave: 0.3 });
         handLine(pen, rng, tx + th * 0.2, y - th * 0.06, tx + th * 0.66, y - th * 0.82, { width: 2.5, color: GRAPHITE, alpha: 0.9, wave: 0.5 });
       }
-    } else if (row.kind === 'en') write(ink, rng, row.text, m.x0 + 16, y, { font: `400 ${en * row.k}px ${FONTS.hand}`, size: en * row.k, color: INK, seed: y * 0.01 + 5, alpha: 0.56, pressure: 0.86, rot: 0.03, track: 0.2, slope: (rng() - 0.6) * 0.008 });
+    }
     else if (row.kind === 'ann') pencil(row, rng);
-    else if (row.kind === 'hidden' || row.kind === 'hiddenEn') {
+    else if (row.kind === 'hidden') {
       // Ah Kong's faint pencil, pressed lightly: only legible up close or when wet
-      const isTh = row.kind === 'hidden', size = isTh ? th * 0.92 : en;
-      write(pen, rng, isTh ? hidden.th : hidden.en, m.x0 + (isTh ? 24 : 44), y, { font: `400 ${size}px ${FONTS.hand}`, size, color: GRAPHITE, seed: 21, alpha: (isTh ? 0.6 : 0.5) * (data.hiddenAlpha ?? 1), pressure: 0.76, rot: 0.03, slope: -0.006 });
-      if (!isTh && hiddenNote) pencil({ a: hiddenNote, x: 640, y, arrow: 'left' }, rng);
+      const size = th * 0.92;
+      const e = write(pen, rng, hidden.th, m.x0 + 24, y, { font: `400 ${size}px ${FONTS.hand}`, size, color: GRAPHITE, seed: 21, alpha: 0.6 * (data.hiddenAlpha ?? 1), pressure: 0.76, rot: 0.03, slope: -0.006 });
+      if (hiddenNote) pencil({ a: hiddenNote, x: Math.min(e.x + 60, m.xr - 160), y, arrow: 'left' }, rng);
     }
   }
 
@@ -598,8 +576,6 @@ export function drawRulesPaper(ctx, w, h, data = {}) {
     if (line && room > fs * 3.2) {
       const lx = m.xr - 40 - measure(ink, line, sf);
       write(ink, rng, line, lx, y, { font: sf, size: fs, color: INK, seed: 33, alpha: 0.93, slope: -0.014 });
-      const fe = String(paper.footer?.en || '').split('—')[0].trim();
-      if (fe) write(ink, rng, fe, lx + 8, y + fs * 0.8, { font: `400 ${fs * 0.5}px ${FONTS.hand}`, size: fs * 0.5, color: INK, seed: 34, alpha: 0.54, slope: -0.01 });
       y += fs * 2.1;
     }
     const nm = `— ${name}`;

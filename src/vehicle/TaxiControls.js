@@ -2,6 +2,10 @@
 // (core/interact, ids 'taxi.*'), hotkeys, and the per-frame animation of every control
 // (key, wheel, stalks, pedals, gear lever, handbrake, needles, cranks, visors, glovebox,
 // wipers, doors, windows), plus the LED taxi meter / radio / warning-light displays.
+import { TaxiMachine } from './meterMachine.js';
+import { resetFare, countFare, drawMeterDisplay } from './meterTaxi.js';
+import { updateGauges, updateLamps } from './meterCluster.js';
+import { torqueAt } from './CarPhysics.js';
 import * as THREE from 'three';
 import { interact } from '../core/Interact.js';
 import { input } from '../core/Input.js';
@@ -11,10 +15,7 @@ import { LAYERS } from '../core/layers.js';
 import { clamp, damp, lerp, easeInOut } from '../core/math.js';
 import { audio, STATION_NAMES } from '../audio/index.js';
 import { cameraRig } from '../core/CameraRig.js';
-import { GLOBAL_UNIFORMS } from '../render/index.js';
 import { FONTS } from '../ui/fonts.js';
-import { drawSegments, segWidth } from './VehicleTextures.js';
-const drawSegmentsWidth = (txt, h) => String(txt).split('').reduce((a, c) => a + (c === '.' || c === ':' ? segWidth(h) * 0.32 : segWidth(h)), 0);
 
 export const AUTO_GEARS = ['P', 'R', 'N', 'D', '2', 'L'];
 export const MANUAL_GEARS = ['R', 'N', '1', '2', '3', '4', '5'];
@@ -82,9 +83,8 @@ export class TaxiControls {
     this.doorTweens = {};
     this.meterKey = '';
     this.meterGlitch = null;
-    this.fare = 35;
-    this.fareDist = 0;
-    this.fareTime = 0;
+    resetFare(this);
+    this.machine = taxi.machine = new TaxiMachine(taxi, { torqueAt });
     this._busOff = bus.on('audio:radio', (d) => {
       if (!d || !taxi.isAudioOwner()) return;
       // the dashboard switch is authoritative for on/off (audio may echo 'off' before it is
@@ -126,6 +126,19 @@ export class TaxiControls {
         if (!s.keyInserted) break;
         if (value === 'start') {
           if (s.engineOn || this.anim.startTimer > 0) break;
+          if (!this.machine.canStart()) {
+            // a dry tank: it turns over and over and never catches
+            this.anim.startTimer = 1.6;
+            s.ignition = 'start';
+            if (audio.engineSound?.crankFail && t.isAudioOwner()) audio.engineSound.crankFail();
+            else audio.play('ignition', { ...pos, count: 2, interval: 0.9 });
+            await new Promise((r) => setTimeout(r, 1600));
+            this.anim.startTimer = 0;
+            s.ignition = 'on';
+            this.machine.events?.('startFail', { why: 'fuel' });
+            emitValue = 'on';
+            break;
+          }
           // the key passes through ON on its way to START
           if (s.ignition === 'off' || s.ignition === 'acc') audio.play('ignition', { ...pos, volume: 0.7 });
           s.ignition = 'start';
@@ -254,9 +267,7 @@ export class TaxiControls {
       case 'meter': {
         const v = value === 'toggle' ? !s.meterOn : !!value;
         if (v && !s.meterOn) {
-          this.fare = 35;
-          this.fareDist = 0;
-          this.fareTime = 0;
+          resetFare(this);
         }
         s.meterOn = v;
         s.vacantLamp = !v;
@@ -594,6 +605,8 @@ export class TaxiControls {
   // ---------------------------------------------------------------------------
   hotkeys(dt) {
     const o = { source: 'hotkey' };
+    this.machine.drive(dt);
+    this.restart(dt);
     if (input.pressed('headlights')) this.set('headlights', 'cycle', o);
     if (input.pressed('cabinLight')) this.set('cabinLight', 'toggle', o);
     if (input.pressed('wipers')) this.set('wipers', 'cycle', o);
@@ -623,6 +636,16 @@ export class TaxiControls {
     }
     if (input.down('window')) this._winHeld = (this._winHeld || 0) + dt;
     if (input.released('window') && this._winHeld > 0.35) this.windowDrive.fr = { target: this.taxi.state.windows.fr, speed: 0.45 };
+  }
+
+  /** The engine died by itself: holding the throttle turns the key again (or use the key by hand). */
+  restart(dt) {
+    const s = this.taxi.state;
+    this._again = this.machine.stalled && !s.engineOn && s.keyInserted && (input.down('forward') || input.axis.throttle > 0.5) ? (this._again || 0) + dt : 0;
+    if (this._again > 0.6 && this.anim.startTimer <= 0) {
+      this._again = -2.5;
+      this.set('ignition', 'start', { source: 'hotkey' });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -681,18 +704,9 @@ export class TaxiControls {
     A.volRot = damp(A.volRot || 0, s.radioOn ? -1.6 : 0, 8, dt);
     turn(P.radioKnobTune, 'z', A.tuneRot);
     turn(P.radioKnobVol, 'z', A.volRot);
-    // gauges
-    const kmh = Math.abs(ph.v) * 3.6;
-    const power = this.hasPower() ? 1 : 0;
-    A.speedN = damp(A.speedN, kmh * power, 6, dt);
-    A.tachoN = damp(A.tachoN, (s.engineOn ? ph.rpm : 0) / 1000, 10, dt);
-    A.temp = damp(A.temp, s.engineOn ? 0.52 : 0, s.engineOn ? 0.05 : 0.02, dt);
-    const fuelT = power ? 0.42 + Math.sin(t.time * 0.7) * 0.004 * Math.min(1, kmh / 30) : 0;
-    A.fuel = damp(A.fuel, fuelT, 1.5, dt);
-    this.setNeedle('speed', A.speedN / 180);
-    this.setNeedle('tacho', A.tachoN / 8);
-    this.setNeedle('fuel', A.fuel);
-    this.setNeedle('temp', A.temp);
+    // gauges: real values (meterMachine.js)
+    this.machine.step(dt);
+    updateGauges(this, dt);
     // cranks / windows
     for (const id of ['fl', 'fr', 'rl', 'rr']) {
       const d = this.windowDrive[id];
@@ -802,88 +816,8 @@ export class TaxiControls {
   }
 
   drawMeter(dt) {
-    const t = this.taxi;
-    const s = t.state;
-    const im = t.parts.im;
-    const kmh = Math.abs(t.physicsSim.v) * 3.6;
-    if (s.meterOn) {
-      const dist = (Math.abs(t.physicsSim.v) * dt) / 1000;
-      this.fareDist += dist;
-      this.fareTime += dt;
-      const g = this.meterGlitch;
-      if (g && g.mode === 'backward') this.fare = Math.max(0, this.fare - dt * 0.8);
-      else {
-        // 35 baht flag-fall incl. first km, then 2 baht per 400 m; waiting charge when crawling
-        const target = 35 + Math.max(0, Math.floor((this.fareDist - 1) / 0.4)) * 2 + Math.floor(this.fareWait || 0) * 2;
-        if (kmh < 6) this.fareWait = (this.fareWait || 0) + dt / 60;
-        this.fare = Math.max(this.fare, target);
-      }
-    }
-    const power = this.hasPower();
-    const g = this.meterGlitch;
-    const hour = GLOBAL_UNIFORMS.uHour.value;
-    const hh = Math.floor(hour) % 24, mm = Math.floor((hour % 1) * 60);
-    const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-    const glitchTick = g ? Math.floor(t.time * 12) : 0;
-    const key = `${power}|${s.meterOn}|${this.fare.toFixed(0)}|${clock}|${g ? g.mode + glitchTick : ''}|${s.vacantLamp}`;
-    im.meterCanvas.draw(key, (ctx, W, H) => {
-      ctx.fillStyle = '#0a0202';
-      ctx.fillRect(0, 0, W, H);
-      if (!power) return;
-      const red = '#ff3a1c', ghost = 'rgba(255,60,30,0.07)';
-      const segH = H * 0.6, segY = H * 0.2;
-      // LED glow under the lit segments
-      ctx.shadowColor = 'rgba(255,40,10,0.55)';
-      ctx.shadowBlur = 6;
-      if (g && (g.mode === 'glitch' || g.mode === 'date')) {
-        const txt = g.mode === 'date' ? (g.date || '12-08-2539').replace(/[^0-9-]/g, '-') : String(Math.floor(Math.random() * 1e6)).padStart(6, '8');
-        drawSegments(ctx, '8'.repeat(txt.length).replace(/8/g, ' '), W - 10, segY, segH, { color: red, ghost, align: 'right' });
-        const hh = g.mode === 'date' ? H * 0.46 : segH;
-        drawSegments(ctx, txt, W / 2 + (drawSegmentsWidth(txt, hh) / 2) + (Math.random() - 0.5) * 4, (H - hh) / 2, hh, { color: red, ghost, align: 'right' });
-        return;
-      }
-      if (g && g.mode === 'text') {
-        ctx.fillStyle = red;
-        ctx.font = `700 ${H * 0.56}px ${FONTS.sign}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.strokeStyle = red;
-        ctx.lineWidth = H * 0.045;
-        const gx = W / 2 + (Math.random() - 0.5) * 4;
-        ctx.strokeText(g.text || 'ว่าง', gx, H * 0.55);
-        ctx.fillText(g.text || 'ว่าง', gx, H * 0.55);
-        return;
-      }
-      if (s.meterOn) {
-        drawSegments(ctx, this.fare.toFixed(2).padStart(6, ' '), W - 10, segY, segH, { color: red, ghost, align: 'right' });
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = red;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.strokeStyle = red;
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = H * 0.025;
-        ctx.font = `700 ${H * 0.3}px ${FONTS.sign}`;
-        ctx.strokeText('฿', 8, H * 0.3);
-        ctx.fillText('฿', 8, H * 0.3);
-        ctx.font = `700 ${H * 0.24}px ${FONTS.sign}`;
-        ctx.strokeText('บาท', 6, H * 0.74);
-        ctx.fillText('บาท', 6, H * 0.74);
-      } else {
-        // Thin glyph strokes vanish at LED size: stroke the glyphs to give them LED weight
-        ctx.fillStyle = red;
-        ctx.strokeStyle = red;
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = H * 0.05;
-        ctx.font = `700 ${H * 0.62}px ${FONTS.sign}`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.strokeText('ว่าง', 10, H * 0.56);
-        ctx.fillText('ว่าง', 10, H * 0.56);
-        drawSegments(ctx, clock, W - 10, H * 0.26, H * 0.48, { color: red, ghost, align: 'right' });
-      }
-      ctx.shadowBlur = 0;
-    });
+    countFare(this, dt);
+    drawMeterDisplay(this);
   }
 
   drawRadio() {
@@ -919,90 +853,7 @@ export class TaxiControls {
   }
 
   drawWarnings() {
-    const t = this.taxi;
-    const s = t.state;
-    const im = t.parts.im;
-    const power = this.hasPower();
-    const blink = t.lights?.blinkOn;
-    const key = `${power}|${s.engineOn}|${s.handbrake}|${s.indicator}|${blink}|${s.headlights}`;
-    im.warnCanvas.draw(key, (ctx, W, H) => {
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, W, H);
-      if (!power) return;
-      const cy = H / 2, r = H * 0.32;
-      const green = '#4dff7a', red = '#ff3b2a', blue = '#3a7bff', amber = '#ff9a2a';
-      ctx.lineWidth = 2;
-      // indicator arrows
-      const arrow = (x, dir, col, lit) => {
-        if (!lit) return;
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(x + dir * r * 1.1, cy);
-        ctx.lineTo(x - dir * r * 0.1, cy - r);
-        ctx.lineTo(x - dir * r * 0.1, cy - r * 0.4);
-        ctx.lineTo(x - dir * r * 1.0, cy - r * 0.4);
-        ctx.lineTo(x - dir * r * 1.0, cy + r * 0.4);
-        ctx.lineTo(x - dir * r * 0.1, cy + r * 0.4);
-        ctx.lineTo(x - dir * r * 0.1, cy + r);
-        ctx.closePath();
-        ctx.fill();
-      };
-      arrow(18, -1, green, blink && (s.indicator === 'left' || s.indicator === 'hazard'));
-      arrow(W - 18, 1, green, blink && (s.indicator === 'right' || s.indicator === 'hazard'));
-      // handbrake: (P) in a circle with brackets
-      if (s.handbrake) {
-        ctx.strokeStyle = red;
-        ctx.fillStyle = red;
-        ctx.beginPath();
-        ctx.arc(64, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-        for (const sx of [-1, 1]) {
-          ctx.beginPath();
-          ctx.arc(64, cy, r * 1.35, sx > 0 ? -0.7 : Math.PI - 0.7, sx > 0 ? 0.7 : Math.PI + 0.7);
-          ctx.stroke();
-        }
-        ctx.font = `700 ${H * 0.5}px ${FONTS.lcd}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('P', 64, cy + 1);
-      }
-      if (!s.engineOn) {
-        // battery
-        ctx.strokeStyle = red;
-        ctx.strokeRect(100, cy - r * 0.7, r * 2.2, r * 1.5);
-        ctx.fillStyle = red;
-        ctx.fillRect(100 + r * 0.3, cy - r * 0.95, r * 0.4, r * 0.25);
-        ctx.fillRect(100 + r * 1.5, cy - r * 0.95, r * 0.4, r * 0.25);
-        // oil can with a drop
-        ctx.fillStyle = amber;
-        ctx.beginPath();
-        ctx.moveTo(140, cy + r * 0.6);
-        ctx.lineTo(140, cy - r * 0.2);
-        ctx.lineTo(140 + r * 1.4, cy - r * 0.2);
-        ctx.lineTo(140 + r * 2.4, cy - r * 0.7);
-        ctx.lineTo(140 + r * 1.8, cy + r * 0.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(140 + r * 2.6, cy + r * 0.3, r * 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (s.headlights === 'high') {
-        // high beam: the 'D' lamp with straight rays
-        ctx.strokeStyle = blue;
-        ctx.fillStyle = blue;
-        ctx.beginPath();
-        ctx.arc(196, cy, r * 0.85, -Math.PI / 2, Math.PI / 2);
-        ctx.closePath();
-        ctx.fill();
-        for (let k = -2; k <= 2; k++) {
-          ctx.beginPath();
-          ctx.moveTo(196 - r * 0.3, cy + k * r * 0.35);
-          ctx.lineTo(196 - r * 1.3, cy + k * r * 0.35);
-          ctx.stroke();
-        }
-      }
-    });
+    updateLamps(this);
   }
 
   dispose() {

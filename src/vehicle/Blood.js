@@ -1,236 +1,145 @@
-// Blood & gore for the horror beats (settings.gore = 'full' | 'reduced': reduced blood is
-// darker, sparser and less saturated).
-//   Glass (per-pane RGBA canvas sampled by the glass shader): blood_handprint, blood_smear,
-//   blood_drip (creeps down from the top edge over time), blood_splatter; the windshield
-//   wipers drag it into streaky smears instead of cleaning it.
-//   Interior: setInteriorBlood(seat, amount) seeps a stain into a seat / floor mat (decal
-//   projected on whatever mesh is there, procedural or GLB); bleedRoof(amount) swells drops
-//   under the headliner seam that fall and splat on the dash.
+// Blood in and on the taxi (settings.gore = 'full' | 'reduced': sparser, thinner, greyer).
+//   Glass: every pane with blood on it owns a BloodSim (render/BloodSim.js: a GPU height field + running
+//   drops). Marks are scans of real spatter, ink impressions of real hands and dragged strokes; from there on
+//   it is liquid: it slumps, runs, is pushed by the wind and the wipers, dries. The glass shader calls
+//   GLASS_BLOOD_APPLY. Kinds: blood_handprint, blood_smear, blood_drip, blood_splatter.
+//   Interior: setInteriorBlood(seat, amount) soaks a stain into a seat / floor mat; spatterAt() throws it on
+//   the dash and the lining; bleedRoof(amount) swells drops under the headliner seam that fall on the dash.
 import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { paintedMaterial, paintBloodDecal, bloodDecalImage, whenBloodDecalsReady } from '../render/index.js';
+import { bloodDecalMaterial, bloodLiquidMaterial, BloodSim, BLOOD_SURFACE_GLSL, GORE_UNIFORM, GLOBAL_UNIFORMS, loadBloodScans, bloodAtlas, BLOOD_TILES } from '../render/index.js';
+import { engine } from '../core/Engine.js';
 import { settings } from '../core/Settings.js';
-import { makeRng, clamp, lerp, smoothstep, noise } from '../core/math.js';
-import { makeCanvas, toTexture } from './VehicleTextures.js';
+import { makeRng, clamp, lerp, smoothstep } from '../core/math.js';
 
 const reduced = () => settings.get('gore') === 'reduced';
-/** Blood palette: [core, body, edge, highlight] css colours for the current gore level. */
-function palette() {
-  return reduced()
-    ? { core: [34, 10, 10], body: [52, 16, 15], edge: [66, 26, 22], hi: [96, 54, 48], alpha: 0.8, density: 0.45 }
-    : { core: [46, 2, 5], body: [86, 4, 10], edge: [118, 10, 16], hi: [168, 74, 66], alpha: 1, density: 1 };
-}
-const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 // ---------------------------------------------------------------------------
-// glass painting
+// glass
 // ---------------------------------------------------------------------------
-/**
- * Palm + four fingers + thumb as one path: every finger is a rounded capsule that starts
- * inside the palm (no floating 'paw' pads). Fingers point to -y.
- */
-export function handPath(g, x, y, s, rot, spread = 1) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(rot);
-  g.beginPath();
-  g.ellipse(0, s * 0.22, s * 0.36, s * 0.42, 0, 0, Math.PI * 2);
-  // [base x, base y, length, half width, angle]
-  const F = [[-0.25, -0.08, 0.5, 0.078, -0.2], [-0.085, -0.13, 0.62, 0.082, -0.06], [0.075, -0.13, 0.66, 0.082, 0.05], [0.225, -0.08, 0.55, 0.076, 0.17], [0.3, 0.3, 0.46, 0.09, 1.05]];
-  for (const [bx, by, len, hw, a0] of F) {
-    const a = a0 * spread;
-    const dx = Math.sin(a), dy = -Math.cos(a);
-    const L = len * s, half = L / 2 + s * 0.06;
-    const cx = bx * s + dx * (L / 2 - s * 0.06), cy = by * s + dy * (L / 2 - s * 0.06);
-    g.moveTo(cx + Math.cos(a) * hw * s, cy + Math.sin(a) * hw * s);
-    g.ellipse(cx, cy, hw * s, half, a, 0, Math.PI * 2);
+const NONE = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+NONE.needsUpdate = true;
+/** Uniforms every pane material carries. */
+export const glassBloodUniforms = () => ({ tBlood: { value: NONE }, uBloodOn: { value: 0 }, uBloodPx: { value: new THREE.Vector4(1, 1, 1, 1) }, uBloodGore: GORE_UNIFORM });
+/** Fragment declarations, and the block that lays the liquid over `col` / `alpha` (needs vM, col, alpha, uCabin). */
+export const GLASS_BLOOD_GLSL = /* glsl */ `
+uniform sampler2D tBlood;
+uniform float uBloodOn;
+uniform vec4 uBloodPx; // 1 / texels, 1 / metres
+uniform float uBloodGore;
+${BLOOD_SURFACE_GLSL}
+vec2 bloodF(vec2 uv) { return texture2D(tBlood, uv).rg; }
+`;
+export const GLASS_BLOOD_APPLY = /* glsl */ `
+  if (uBloodOn > 0.5) {
+    vec2 bf = bloodF(vM);
+    float bT = bf.x + bf.y;
+    if (bT > 0.008) {
+      vec2 bx = vec2(uBloodPx.x, 0.0), by = vec2(0.0, uBloodPx.y);
+      // slope of the liquid: 1 thickness = 0.55 mm
+      vec2 bg = vec2(bloodF(vM + bx).x - bloodF(vM - bx).x, bloodF(vM + by).x - bloodF(vM - by).x) * 0.00055 / (2.0 * uBloodPx.xy / uBloodPx.zw);
+      vec2 bs = gl_FragCoord.xy / uResolution;
+      vec3 around = vec3(0.004), refrB = col;
+      if (uHasScene > 0.5) {
+        refrB = texture2D(tSceneColor, clamp(bs - bg * 0.022, vec2(0.001), vec2(0.999))).rgb;
+        around += texture2D(tSceneBlur, clamp(bs + bg * vec2(0.35, 0.3) + vec2(0.0, 0.1), vec2(0.01), vec2(0.99))).rgb;
+      }
+      vec3 amb = uCabin * 0.9 + around * 0.55 + vec3(0.012, 0.012, 0.014);
+      vec4 b = bloodSurface(col, refrB, around + uCabin * 0.6, amb, uCabin * 2.6 + around * 0.5, bT, bf.x / max(bT, 1e-3), bg, uBloodGore);
+      col = b.rgb;
+      alpha = max(alpha, b.a);
+    }
   }
-  g.restore();
+`;
+
+/** The pane's liquid, made on first use. */
+function simOf(pane) {
+  if (!pane.blood) {
+    const ws = pane.id === 'windshield' || pane.id === 'rear';
+    const s = pane.fit?.size || [1.4, 0.8];
+    const hi = settings.get('quality') !== 'low';
+    pane.blood = new BloodSim({ size: [Math.max(0.2, s[0]), Math.max(0.15, s[1])], px: ws ? (hi ? 1280 : 800) : hi ? 768 : 512 });
+  }
+  const B = pane.blood, U = pane.uniforms;
+  U.uBloodPx.value.set(1 / B.w, 1 / B.h, 1 / B.size[0], 1 / B.size[1]);
+  U.uBloodOn.value = 1;
+  return B;
 }
 
 /**
- * Paint a blood mark on a pane from the CC0 photo decals (render/BloodDecals.js; owner rule:
- * no blood is drawn in code). kind 'blood_handprint'|'blood_smear'|'blood_drip'|'blood_splatter'.
- * uv in pane mask space (0..1, v up). opts {size, angle, drag, path:[{x,y}...] (smear, uv),
- * drips, seed}. Marks requested before the decal images loaded are painted once they have.
+ * Blood lands on a pane. kind 'blood_handprint'|'blood_smear'|'blood_drip'|'blood_splatter'; uv in the pane's
+ * mask space (0..1, v up). opts { size=1, angle, drag, path [{x,y}...] (smear), drips (runs), count, seed, amount, mist }
  */
 export function paintGlassBlood(pane, kind, uv, opts = {}) {
-  if (!bloodDecalImage('handprint', 0)) {
-    whenBloodDecalsReady().then(() => paintGlassBlood(pane, kind, uv, opts));
-    return;
-  }
-  const B = pane.ensureBlood();
-  const g = B.g, W = B.canvas.width, H = B.canvas.height;
-  const P = palette();
-  const rng = makeRng(opts.seed ?? ((Math.random() * 1e9) | 0));
-  const x = (uv.x ?? uv[0]) * W, y = (1 - (uv.y ?? uv[1])) * H;
-  const s = (opts.size ?? 1) * W * (pane.id === 'windshield' ? 0.07 : 0.12);
-  const k = W / 640;
-  const drip = (dx, dy, len = 1) => B.drips.push(newDrip(dx, dy, rng, len * k));
-  const a = P.alpha;
+  const B = simOf(pane), rng = makeRng(opts.seed ?? ((Math.random() * 1e9) | 0));
+  const u = uv.x ?? uv[0], v = uv.y ?? uv[1], k = opts.size ?? 1, am = opts.amount ?? 1;
+  const [W, H] = B.size;
   if (kind === 'blood_handprint') {
-    const rot = opts.angle ?? rng.range(-0.35, 0.35);
-    const sz = s * 2.7;
-    if (opts.drag) {
-      // the hand slid down: the dragged print (variant 1) stretched below the clean one
-      paintBloodDecal(g, 'handprint', x, y + sz * 0.35, sz * 1.02, sz * 1.5, rot, { variant: 1, alpha: 0.8 * a });
-    }
-    paintBloodDecal(g, 'handprint', x, y, sz, sz, rot, { variant: opts.drag ? 1 : 0, alpha: a });
-    const nd = Math.round((opts.drips ?? 3) * P.density);
-    for (let i = 0; i < nd; i++) drip(x + rng.range(-sz * 0.3, sz * 0.3), y + sz * rng.range(0.15, 0.4), rng.range(0.5, 1));
+    const rot = opts.angle ?? rng.range(-0.35, 0.35), s = 0.2 * Math.min(1.15, k), flip = rng() < 0.5;
+    B.stamp(opts.light ? 'print1' : 'print0', u, v, { w: s, h: s, rot, flip, amount: 0.62 * am, runs: opts.drips ?? 4, mass: 0.75 });
+    // it slid down: the palm's film drawn out under it
+    if (opts.drag) B.stamp('smear1', u, v - (0.115 * k) / H, { w: 0.2 * k, h: 0.1 * k, rot: rot - Math.PI / 2, amount: 0.24 * am, runs: 2, mass: 0.7 });
   } else if (kind === 'blood_smear') {
-    const u0 = uv.x ?? uv[0], v0 = uv.y ?? uv[1];
-    const pts = (opts.path || [{ x: u0, y: v0 }, { x: u0 + 0.18 * Math.cos(opts.angle ?? -0.3), y: v0 + 0.18 * Math.sin(opts.angle ?? -0.3) }]).map((p) => [p.x * W, (1 - p.y) * H]);
-    const variant = rng.int(0, 1);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-      const len = Math.hypot(bx - ax, by - ay);
-      paintBloodDecal(g, 'smear', (ax + bx) / 2, (ay + by) / 2, len * 1.25 + s * 0.6, s * 1.1, Math.atan2(by - ay, bx - ax), { variant, alpha: a });
+    const a = opts.angle ?? -0.3, l = 0.16 * k;
+    const pts = opts.path || [{ x: u - (Math.cos(a) * l) / W, y: v - (Math.sin(a) * l) / H }, { x: u + (Math.cos(a) * l) / W, y: v + (Math.sin(a) * l) / H }];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const dx = (pts[i + 1].x - pts[i].x) * W, dy = (pts[i + 1].y - pts[i].y) * H, L = Math.hypot(dx, dy);
+      B.stamp('smear' + ((i + (k > 1.2 ? 0 : 1)) % 2), (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2, { w: L * 1.15, h: Math.min(0.17 * k, L * 0.5), rot: Math.atan2(dy, dx), amount: 0.34 * am, runs: opts.drips ?? 3, mass: 0.8 });
     }
-    const nd = Math.round((opts.drips ?? 2) * P.density);
-    for (let i = 0; i < nd; i++) drip(pts[0][0] + rng.range(-s * 0.3, s * 0.3), pts[0][1] + s * 0.15, 0.7);
   } else if (kind === 'blood_drip') {
-    // runs creeping down from the top edge (or from uv)
-    const n = Math.max(1, Math.round((opts.count ?? 3) * P.density));
-    for (let i = 0; i < n; i++) drip(x + (i - (n - 1) / 2) * s * rng.range(0.25, 0.5), opts.fromTop === false ? y : 0, (opts.speed ?? 1) * rng.range(0.7, 1.3));
+    const n = Math.max(1, Math.round((opts.count ?? 3) * (reduced() ? 0.5 : 1)));
+    for (let i = 0; i < n; i++) B.run(u + ((i - (n - 1) / 2) * rng.range(0.02, 0.05)) / W, opts.fromTop === false ? v : 0.995, rng.range(1, 2.4) * Math.min(1.4, k), rng.range(0, 1.6));
   } else if (kind === 'blood_splatter') {
-    paintBloodDecal(g, 'spatter', x, y, s * 3.2, s * 3.2, opts.angle ?? rng() * Math.PI * 2, { variant: rng.int(0, 2), alpha: a });
-    const nd = Math.round((opts.drips ?? 4) * P.density);
-    for (let i = 0; i < nd; i++) drip(x + rng.range(-s * 0.5, s * 0.5), y + rng.range(0, s * 0.4), rng.range(0.6, 1.2));
+    const s = 0.42 * k;
+    B.stamp(['spatter0', 'spatter1', 'spatter2'][rng.int(0, 2)], u, v, { w: s, h: s, rot: opts.angle ?? rng.range(-0.5, 0.5), flip: rng() < 0.5, amount: 1.5 * am, runs: opts.drips ?? 7, mass: 1 });
+    if (opts.mist !== false) B.stamp('spatter3', u, v, { w: s * 1.9, h: s * 1.9, rot: rng.range(0, 6.28), amount: 0.8 * am });
   }
-  B.tex.needsUpdate = true;
-  pane.uniforms.uBloodOn.value = 1;
 }
 
-/** A running drip: one run of a photo drip decal, revealed downward with gravity. */
-function newDrip(x, y, rng, len = 1) {
-  const variant = rng.int(0, 2);
-  const img = bloodDecalImage('drip', variant);
-  // one run = a narrow column of the decal (it holds ~8 runs side by side)
-  const cols = 8;
-  const col = rng.int(0, cols - 1);
-  const w = 18 * len, h = 150 * len * rng.range(0.6, 1.2);
-  return { x, y, img, sx: (col / cols) * (img?.naturalWidth || 256), sw: (img?.naturalWidth || 256) / cols, w, h, shown: 0, v: rng.range(16, 32) * len, life: rng() * 6 };
-}
-
-/** Advance running drips on a pane: each reveals more of its photo run (stick-slip creep). */
-export function updateGlassDrips(pane, dt) {
+/** Every frame: flow, drying, wind and rain on the panes that have blood. */
+export function updateGlassBlood(pane, dt, speed = 0) {
   const B = pane.blood;
-  if (!B || !B.drips.length) return;
-  const g = B.g;
-  for (let i = B.drips.length - 1; i >= 0; i--) {
-    const d = B.drips[i];
-    d.life += dt;
-    const surge = 0.35 + 0.65 * Math.max(0, Math.sin(d.life * 1.7 + d.x));
-    const dy = Math.min(d.h - d.shown, d.v * surge * dt);
-    if (dy > 0 && d.img) {
-      const ih = d.img.naturalHeight;
-      const s0 = (d.shown / d.h) * ih, s1 = ((d.shown + dy) / d.h) * ih;
-      g.drawImage(d.img, d.sx, s0, d.sw, Math.max(1, s1 - s0), d.x - d.w / 2, d.y + d.shown, d.w, dy);
-      d.shown += dy;
-      d.v *= Math.exp(-dt * 0.06);
-    }
-    if (d.shown >= d.h - 0.01 || !d.img) B.drips.splice(i, 1);
-  }
-  B.tex.needsUpdate = true;
+  if (!B?.any) return;
+  // airflow up the raked windshield, backward along the side glass
+  const s = Math.max(0, speed), w = pane.id === 'windshield' ? [0, Math.min(1.35, (s / 24) ** 2)] : pane.id === 'rear' ? [0, 0] : [Math.min(1.6, (s / 20) ** 2), 0.1 * Math.min(1, s / 20)];
+  B.update(engine.renderer, dt, { wind: w, rain: pane.id === 'windshield' || s > 0 ? GLOBAL_UNIFORMS.uRain.value : 0 });
+  pane.uniforms.tBlood.value = B.texture;
 }
 
-/**
- * Wiper blade dragging blood (windshield): the sector [phi0, phi1] around the pivot gets
- * smeared along the sweep, thinned, and left with streaks. Mask-space units as in
- * GlassSystem._sweepWipers (asp = mask aspect).
- */
-export function smearGlassBlood(pane, pivot, phi0, phi1, r0, r1, asp, dir) {
+/** The wiper blade passed over [a0, a1] (mask-space pivot and radii as in GlassSystem). */
+export function wipeGlassBlood(pane, pivot, a0, a1, r0, r1, dir, washing) {
   const B = pane.blood;
-  if (!B || !B.any) return;
-  const g = B.g, W = B.canvas.width, H = B.canvas.height;
-  const P = palette();
-  const toC = (phi, r) => [(pivot[0] - r * Math.cos(phi)) * W, (1 - (pivot[1] + r * Math.sin(phi) * asp)) * H];
-  const sector = () => {
-    g.beginPath();
-    const n = 10;
-    for (let k = 0; k <= n; k++) {
-      const [px, py] = toC(lerp(phi0, phi1, k / n), r0);
-      if (k === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    for (let k = n; k >= 0; k--) {
-      const [px, py] = toC(lerp(phi0, phi1, k / n), r1);
-      g.lineTo(px, py);
-    }
-    g.closePath();
+  if (!B?.any) return;
+  const W = B.size[0];
+  B.wipeSector({ pivot: [pivot[0] * W, pivot[1] * B.size[1]], a0, a1, r0: r0 * W, r1: r1 * W, dir: dir >= 0 ? 1 : -1, wash: washing ? 1 : 0 });
+}
+
+export function clearGlassBlood(pane) {
+  pane.blood?.clear();
+  pane.uniforms.uBloodOn.value = 0;
+}
+
+/** A scanned hand impression in the condensation (marks canvas: white = clear glass). */
+export function stampPrint(g, x, y, s, rot, alpha = 0.9, light = false, done) {
+  const put = () => {
+    const img = bloodAtlas('print0')?.image, T = BLOOD_TILES[light ? 'print1' : 'print0'];
+    if (!img) return;
+    const w = img.width;
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = 'lighten';
+    g.drawImage(img, T[1] * w, T[2] * w, T[3] * w, T[4] * w, -s / 2, -s / 2, s, s);
+    g.restore();
   };
-  if (!B.tmp) {
-    B.tmp = makeCanvas(W, H);
-    B.tg = B.tmp.getContext('2d');
-  }
-  B.tg.clearRect(0, 0, W, H);
-  B.tg.drawImage(B.canvas, 0, 0);
-  const [cx, cy] = toC(0, 0);
-  const d = (phi1 - phi0) * (dir >= 0 ? 1 : -1);
-  g.save();
-  sector();
-  g.clip();
-  // the blade pushes it: drag copies along the sweep (motion smear)
-  for (let k = 1; k <= 4; k++) {
-    g.globalAlpha = 0.2;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.translate(cx, cy);
-    g.rotate((d * k) / 4);
-    g.translate(-cx, -cy);
-    g.drawImage(B.tmp, 0, 0);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  // the rubber lifts some, leaving thin concentric streaks
-  g.globalCompositeOperation = 'destination-out';
-  g.globalAlpha = 0.16;
-  sector();
-  g.fill();
-  g.globalCompositeOperation = 'source-over';
-  g.globalAlpha = 1;
-  g.restore();
-  B.tex.needsUpdate = true;
+  if (bloodAtlas('print0')) put();
+  else loadBloodScans().then(() => (put(), done?.()));
 }
 
 // ---------------------------------------------------------------------------
-// interior stains + roof bleed
+// interior
 // ---------------------------------------------------------------------------
-const _stainCache = new Map();
-/**
- * RGBA stain from the CC0 photo decals (pool / smear): rgb = the photo blood, alpha = its
- * coverage x a seep order (centre first) used with alphaTest so the stain spreads outward.
- */
-function stainTexture(kind) {
-  const S = 256;
-  const c = makeCanvas(S, S);
-  const g = c.getContext('2d');
-  const tex = toTexture(c);
-  const paint = () => {
-    const img = kind === 'seam' ? bloodDecalImage('smear', 1) : bloodDecalImage('pool', kind === 'splat' ? 2 : 0);
-    if (!img) return false;
-    g.clearRect(0, 0, S, S);
-    g.drawImage(img, 0, 0, S, S);
-    g.globalCompositeOperation = 'destination-in';
-    const gr = kind === 'seam' ? g.createLinearGradient(0, S * 0.2, 0, S) : g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.55);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(1, 'rgba(255,255,255,0.04)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, S, S);
-    g.globalCompositeOperation = 'source-over';
-    tex.needsUpdate = true;
-    return true;
-  };
-  if (!paint()) whenBloodDecalsReady().then(paint);
-  return tex;
-}
-
-function stainMaterial(kind) {
-  const key = kind + (reduced() ? ':r' : ':f');
-  if (!_stainCache.has(key)) _stainCache.set(key, stainTexture(kind));
-  const tex = _stainCache.get(key);
-  return paintedMaterial({ map: tex, color: 0xffffff, alphaTest: 0.98, roughness: 0.35, metalness: 0.05, brush: 0.2, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, name: 'blood_' + kind });
-}
-
 const SEATS = {
   driver: { from: 'driverSeat', off: [0, 0.35, -0.1], size: 0.34 },
   frontPassenger: { from: 'frontPassengerSeat', off: [0, 0.35, -0.1], size: 0.34 },
@@ -251,6 +160,7 @@ export class TaxiBlood {
     this.stains = {};
     this.roof = null;
     this.splats = [];
+    this.marks = [];
     this.drops = [];
     this._ray = new THREE.Raycaster();
     this._ray.layers.enableAll();
@@ -301,8 +211,8 @@ export class TaxiBlood {
       const base = this.taxi.anchorLocal(spec.from).add(new THREE.Vector3(...spec.off));
       const hit = this._hit(base, new THREE.Vector3(0, -1, 0), spec.down ?? 0.8);
       if (!hit) return;
-      const mat = stainMaterial('stain');
-      const size = spec.size * (reduced() ? 0.75 : 1);
+      const mat = bloodDecalMaterial({ tile: 'pool', cloth: spec.down ? 0.5 : 0.8, spread: 0.02, amount: 0.8 });
+      const size = spec.size * 1.5 * (reduced() ? 0.75 : 1);
       const mesh = this._decal(hit, new THREE.Vector3(size, size, 0.25), mat);
       if (!mesh) return;
       st = this.stains[seat] = { mesh, mat, amount: 0, target: 0 };
@@ -319,7 +229,7 @@ export class TaxiBlood {
       const seamY = probe ? this.taxi.bodyInner.worldToLocal(probe.point.clone()).y : sw.y + 0.08;
       const seamZ = sw.z + 0.12;
       let seamMesh = null;
-      if (probe) seamMesh = this._decal(probe, new THREE.Vector3(1.15, 0.34, 0.3), stainMaterial('seam'), 0);
+      if (probe) seamMesh = this._decal(probe, new THREE.Vector3(1.15, 0.34, 0.3), bloodDecalMaterial({ tile: 'smear1', cloth: 0.7, spread: 0.02, amount: 0.7 }), 0);
       const emitters = [];
       const rng = makeRng(77);
       for (let k = 0; k < 7; k++) {
@@ -331,8 +241,8 @@ export class TaxiBlood {
         const land = h ? { mesh: h.mesh, pLocal: h.point.clone().applyMatrix4(inv), nLocal: h.normal.clone().transformDirection(inv) } : null;
         emitters.push({ from, land, t: rng.range(0, 3), grow: 0, period: rng.range(2.2, 4.5) });
       }
-      const dropMat = paintedMaterial({ color: reduced() ? 0x2a0c0c : 0x4a0308, roughness: 0.12, metalness: 0.08, brush: 0.05, name: 'blood_drop' });
-      const dropGeo = new THREE.SphereGeometry(1, 12, 10);
+      const dropMat = bloodLiquidMaterial();
+      const dropGeo = hangingDrop();
       const hanging = new THREE.InstancedMesh(dropGeo, dropMat, emitters.length);
       const falling = new THREE.InstancedMesh(dropGeo, dropMat, 24);
       hanging.frustumCulled = falling.frustumCulled = false;
@@ -344,19 +254,25 @@ export class TaxiBlood {
   }
 
   update(dt) {
-    // glass drips
-    for (const id of this.taxi.glass.ids) updateGlassDrips(this.taxi.glass.panes[id], dt);
-    // stains seep (alphaTest threshold falls as the blood spreads through the fabric)
+    const speed = (this.taxi.speedKmh || 0) / 3.6;
+    for (const id of this.taxi.glass.ids) updateGlassBlood(this.taxi.glass.panes[id], dt, speed);
+    // everything on the seats and the dash dries over a few minutes
+    this._dry = (this._dry || 0) + dt;
+    if (this._dry > 1) {
+      for (const m of [...this.marks, ...this.splats.map((q) => q.mesh)]) m.material.userData.blood.y = Math.min(1, m.material.userData.blood.y + this._dry / 200);
+      this._dry = 0;
+    }
+    // stains seep outward through the fabric
     for (const st of Object.values(this.stains)) {
       if (Math.abs(st.amount - st.target) > 1e-3) {
         st.amount += clamp(st.target - st.amount, -dt * 0.3, dt * 0.06);
-        st.mat.alphaTest = lerp(0.97, 0.05, smoothstep(0, 1, st.amount));
+        st.mat.userData.blood.z = lerp(0.04, 1, smoothstep(0, 1, st.amount));
       }
     }
     const R = this.roof;
     if (!R) return;
     R.amount = lerp(R.amount, R.target, 1 - Math.exp(-dt * 0.8));
-    if (R.seamMat) R.seamMat.alphaTest = lerp(0.97, 0.12, Math.min(1, R.amount * 1.2 + (R.everBled || 0)));
+    if (R.seamMat) R.seamMat.userData.blood.z = lerp(0.03, 0.95, Math.min(1, R.amount * 1.2 + (R.everBled || 0)));
     if (R.amount > 0.05) R.everBled = Math.max(R.everBled || 0, R.amount * 0.6);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
     const red = reduced();
@@ -401,15 +317,32 @@ export class TaxiBlood {
     const near = this.splats.find((s) => s.point.distanceTo(pl) < 0.02);
     if (near) {
       near.n++;
-      near.mat.alphaTest = Math.max(0.08, near.mat.alphaTest - 0.06);
+      const b = near.mat.userData.blood;
+      b.z = Math.min(1, b.z + 0.05);
+      b.y *= 0.8;
       return;
     }
     if (this.splats.length >= 40) return;
-    const mat = stainMaterial('splat');
-    mat.alphaTest = 0.55;
-    const size = (0.03 + r * 6) * (reduced() ? 0.7 : 1);
+    const mat = bloodDecalMaterial({ tile: 'pool', spread: 0.6 });
+    const size = (0.045 + r * 9) * (reduced() ? 0.7 : 1);
     const mesh = this._decal(hit, new THREE.Vector3(size, size, 0.06), mat);
     if (mesh) this.splats.push({ mesh, mat, point: pl, n: 1 });
+  }
+
+  /**
+   * Blood thrown on the cabin (dash, seats, lining): a scan projected where the ray from `from` along `dir`
+   * (both body space) lands. o { size=0.35, tile='spatter0'|'pool'..., amount=1.2, cloth, spread }. -> mesh | null
+   */
+  spatterAt(from, dir, o = {}) {
+    if (this.marks.length >= 14) return null;
+    const hit = this._hit(from, dir, o.far ?? 1.6);
+    if (!hit) return null;
+    const cloth = o.cloth ?? (/seat|cloth|carpet|headliner|vinyl/i.test([].concat(hit.mesh.material)[0]?.name || '') ? 0.6 : 0);
+    const mat = bloodDecalMaterial({ tile: o.tile ?? 'spatter0', amount: (o.amount ?? 1.3) * (reduced() ? 0.6 : 1), cloth, spread: o.spread ?? 1 });
+    const s = (o.size ?? 0.35) * (reduced() ? 0.75 : 1);
+    const m = this._decal(hit, new THREE.Vector3(s, s, o.depth ?? 0.22), mat, o.spin);
+    if (m) this.marks.push(m);
+    return m;
   }
 
   /** Remove every blood decal, drop and the glass blood. */
@@ -426,6 +359,12 @@ export class TaxiBlood {
       s.mat.dispose();
     }
     this.splats = [];
+    for (const m of this.marks) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.marks = [];
     this.drops = [];
     if (this.roof) {
       this.roof.hanging.removeFromParent();
@@ -440,4 +379,12 @@ export class TaxiBlood {
     this.clear();
     this.group.removeFromParent();
   }
+}
+
+/** A drop as it hangs: a lathe of the pendant profile (narrow neck, full belly). Unit size, neck up. */
+let _drop = null;
+function hangingDrop() {
+  if (_drop) return _drop;
+  const P = [[0, -1], [0.42, -0.93], [0.72, -0.72], [0.9, -0.42], [0.95, -0.12], [0.86, 0.18], [0.66, 0.46], [0.46, 0.7], [0.34, 0.92], [0.3, 1.1]];
+  return (_drop = new THREE.LatheGeometry(P.map(([x, y]) => new THREE.Vector2(x, y)), 14));
 }

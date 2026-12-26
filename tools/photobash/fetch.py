@@ -20,7 +20,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sources import SOURCES  # noqa: E402
 
-UA = 'PukkingDragonTextureTool/1.0 (offline game texture pipeline)'
+UA = 'asset-fetch/1.0'
 IMG_EXT = ('.jpg', '.jpeg', '.png', '.webp')
 
 

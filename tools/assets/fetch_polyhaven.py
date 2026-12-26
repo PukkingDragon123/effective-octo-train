@@ -49,7 +49,7 @@ CURATED = {
 }
 
 def get(url):
-    req = urllib.request.Request(url, headers={'User-Agent': 'dlbih-asset-fetch/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'asset-fetch/1.0'})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read()
 

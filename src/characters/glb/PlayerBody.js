@@ -20,6 +20,69 @@ import { measureTube, heldSheet } from './grip.js';
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
 /** split a skinned look geometry into head (Head/neck dominated + hair) and body index ranges */
+/**
+ * First person: the ends of his sleeves are closed. A cuff is a tube, and from the driver's seat one looks
+ * straight into it (this body draws front faces only, so the far side was not even there). The hem now turns
+ * in and runs back to the wrist like a folded rib cuff, following the forearm with the hem's own weights.
+ * Returns the attributes with the new vertices added, and the new triangles.
+ */
+function closeCuffs(geo, t) {
+  const P = geo.attributes.position, idx = geo.index.array, part = geo.attributes.apart, uv = geo.attributes.uv;
+  const add = [], tris = []; // add: [source vertex, x,y,z, nx,ny,nz, u,v]
+  const v = new THREE.Vector3(), q = new THREE.Vector3(), ax = new THREE.Vector3(), rad = new THREE.Vector3(), nn = new THREE.Vector3();
+  for (const sd of ['l', 'r']) {
+    const el = t.Gp[t.index['lowerarm_' + sd]], wr = t.Gp[t.index['hand_' + sd]];
+    if (!part || !el || !wr) continue;
+    ax.subVectors(wr, el);
+    const len = ax.length();
+    ax.normalize();
+    // the sleeve's open edges near the wrist (vertices doubled at uv seams count as one)
+    const key = (i) => Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4);
+    const at = (i) => v.fromBufferAttribute(P, i).sub(el).dot(ax);
+    const near = (i) => { const u = at(i); return u > len * 0.6 && u < len * 1.35 && rad.copy(v).addScaledVector(ax, -u).length() < 0.11; };
+    const edges = new Map();
+    for (let i = 0; i < idx.length; i += 3) {
+      if (part.getX(idx[i]) !== 1 || !near(idx[i]) || !near(idx[i + 1]) || !near(idx[i + 2])) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = idx[i + k], b = idx[i + (k + 1) % 3], c = idx[i + (k + 2) % 3], ka = key(a), kb = key(b);
+        if (ka === kb) continue;
+        const rev = kb + '|' + ka;
+        if (edges.has(rev)) edges.delete(rev);
+        else edges.set(ka + '|' + kb, [a, b, c]);
+      }
+    }
+    // only the end toward the hand: the selection's upper border is an open edge here too
+    let end = -1;
+    for (const [a] of edges.values()) end = Math.max(end, at(a));
+    const RINGS = [[1, 0], [0.8, 0.004], [0.3, 0.012]]; // [share of the hem's radius, metres back up the sleeve]
+    for (const [a, b, c] of edges.values()) {
+      if (at(a) < end - 0.035 || at(b) < end - 0.035) continue;
+      const base = P.count + add.length;
+      for (const [k, back] of RINGS) for (const i of [a, b]) {
+        const u = at(i);
+        rad.copy(v).addScaledVector(ax, -u);
+        q.copy(el).addScaledVector(ax, u - back).addScaledVector(rad, k);
+        nn.copy(ax).addScaledVector(rad.normalize(), k === 1 ? 0.5 : -0.25).normalize();
+        const g = (1 - k) * 0.8; // the cloth pattern runs on, back up the sleeve
+        add.push([i, q.x, q.y, q.z, nn.x, nn.y, nn.z, uv.getX(i) + (uv.getX(c) - uv.getX(i)) * g, uv.getY(i) + (uv.getY(c) - uv.getY(i)) * g]);
+      }
+      for (let k = 0; k < RINGS.length - 1; k++) {
+        const o = base + k * 2;
+        tris.push(o + 1, o, o + 2, o + 1, o + 2, o + 3);
+      }
+    }
+  }
+  const attributes = {};
+  for (const name in geo.attributes) {
+    const src = geo.attributes[name], n = src.itemSize, arr = new src.array.constructor(src.array.length + add.length * n);
+    arr.set(src.array);
+    const own = name === 'position' ? 1 : name === 'normal' ? 4 : name === 'uv' ? 7 : 0;
+    add.forEach((d, j) => { for (let k = 0; k < n; k++) arr[src.array.length + j * n + k] = own ? d[own + k] : src.array[d[0] * n + k]; });
+    attributes[name] = new THREE.BufferAttribute(arr, n, src.normalized);
+  }
+  return { attributes, tris };
+}
+
 function splitHead(geo, t) {
   if (geo.userData.headSplit) return geo.userData.headSplit;
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, part = geo.attributes.apart;
@@ -46,7 +109,9 @@ function splitHead(geo, t) {
     if (card || n || (hw(a) + hw(b) + hw(c)) / 3 > 0.5) (pa > 4.5 && pa < 6.5 ? M : A).push(a, b, c);
     if (!card && n < 3) B.push(a, b, c);
   }
-  const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
+  const cuffs = closeCuffs(geo, t);
+  for (const i of cuffs.tris) B.push(i);
+  const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in cuffs.attributes) g.setAttribute(k, cuffs.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
   const headGeo = mk(A.concat(M));
   headGeo.userData.mouthStart = A.length;
   geo.userData.fpCut = cut;

@@ -302,7 +302,75 @@ used = np.unique(f_)
 rm = -np.ones(len(lo), int)
 rm[used] = np.arange(len(used))
 nl = L_['nlo'].astype(float)
-body = mesh(who + '_body', lo[used], rm[f_], u_, mats, m_, Wb[used], nl[used], morphs={k: d[used] for k, d in mz.items()}, lod=cfg['body_lod'], dec=cfg.get('body_dec', 1))
+
+
+def rounded(v, F, uv, mi_, W, N, mo, ang=7., lmin=.011, rounds=2):
+    """no polygon corners in the outline: edges that turn more than `ang` degrees are halved and the new points put on the
+    sculpt (the normals stay the interpolated ones the pictures were baked with, so the shading does not change)"""
+    q = F[:, 3] >= 0
+    a_, b_ = np.linalg.norm(v[F[:, 0]] - v[F[:, 2]], axis=1), np.linalg.norm(v[F[:, 1]] - v[F[:, 3]], axis=1)
+    sw = q & (a_ > b_ * 1.05)
+    pick = [(~sw, [0, 1, 2]), (q & ~sw, [0, 2, 3]), (sw, [0, 1, 3]), (sw, [1, 2, 3])]
+    T = np.concatenate([F[m][:, k] for m, k in pick])
+    U = np.concatenate([uv[m][:, k] for m, k in pick]).astype(float)
+    M = np.concatenate([mi_[m] for m, k in pick])
+    hi = S_['hco'].astype(float)
+    ht = cKDTree(hi)
+    for rnd in range(rounds):
+        E = np.stack([T, np.roll(T, -1, 1)], -1)
+        Es = np.sort(E.reshape(-1, 2), 1)
+        ue, inv = np.unique(Es, axis=0, return_inverse=True)
+        inv = inv.reshape(-1, 3)
+        skin = np.zeros(len(ue), bool)
+        skin[inv[M != 2].ravel()] = True
+        L = np.linalg.norm(v[ue[:, 0]] - v[ue[:, 1]], axis=1)
+        co = (N[ue[:, 0]] * N[ue[:, 1]]).sum(1) / (np.linalg.norm(N[ue[:, 0]], axis=1) * np.linalg.norm(N[ue[:, 1]], axis=1) + 1e-12)
+        cut = skin & (L > lmin) & (co < np.cos(np.radians(ang)))
+        if not cut.any():
+            break
+        new = -np.ones(len(ue), int)
+        new[cut] = len(v) + np.arange(cut.sum())
+        i, j = ue[cut].T
+        n = N[i] + N[j]
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        p = (v[i] + v[j]) / 2
+        # onto the sculpt, along the normal; at most the bulge a smooth curve through both ends would have
+        bulge = np.clip(((N[i] - N[j]) * (v[i] - v[j])).sum(1), 0, None) / 8 * 1.6 + .0004
+        d, h = ht.query(p + n * bulge[:, None] * .5, k=4)
+        off = (((hi[h] - p[:, None]) * n[:, None]).sum(-1) / (d + 1e-4)).sum(1) / (1 / (d + 1e-4)).sum(1)
+        p = p + n * np.clip(off, -.0006, bulge)[:, None]
+        v, N, W = np.r_[v, p], np.r_[N, n], np.r_[W, (W[i] + W[j]) / 2]
+        mo = {k: np.r_[x, (x[i] + x[j]) / 2] for k, x in mo.items()}
+        m3 = new[inv]                 # (triangles, 3): the new point on edge 01, 12, 20
+        k = (m3 >= 0).sum(1)
+        T2, U2, M2 = [T[k == 0]], [U[k == 0]], [M[k == 0]]
+        mU = (U + np.roll(U, -1, 1)) / 2
+        for r in range(3):            # one cut edge: two triangles; two: three
+            o = [r, (r + 1) % 3, (r + 2) % 3]
+            one = (k == 1) & (m3[:, r] >= 0)
+            two = (k == 2) & (m3[:, r] < 0)
+            a, b, c = o
+            X, Y = T, m3
+            for sel_, tris_ in ((one, (((X, a), (Y, a), (X, c)), ((Y, a), (X, b), (X, c)))),
+                                (two, (((X, a), (X, b), (Y, b)), ((X, a), (Y, b), (Y, c)), ((Y, b), (X, c), (Y, c))))):
+                for tr in tris_:
+                    T2.append(np.stack([q_[sel_, z] for q_, z in tr], 1))
+                    U2.append(np.stack([(U if q_ is X else mU)[sel_, z] for q_, z in tr], 1))
+                    M2.append(M[sel_])
+        al = k == 3
+        for tr in (((0, 0), (1, 0), (1, 2)), ((1, 0), (0, 1), (1, 1)), ((1, 2), (1, 1), (0, 2)), ((1, 0), (1, 1), (1, 2))):
+            T2.append(np.stack([(T, m3)[w][al, z] for w, z in tr], 1))
+            U2.append(np.stack([(U, mU)[w][al, z] for w, z in tr], 1))
+            M2.append(M[al])
+        T, U, M = np.concatenate(T2), np.concatenate(U2), np.concatenate(M2)
+        print('rounded', rnd, 'edges', int(cut.sum()), 'tris', len(T))
+    return v, T, U, M, W, N, mo
+
+
+bv, bF, bU, bM, bW, bN, bmo = lo[used], rm[f_], u_, m_, Wb[used], nl[used], {k: d[used] for k, d in mz.items()}
+if cfg.get('round') is not None:
+    bv, bF, bU, bM, bW, bN, bmo = rounded(bv, bF, bU, bM, bW, bN, bmo, **cfg['round'])
+body = mesh(who + '_body', bv, bF, bU, mats, bM, bW, bN, morphs=bmo, lod=cfg['body_lod'], dec=cfg.get('body_dec', 1))
 print('body quads', len(f_), 'per part', np.bincount(m_))
 
 # ---------------------------------------------------------------- eyes: the eyeball pushed out to the cornea (a real bulge that catches the light)

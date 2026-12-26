@@ -114,6 +114,12 @@ export const monsterReady = (id) => !!LIB.get(id)?.lib;
 // the mouth / the back of the hair never shows through a half-faded monster.
 const FADE_PARS = 'uniform float monFade;\nuniform vec2 monDetailP;\n#ifdef MON_DETAIL\nuniform sampler2D monDetail;\n#endif\n';
 const FADE_FRAG = `
+  #if defined(MON_HAIR) && defined(USE_MAP)
+  { // single hairs thin out in the smaller copies of the picture: give the coverage back, or they break into dashes
+    vec2 hs = vec2(textureSize(map, 0)), hx = dFdx(vMapUv) * hs, hy = dFdy(vMapUv) * hs;
+    diffuseColor.a *= 1.0 + 0.28 * max(0.0, 0.5 * log2(max(dot(hx, hx), dot(hy, hy)) + 1e-6));
+  }
+  #endif
   if (monFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= monFade) discard;
   #include <alphatest_fragment>`;
 // tiling micro normal (skin pores, hide grain) on top of the baked normal map: monDetailP = (repeat, strength)
@@ -146,7 +152,7 @@ function shaded(src, over, fade) {
     roughness: src.roughness, metalness: src.metalness, emissive: src.emissive, emissiveMap: src.emissiveMap, emissiveIntensity: src.emissiveIntensity,
     vertexColors: src.vertexColors, side: src.side, alphaTest: src.alphaTest || 0, brush: 0, name, ...kind, ...ov,
   };
-  const detail = o.detailMap || null;
+  const detail = o.detailMap || null, hair = /^hair/i.test(name);
   const m = (o.skin ? skinMaterial : paintedMaterial)(o);
   if (src.metalnessMap && (src.metalness ?? 1) > 0) m.metalnessMap = src.metalnessMap;
   if (o.alphaTest > 0) m.alphaToCoverage = true; // single hairs keep soft edges under MSAA
@@ -159,12 +165,12 @@ function shaded(src, over, fade) {
     s.uniforms.monFade = fade;
     s.uniforms.monDetail = uD;
     s.uniforms.monDetailP = uP;
-    s.fragmentShader = (detail ? '#define MON_DETAIL\n' : '') + s.fragmentShader
+    s.fragmentShader = (detail ? '#define MON_DETAIL\n' : '') + (hair ? '#define MON_HAIR\n' : '') + s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FADE_PARS)
       .replace('#include <alphatest_fragment>', FADE_FRAG)
       .replace('#include <normal_fragment_maps>', DETAIL_FRAG);
   };
-  m.customProgramCacheKey = () => key + '|mon' + (detail ? 'D' : '');
+  m.customProgramCacheKey = () => key + '|mon' + (detail ? 'D' : '') + (hair ? 'H' : '');
   m.userData.wetBase = o.wet ?? 0.3;
   return m;
 }

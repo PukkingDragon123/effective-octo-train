@@ -12,4 +12,4 @@ Real scans used by the overlay UI (src/ui). All CC0 1.0 (no attribution required
 The site's licence page (https://freestocktextures.com/license/) puts every photo under Creative Commons Zero.
 `tools/characters/paper/build_sheet.py` assembles the four scans into one sheet. The rules paper
 (src/ui/RulesPaper.js) and the sheet Ton holds (src/characters/glb/rulesSheet.js) both use it; code only
-sets the handwriting (Sriracha) into it. Icons are simple SVG line work in the UI code.
+sets the handwriting (Charm) into it. Icons are simple SVG line work in the UI code.

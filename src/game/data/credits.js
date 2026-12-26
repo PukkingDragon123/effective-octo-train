@@ -49,7 +49,7 @@ export const CREDITS = [
     entries: [
       { roleTH: 'เอนจินสามมิติ', roleEN: '3D engine', name: 'three.js — MIT License' },
       { roleTH: 'เครื่องมือพัฒนา', roleEN: 'Build tooling', name: 'Vite — MIT License' },
-      { roleTH: 'ฟอนต์', roleEN: 'Fonts', name: 'Noto Serif Thai, Sarabun, Sriracha — SIL Open Font License 1.1' },
+      { roleTH: 'ฟอนต์', roleEN: 'Fonts', name: 'Trirong, Niramit, Charm — SIL Open Font License 1.1' },
       { th: 'ถนน ป่า เอฟเฟกต์ ดนตรี และเสียงอีกส่วนหนึ่ง สร้างขึ้นด้วยโค้ดแบบโพรซีเดอรัล', en: 'The road, the forest, the effects, the music and part of the sound are procedurally generated in code.' },
     ],
   },

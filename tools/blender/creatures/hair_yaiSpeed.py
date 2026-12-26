@@ -10,24 +10,27 @@ def tob(p, t):
     return unit(d) * (.55 if np.linalg.norm(d) > .03 else 1.2)
 
 
-for lay, (n, lift, tile, wd) in enumerate(((84, .0022, 0, .042), (70, .0040, 0, .034), (40, .006, 2, .028))):
-    for k, i in enumerate(roots(n, top, seed=3 + lay)):
+# every card is a few single hairs wide (a fifth of the picture), combed the same way as its neighbours
+for lay, (n, lift, tile, wd) in enumerate(((120, .0016, 2, .0062), (95, .0032, 2, .0056), (60, .0055, 3, .0100))):
+    for k, i in enumerate(roots(n, top * (scalp > (.86 if lay else .95)), seed=3 + lay)):
         p, nn = v[i], vn[i]
         d = unit(bun - p)
         L = np.linalg.norm(bun - p) * 1.35 + .01
         if L < .03:
             continue
-        P = grow(p - nn * .001, unit(d - (d @ nn) * nn), L, lift * R.uniform(.7, 1.3), ds=.009, gravity=.0, wander=.02 + .02 * lay, seed=100 * lay + k, field=tob)
+        P = grow(p - nn * .0008, unit(d - (d @ nn) * nn), L, lift * R.uniform(.7, 1.3), ds=.009, gravity=.0, wander=.012 + .012 * lay, seed=100 * lay + k, field=tob)
         e = np.argmin(np.linalg.norm(P - bun, axis=1))
         P = P[:max(4, e + 1)]
-        card(P, wd * R.uniform(.7, 1.2), tile, segs=7, taper=.45, flip=R.rand() < .5, curve=.10, wroot=.35)
-# the hairline: thin single hairs that begin on the skin of the forehead and temples, so the edge is never a cap
+        q = R.uniform(.05, .70)
+        card(P, wd * R.uniform(.7, 1.3), tile, segs=7, taper=.35, flip=R.rand() < .5, curve=.10, wroot=.12, across=2, span=(q, q + (.24 if tile == 2 else .5)))
+# the hairline: single hairs that begin on the skin of the forehead and temples, sparser toward the face
 hl = v[:, 1] - headc[1]
-for k, i in enumerate(roots(74, top * (hl > -.01) * (scalp < .97) * (scalp > .25), seed=21)):
+for k, i in enumerate(roots(190, top * (scalp < .95) * (scalp > .20), seed=21)):
     p, nn = v[i], vn[i]
     d = unit(bun - p) + np.array([R.normal(0, .12), 0, R.normal(0, .10)])
-    P = grow(p - nn * .0005, unit(d - (d @ nn) * nn), R.uniform(.05, .10), .0030, ds=.008, gravity=.0, wander=.05, seed=900 + k, field=tob)
-    card(P, R.uniform(.012, .022), 3 if k % 3 else 2, segs=6, taper=.7, flip=R.rand() < .5, wroot=.8, both=True)
+    P = grow(p - nn * .0005, unit(d - (d @ nn) * nn), R.uniform(.05, .13), .0024, ds=.008, gravity=.0, wander=.05, seed=900 + k, field=tob)
+    q = R.uniform(.05, .75)
+    card(P, R.uniform(.0022, .0045), 2, segs=6, taper=.3, flip=R.rand() < .5, wroot=.12, across=2, span=(q, q + .16))
 # the knot: strands wound round and round
 nb = unit(vn[j] + np.array([0, -.4, .25]))
 a1 = unit(np.cross(nb, [1, 0, 0]))
@@ -47,6 +50,6 @@ for k in range(16):
 for k, i in enumerate(roots(26, top * ((v[:, 2] < lm('browR')[2] + .05) | (v[:, 1] > headc[1] + .05)), seed=51)):
     p, nn = v[i], vn[i]
     P = grow(p, unit(nn * .30 + np.array([0, -.8, R.uniform(-.7, .3)])), R.uniform(.06, .15), .005, ds=.008, gravity=.10, wander=.10, seed=700 + k)
-    card(P, R.uniform(.010, .017), 3, segs=8, taper=.8, wroot=.5, twist=R.normal(0, .6))
+    card(P, R.uniform(.008, .013), 3, segs=8, taper=.4, wroot=.12, across=2, twist=R.normal(0, .6))
 chains = []
 extra = dict(bun=bun)

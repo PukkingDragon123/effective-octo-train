@@ -3,6 +3,9 @@
 // item names: see ITEMS below (or a factory name like createSala). eye=1 puts the camera
 // at human eye height (1.6 m). yaw = degrees around the target (0 = in front, +Z side).
 import * as THREE from 'three';
+import { Kit } from '../props/lib/kit.js';
+import * as Small from '../props/lib/small.js';
+import * as Print from '../props/lib/print.js';
 import { sky, lightPool, paintedMaterial, GLOBAL_UNIFORMS } from '../render/index.js';
 import { tex, preloadTextures } from '../textures/index.js';
 import * as P from '../props/index.js';
@@ -61,6 +64,34 @@ function dressingDemo() {
   return { object: g, lights: [] };
 }
 
+// every small "adder" of lib/small.js and lib/print.js on one grid (audit sheets): [name, options]
+const SMALLS = {
+  goods: [
+    ['bottle', {}], ['bottle', { kind: 'soda' }], ['bottle', { kind: 'soda', color: 'green' }], ['can', {}], ['oilCan', {}], ['plate', {}], ['bowl', {}], ['cup', {}], ['teacup', {}],
+    ['glassWater', {}], ['candle', {}], ['incenseSticks', {}], ['incensePot', {}], ['fruitPlate', {}], ['offeringTray', {}], ['garland', { p: [0, 0.3, 0] }], ['snackBag', {}], ['noodleCup', {}],
+    ['jossPaper', {}], ['shoes', {}], ['helmet', { p: [0, 0.12, 0] }], ['rag', {}], ['dancers', {}], ['zebras', {}], ['lantern', { p: [0, 0.3, 0] }], ['posterStack', {}], ['hangingBulb', { p: [0, 0.35, 0] }],
+  ],
+  big: [
+    ['plasticChair', {}], ['plasticStool', {}], ['foldTable', {}], ['shelfUnit', {}], ['tire', {}], ['oilDrum', {}], ['waterJar', {}], ['sandbag', {}], ['cone', {}], ['trashBag', {}],
+    ['crate', {}], ['crate', { kind: 'plastic' }], ['coil', {}], ['wreath', {}],
+  ],
+};
+function smallsDemo(set, cols, step) {
+  const g = new THREE.Group();
+  SMALLS[set].forEach(([name, o], i) => {
+    const k = new Kit(i + 1);
+    try {
+      ({ ...Small, ...Print })[name](k, { ...o });
+      const m = k.build({ name });
+      m.position.set(((i % cols) - (cols - 1) / 2) * step, 0, -Math.floor(i / cols) * step);
+      g.add(m);
+    } catch (e) {
+      console.warn('smalls', name, e.message);
+    }
+  });
+  return { object: g, lights: [] };
+}
+
 // name -> { build, view:{dist,yaw,h,ty,tx,tz}, road:'front'|'through'|'none' }
 const ITEMS = {
   pole: { build: () => P.createElectricPole({ seed: 3, transformer: true, lamp: 'fluorescent' }), view: { dist: 7, yaw: 35, h: 3, ty: 5.5 } },
@@ -110,6 +141,8 @@ const ITEMS = {
     },
     view: { dist: 3.2, yaw: 10, h: 1.6, ty: 1.2 },
   },
+  smalls: { build: () => smallsDemo('goods', 9, 0.42), view: { dist: 1.9, yaw: 0, h: 1.5, ty: 0.05, tz: -0.45 } },
+  smalls_big: { build: () => smallsDemo('big', 7, 1.1), view: { dist: 5, yaw: 0, h: 2.6, ty: 0.3, tz: -0.6 } },
   dressing: { build: dressingDemo, view: { dist: 8, yaw: 0, h: 2.6, ty: 0.3, tz: -2 } },
 };
 
