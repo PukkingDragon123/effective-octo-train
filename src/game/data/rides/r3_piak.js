@@ -264,7 +264,7 @@ export const RIDE_PIAK = {
       P('อึก!', 'Hic!'),
       P('♪ ลาก่อนเด้อนาง... ลาก่อนควายเผือก... ♪', '♪ Farewell, my girl... farewell, my white buffalo... ♪', { tone: 'sing' }),
       P('ตอนหนุ่ม ๆ ลุงขับสิบล้อนะ รู้ไหม', 'When I was young I drove ten-wheelers, you know.'),
-      P('ป้าเล็กแกใจดีนะ ให้ลุงกินก๋วยเตี๋ยวฟรี', 'Auntie Lek is kind, though. Gives me noodles for free.'),
+      P('ป้าเล็กแกใจดีนะ ให้ลุงกินโจ๊กฟรี', 'Auntie Lek is kind, though. Gives me congee for free.'),
     ],
     onLookBack: [P('มองหาอะไรข้างหลัง ลุงนั่งอยู่ข้างหน้านี่', "What're you looking for back there? I'm up front!", { emotion: 'surprise' })],
     onFaceGaze: [P('มองลุงทำไม ลุงหล่อเหรอ', "Why you staring? Think I'm handsome?", { emotion: 'smile', action: 'laugh' })],

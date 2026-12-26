@@ -1,10 +1,10 @@
 # Character system (`src/characters/glb/`)
 
 People are **MakeHuman bodies** (CC0) re-posed into the Quaternius T-pose, so the CC0 Quaternius *Universal
-Animation Library* clips play on them unchanged. Faces, eyes, teeth, hair cards, brows and lashes are real
-MakeHuman geometry with photo-based CC0 skins; clothes are shells cut from the body surface and dressed by the
-procedural atlas painters. The older Quaternius bodies stay as an automatic fallback (if the pack is missing or
-a build throws). See `docs/credits/characters.md` for sources and licences.
+Animation Library* clips play on them unchanged. Heads are re-sculpted (young and old wrap of a licensed sculpt, original
+faces) with baked relief, tone and hairline maps; hair, brows and lashes are strand cards; clothes are real cut
+garments draped on the body. One skin, eye, hair and cloth shader serves everybody; people differ only by parameters.
+See `docs/credits/characters.md` for sources and licences.
 
 ## Pipeline (reproducible, `tools/characters/`)
 ```
@@ -20,10 +20,16 @@ python3 tools/characters/textures.py          # skins, hair, parts atlas, eyes -
   bodies as int16 deltas + 65 Quaternius-named joints, body render mesh (MakeHuman UVs), MPFB "game engine" weights
   renamed to the Quaternius bones, vertex masks (lips, scalp, ears, nails, head), sparse morphs, proxies bound to
   base vertices (mhclo-style), landmarks. Output: `public/assets/characters/mh/mh.json` + `mh.bin`.
-* `shells.py`: clothing cut from B0's surface (tops t/u/l/j, sleeves cap/short/rolled/long, bottoms
-  shorts/knee/trousers/loose, tube skirts knee/wrap/wrapknee/long, closed shoes, sandals with a real sole and thong)
-  with ease, cloth bridging over hollows, clean planar hems with a turned-back lip, atlas UVs matching `layout.js`,
-  and the list of body triangles each garment hides (no skin poking through). Plus the wet-hair veil.
+* `tools/blender/humans/` (after the steps above; `<work>` is a scratch folder with the downloaded scans):
+  ```
+  python3 head_uv.py <work>; python3 wrap.py <work>; python3 bake.py <work>; python3 hair.py <work>; python3 pack.py <work>
+  python3 garments.py <work>; blender -b --factory-startup -P garments_low.py -- <work>; python3 garments_pack.py <work>
+  ```
+  `head_uv` new head chart; `wrap` the sculpt and scan onto the MakeHuman head; `bake` relief / tone / hairline maps;
+  `hair` one strand atlas and 13 styles of thin strand cards (they lie on the skull, single hairs at the hairline);
+  `garments` 13 garments (cut, seams, folds, drape); `garments_low` closes each into one smooth, evenly thick cloth,
+  removes what nobody can see, reduces and unwraps it; `garments_pack` bakes the relief, binds the cloth to the body and
+  lists the skin each garment hides.
 
 ## Runtime
 * `mhpack.js` loads the pack and every texture (`loadCharacterAssets()` awaits it).
@@ -34,10 +40,16 @@ python3 tools/characters/textures.py          # skins, hair, parts atlas, eyes -
   under 40, unkempt over). The bun (combed-back strands + a twisted knot) is our own geometry; thinning and balding
   are shader effects on any style. Encounter ids get defaults (`yaiSpeed`, `nangTani`, `windowGhost`, `phiTaiHong`).
 * `mhperson.js`: builds the person (blended positions, joints, fitted proxies, one merged skinned geometry, the
-  expression morph texture, the low-poly LOD from MakeHuman's proxy body) and a skeleton template compatible with
+  expression morph texture, the low-poly LOD from MakeHuman's proxy body; a loose top is laid over the trousers or sarong,
+  which are cut away underneath) and a skeleton template compatible with
   the rest of the code (rig, IK, look-at, actions, ghost layer, PlayerBody). People with the same recipe share it.
-* `mhmaterials.js`: body material (skin / clothes / hair / brows / lashes / teeth / tongue / veil) and eye material,
-  plus `driveMHFace` (expressions → 20 morph channels).
+* `mhmaterials.js`: body material (skin / clothes / hair / lashes / teeth / tongue / veil) and eye material,
+  plus `driveMHFace` (expressions → 20 morph channels). `materials.js`: worn accessories and shoes.
+* `soft.js`: loose cloth and long hair (`h.soft`): a verlet hem of 8 points (shirt tail, skirt, sarong, sabai end) and
+  hair chains, driven by the final pose of the frame, pushed out by legs and seat; only near the camera; resets on
+  teleport, seat change and LOD change. `h.noSoft = true` turns it off, `h.soft.reset()` settles it.
+* `facial.js`: direct face controls (`h.face`): `blink(speed)`, `lids`, `jaw`, `lips`, `viseme`, `chew`, `breath`,
+  `gaze`; expressions `pain, tired, held, lateSmile, jawTremor` next to the older ones in `setExpression`.
 
 ### `randomPerson(seed, opts)` (exported from `src/characters/index.js`)
 Returns an appearance spec for `createHumanoid` — varied, believable background people:
@@ -46,6 +58,7 @@ It picks blended bodies, face axes, skin tone (Thai range), hair style and colou
 moles, posture, outfit by role and, for ghosts, the variant's look and motion.
 
 ### Spec additions (all optional)
+* `severed: true`: only the head and hair, cut through the neck with wet tissue inside (adults only, never monks).
 * `posture: 'normal'|'stoop'|'slouch'|'upright'|'hunch'|'child'`, `tremor: 0..1` (default from age).
 * `mh: { body, bodies: [[name, w]], face: { axis: -1..1 }, hair, brows, look: { stubble, moustache, thin, bald,
   shaved, sweat, marks: [['mole'|'scar', anchor, size]], posture } }` for exact control.
@@ -80,11 +93,13 @@ sockets, wet sheen, decay mottling, blood stains; `setGore` adds bleeding eyes /
 wounds, `crush` the caved-in face. Calm ghosts get a little `uncanny` and `blinkDesync` by default (scaled by pallor).
 
 ## Performance
-Per person: one draw call for skin + clothes + hair + brows + lashes + teeth + tongue (+ veil), one for the eyes,
-one for worn accessories. About 26.8k body triangles + teeth 7.1k + eyes 2k + hair 1–8.6k + clothes 4–12k
-(the body triangles under clothes are dropped). Expressions use a per-person float texture (only face / proxy rows).
-Geometry and template are cached per recipe; textures are shared (6 skins, 14 hair styles, one parts atlas, one eye).
-Beyond 25 m the body switches to MakeHuman's low-poly proxy body (~3.2k triangles) with the same clothes and hair.
+Per person: one draw call for skin + clothes + hair + lashes (teeth and tongue only while the mouth is open), one for the
+eyes, one each for worn accessories and closed shoes. About 23k body and hand triangles (skin under clothes is dropped),
+7k clothes, 8–15k hair, 1k eyes; teeth 7k. Expressions use a per-person float texture. Geometry and template are cached
+per recipe; textures are shared by everybody (6 skins, 3 head maps, 1 strand atlas, 13 garment reliefs of 768 px).
+Beyond 12 m the body switches to MakeHuman's low-poly proxy body with clustered cloth and thinned hair.
 
 ## Sandbox
-`src/sandbox/characters-glb.js`: `view=lineup|faces|single|actions|ghost|gore|mirror|fp|variety|uncanny`.
+`src/sandbox/characters-glb.js`: `view=lineup|faces|single|actions|ghost|gore|mirror|fp|variety|uncanny|heads`.
+`view=heads` params: `ids=ahKong,sri d=1.5 span=0.85 up=-0.2 gap=0.5 lit=cabin|beam|day turn=0.5 expr=held,pain amt=1 pose=<mode> swing=1 severed=1`;
+`ids=r101,r138` are background people (`randomPerson(seed)`).

@@ -1,6 +1,6 @@
 // Taxi exterior beauty shots at night: under a sodium streetlight, in the headlights of
 // another car, on wet asphalt in the forest set.
-// Params: cam=tq|side|front|rear|reartq|low|interior|doors, hour, rain, fog, lights=off|low|high,
+// Params: cam=tq|side|front|rear|reartq|low|interior|doors|wheel|nose|bay (hood=1), hour, rain, fog, lights=off|low|high,
 //         other=1 (second car's headlights), open=0..1 (doors/trunk), dist (camera distance scale)
 import * as THREE from 'three';
 import { Taxi, loadVehicleAssets } from '../vehicle/index.js';
@@ -29,6 +29,7 @@ export default async function ({ engine, cameraRig, params }) {
     s.doors.rr = open * 0.8;
     s.doors.trunk = open * 0.6;
   }
+  if (params.get('hood')) s.doors.hood = Number(params.get('hood'));
   if (params.get('win')) s.windows.fr = s.windows.fl = Number(params.get('win'));
   // a second car's headlights from behind (other=1), or oncoming (other=2; aims at the camera side)
   if (params.get('other') === '1' || params.get('other') === '2') {
@@ -59,6 +60,8 @@ export default async function ({ engine, cameraRig, params }) {
     doors: [[2.4, 1.6, -2.2], [-1.9, 0.8, 0.5]],
     interior: [[-3.4, 1.25, -0.4], [-1.2, 1.0, 0.2]],
     wheel: [[0.2, 0.55, -2.1], [-0.85, 0.32, -1.36]],
+    nose: [[-0.35, 0.95, -3.6], [-1.3, 0.55, -1.9]],
+    bay: [[-0.75, 1.75, -3.0], [-1.55, 0.6, -1.5]],
   };
   const [p, t] = views[cam] || views.tq;
   const pos = new THREE.Vector3(...p);

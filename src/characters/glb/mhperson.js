@@ -72,7 +72,7 @@ function proxyData(key) {
   const bw = decodeBindWeights(bwq);
   const off = new Float32Array(offq.length);
   for (let i = 0; i < off.length; i++) off[i] = offq[i] * p.offs;
-  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), bottom: BOTTOMS.test(key), trisA: arr(p.tris), auxA: p.aux ? arr(p.aux) : null, slotA: p.slot ? arr(p.slot) : null, hideA: p.hide ? arr(p.hide) : null };
+  d.proxies[key] = { ...p, uvd: uv, bi: arr(p.bi), bwd: bw, offd: off, si: arr(p.si), sw: arr(p.sw), weld: arr(p.weld), bottom: BOTTOMS.test(key), trisA: arr(p.tris), auxA: p.aux ? arr(p.aux) : null, nrmA: p.nrm ? arr(p.nrm) : null, slotA: p.slot ? arr(p.slot) : null, hideA: p.hide ? arr(p.hide) : null };
   return d.proxies[key];
 }
 /**
@@ -119,11 +119,7 @@ function channels() {
   return d.chan;
 }
 
-/**
- * Clothing shells are separate proxies (top, sleeves, bottoms) whose borders coincide (shoulder seam,
- * waist): each got its own normals, so the seam showed as a shading line. Average the normals of
- * cloth vertices that share a position (0.5 mm grid) across all shells.
- */
+/** one normal for cloth vertices that share a place (0.5 mm grid): uv seams and joined garments shade as one */
 function weldClothNormals(pos, nor, apart, from, to) {
   const groups = new Map();
   const key = (i) => Math.round(pos[i * 3] * 2000) + ',' + Math.round(pos[i * 3 + 1] * 2000) + ',' + Math.round(pos[i * 3 + 2] * 2000);
@@ -215,7 +211,7 @@ function fitProxy(px, P) {
  * normal at its binding point to at least `minGap` (the shells share the body's skin weights, so the gap
  * survives animation).
  */
-function enforceGap(fp, px, P, N, minGap) {
+function enforceGap(fp, px, P, N, minGap, reach = 9) { // reach: leaves points further from their place on the skin alone (hanging hair)
   const bi = px.bi, bw = px.bwd;
   for (let i = 0; i < px.nv; i++) {
     let bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
@@ -228,7 +224,7 @@ function enforceGap(fp, px, P, N, minGap) {
     if (l < 1e-12) continue;
     nx /= l; ny /= l; nz /= l;
     const gap = (fp[i * 3] - bx) * nx + (fp[i * 3 + 1] - by) * ny + (fp[i * 3 + 2] - bz) * nz;
-    if (gap < minGap) {
+    if (gap < minGap && Math.hypot(fp[i * 3] - bx, fp[i * 3 + 1] - by, fp[i * 3 + 2] - bz) < reach) {
       const d = minGap - gap;
       fp[i * 3] += nx * d; fp[i * 3 + 1] += ny * d; fp[i * 3 + 2] += nz * d;
     }
@@ -240,14 +236,45 @@ function beltOf(keys, P) {
   const key = (keys || []).find((k) => BOTTOMS.test(k)), px = key && proxyData(key);
   if (!px) return null;
   const fp = fitProxy(px, P), y = new Float32Array(24).fill(-1);
-  let cx = 0, cz = 0, n = 0, top = -1;
+  let top = -1;
+  const box = [9, -9, 9, -9];
   for (let i = 0; i < px.nv; i++) top = Math.max(top, fp[i * 3 + 1]);
-  for (let i = 0; i < px.nv; i++) if (fp[i * 3 + 1] > top - 0.05) { cx += fp[i * 3]; cz += fp[i * 3 + 2]; n++; }
-  cx /= n; cz /= n;
+  for (let i = 0; i < px.nv; i++) if (fp[i * 3 + 1] > top - 0.05) for (let j = 0; j < 3; j += 2) { box[j] = Math.min(box[j], fp[i * 3 + j]); box[j + 1] = Math.max(box[j + 1], fp[i * 3 + j]); }
+  const cx = (box[0] + box[1]) / 2, cz = (box[2] + box[3]) / 2;
   const at = (x, z) => ((Math.round((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * 24) % 24) + 24) % 24;
   for (let i = 0; i < px.nv; i++) { const a = at(fp[i * 3], fp[i * 3 + 2]); y[a] = Math.max(y[a], fp[i * 3 + 1]); }
   for (let a = 0; a < 24; a++) if (y[a] < top - 0.12) y[a] = Math.max(y[(a + 1) % 24], y[(a + 23) % 24]);
-  return (x, z) => y[at(x, z)];
+  const top24 = y.map((v, a) => Math.max(v, Math.min(y[(a + 1) % 24], y[(a + 23) % 24]) - 0.004)); // a direction without a rim point of its own
+  return (x, z) => top24[at(x, z)];
+}
+/** hair is lit as one volume: the cards' own normals only add a little life */
+function hairNormals(fp, nn, P) {
+  const t = MH.meta.landmarks.top, cy = P[t * 3 + 1] - 0.085, cz = P[t * 3 + 2] - 0.012;
+  for (let i = 0; i < fp.length; i += 3) {
+    let x = fp[i], y = Math.max(0, fp[i + 1] - cy), z = fp[i + 2] - cz;
+    const l = Math.hypot(x, y, z) || 1;
+    x /= l; y /= l; z /= l;
+    const s = (nn[i] * x + nn[i + 1] * y + nn[i + 2] * z < 0 ? -1 : 1) * 0.28;
+    nn[i] = x * 0.85 + nn[i] * s; nn[i + 1] = y * 0.85 + nn[i + 1] * s; nn[i + 2] = z * 0.85 + nn[i + 2] * s;
+    const m = Math.hypot(nn[i], nn[i + 1], nn[i + 2]) || 1;
+    nn[i] /= m; nn[i + 1] /= m; nn[i + 2] /= m;
+  }
+}
+function coveredBottom(fp, px, under) {
+  const drop = new Uint8Array(px.nv), mid = Math.max(...under.hem);
+  for (let i = 0; i < px.nv; i++) {
+    if (Math.hypot(fp[i * 3] - under.cx, fp[i * 3 + 2] - under.cz) < 0.08) { if (fp[i * 3 + 1] > mid + 0.03) drop[i] = 1; continue; } // the crotch has no direction
+    const a = Math.round((Math.atan2(fp[i * 3] - under.cx, fp[i * 3 + 2] - under.cz) / (2 * Math.PI) + 1) * LA) % LA;
+    if (fp[i * 3 + 1] > Math.max(under.hem[a], under.hem[(a + 1) % LA], under.hem[(a + LA - 1) % LA]) + 0.03) drop[i] = 1;
+  }
+  return drop;
+}
+function underOf(keys, P, N) {
+  const key = (keys || []).find((k) => BOTTOMS.test(k)), px = key && proxyData(key);
+  if (!px) return null;
+  const fp = fitProxy(px, P);
+  enforceGap(fp, px, P, N, 0.002);
+  return { fp, px, key };
 }
 /** a tucked top goes in under the waistband: hugs the skin there; what is further down is dropped */
 function tuckTop(fp, px, P, N, belt) {
@@ -255,8 +282,8 @@ function tuckTop(fp, px, P, N, belt) {
   for (let i = 0; i < px.nv; i++) {
     if (Math.abs(fp[i * 3]) > 0.3) continue;
     const under = belt(fp[i * 3], fp[i * 3 + 2]) - fp[i * 3 + 1];
-    if (under > 0.03) drop[i] = 1;
-    const k = Math.min(1, Math.max(0, (under + 0.022) / 0.026));
+    if (under > 0.024) drop[i] = 1;
+    const k = Math.min(1, Math.max(0, (under + 0.03) / 0.03));
     if (k <= 0) continue;
     for (let j = 0; j < 3; j++) {
       const a = px.bi[i * 3] * 3 + j, b = px.bi[i * 3 + 1] * 3 + j, c = px.bi[i * 3 + 2] * 3 + j;
@@ -265,68 +292,175 @@ function tuckTop(fp, px, P, N, belt) {
       _tk[j] = P[a] * w0 + P[b] * w1 + P[c] * w2; _tn[j] = nx;
     }
     const l = Math.hypot(_tn[0], _tn[1], _tn[2]) || 1, s = k * k * (3 - 2 * k);
-    for (let j = 0; j < 3; j++) fp[i * 3 + j] += (_tk[j] + (_tn[j] / l) * 0.0008 - fp[i * 3 + j]) * s;
+    for (let j = 0; j < 3; j++) fp[i * 3 + j] += (_tk[j] + (_tn[j] / l) * 0.0024 - fp[i * 3 + j]) * s;
   }
   return drop;
 }
-const _tk = [0, 0, 0], _tn = [0, 0, 0];
-const keepTri3 = (drop, a, b, c) => !drop || !(drop[a] && drop[b] && drop[c]);
-const isShell = (key) => /^shell_/.test(key || '');
-const isGarment = (key) => /^gar_/.test(key || '');
-let _cuff = null;
-/** clothes ride the forearm, never the hand: a bent wrist must not drag the cuff along and tear it */
-function cuffBones() {
-  if (!_cuff) {
-    const n = MH.meta.bones.names;
-    _cuff = n.map((x, i) => { const m = /^(?:hand|thumb|index|middle|ring|pinky)_.*?([lr])$/.exec(x); return m ? n.indexOf('lowerarm_' + m[1]) : i; });
+/**
+ * recipe.severed: keeps the head and its hair, cut unevenly through the neck; the open neck is closed with a ring of
+ * wet tissue (the MakeHuman tongue surface). Returns the new mouth start (nothing is split off: all of it is drawn).
+ */
+const STUMP = 1200;
+function severHead({ index, pos, nor, uv, si, swt, apart, amask, amorph, nbv, base, rv, y, rect }) {
+  const cut = (v) => y + 0.028 + 0.006 * Math.sin(Math.atan2(pos[v * 3], pos[v * 3 + 2] + 0.01) * 5);
+  const all = index.splice(0);
+  for (let i = 0; i < all.length; i += 3) {
+    const t = [all[i], all[i + 1], all[i + 2]];
+    if (apart[t[0]] !== PART.body || t.every((v) => pos[v * 3 + 1] > cut(v) && Math.abs(pos[v * 3]) < 0.13)) index.push(...t);
   }
-  return _cuff;
+  // the open edge: body edges used by one triangle only, near the cut
+  const edges = new Map(), c = [0, 0, 0], n = index.length;
+  for (let i = 0; i < n; i += 3) if (apart[index[i]] === PART.body && index[i] < nbv) for (let k = 0; k < 3; k++) {
+    const a = index[i + k], b = index[i + ((k + 1) % 3)], key = Math.min(rv[a], rv[b]) + '_' + Math.max(rv[a], rv[b]);
+    edges.set(key, edges.has(key) ? null : [a, b]);
+  }
+  const ring = [...edges.values()].filter((e) => e && e.every((v) => pos[v * 3 + 1] < y + 0.07));
+  const rim = new Set(ring.flat().map((v) => rv[v])); // the edge follows the cut, not the triangles
+  for (let v = 0; v < nbv; v++) if (rim.has(rv[v]) && pos[v * 3 + 1] < y + 0.07) pos[v * 3 + 1] = Math.min(pos[v * 3 + 1], cut(v));
+  for (const [a] of ring) for (let k = 0; k < 3; k++) c[k] += pos[a * 3 + k] / ring.length;
+  let v = base;
+  const r = rect || [0, 0, 1, 1];
+  const put = (from, k, up) => { // k 0 at the skin .. 1 in the middle, sunk a little and uneven
+    for (let j = 0; j < 3; j++) pos[v * 3 + j] = pos[from * 3 + j] * (1 - k) + c[j] * k;
+    const an = Math.atan2(pos[from * 3] - c[0], pos[from * 3 + 2] - c[2]);
+    pos[v * 3 + 1] += up + 0.0035 * Math.sin(an * 7 + k * 5) * Math.sin(k * Math.PI);
+    nor[v * 3] = Math.sin(an) * 0.3; nor[v * 3 + 1] = -0.95; nor[v * 3 + 2] = Math.cos(an) * 0.3;
+    uv[v * 2] = r[0] + (r[2] - r[0]) * (0.5 + 0.34 * (1 - k) * Math.sin(an)); uv[v * 2 + 1] = r[1] + (r[3] - r[1]) * (0.5 + 0.34 * (1 - k) * Math.cos(an));
+    for (let j = 0; j < 4; j++) { si[v * 4 + j] = si[from * 4 + j]; swt[v * 4 + j] = swt[from * 4 + j]; }
+    apart[v] = PART.tongue; amask[v] = 1; amorph[v] = -1; // mask 1: raw flesh
+    return v++;
+  };
+  for (const [a, b] of ring) {
+    if (v - base > STUMP - 6) break;
+    const q = [put(a, 0, 0), put(b, 0, 0), put(a, 0.55, 0.004), put(b, 0.55, 0.004), put(a, 1, -0.004)];
+    index.push(q[1], q[0], q[2], q[1], q[2], q[3], q[3], q[2], q[4]);
+  }
+  return index.length;
 }
-
-/** long sleeves open a little toward the hand: the scanned wrists are stouter than the base body's, and a
- *  bent wrist needs room (a tight cuff sank into the skin and came out as shards) */
-function flareCuffs(fp, J) {
-  const n = MH.meta.bones.names;
-  for (const sd of ['l', 'r']) {
-    const e = n.indexOf('lowerarm_' + sd) * 3, w = n.indexOf('hand_' + sd) * 3;
-    if (e < 0 || w < 0) continue;
-    const dx = J[w] - J[e], dy = J[w + 1] - J[e + 1], dz = J[w + 2] - J[e + 2], L = Math.hypot(dx, dy, dz) || 1;
-    for (let i = 0; i < fp.length; i += 3) {
-      const px = fp[i] - J[e], py = fp[i + 1] - J[e + 1], pz = fp[i + 2] - J[e + 2];
-      const u = (px * dx + py * dy + pz * dz) / (L * L);
-      if (u < 0.55 || u > 1.3) continue;
-      const rx = px - dx * u, ry = py - dy * u, rz = pz - dz * u, r = Math.hypot(rx, ry, rz);
-      if (r > 0.09 || r < 1e-5) continue;
-      let k = Math.min(1, (u - 0.55) / 0.4);
-      k = k * k * (3 - 2 * k) * (0.0055 / r + 0.06);
-      fp[i] += rx * k; fp[i + 1] += ry * k; fp[i + 2] += rz * k;
+function fitGarment(key, P, N) {
+  const px = proxyData(key), fp = fitProxy(px, P);
+  if (/sabai/.test(key)) { evenOut(fp, px, 6); lift(fp, px, P, N, 0.012); return fp; } // free sheets that span hollows
+  const gap = /tank|trousers|shorts/.test(key) ? 0.002 : 0.0045;
+  enforceGap(fp, px, P, N, gap);
+  evenOut(fp, px, 3);
+  enforceGap(fp, px, P, N, gap * 0.6);
+  return fp;
+}
+/** like enforceGap, but the cloth around a point that has to come out comes out with it */
+function lift(fp, px, P, N, gap) {
+  const n = px.nv, w = px.weld, T = px.trisA, out = Float32Array.from(fp), sum = new Float32Array(n * 3), cnt = new Float32Array(n), mv = new Float32Array(n * 3);
+  enforceGap(out, px, P, N, gap);
+  for (let i = 0; i < n * 3; i++) mv[i] = out[i] - fp[i];
+  for (let q = 0; q < 8; q++) {
+    sum.fill(0); cnt.fill(0);
+    for (let t = 0; t < T.length; t += 3) for (let k = 0; k < 3; k++) { const a = w[T[t + k]], b = T[t + ((k + 1) % 3)], c = T[t + ((k + 2) % 3)]; for (let j = 0; j < 3; j++) sum[a * 3 + j] += mv[b * 3 + j] + mv[c * 3 + j]; cnt[a] += 2; }
+    for (let i = 0; i < n; i++) { const a = w[i]; if (cnt[a]) for (let j = 0; j < 3; j++) mv[i * 3 + j] = mv[i * 3 + j] * 0.4 + (sum[a * 3 + j] / cnt[a]) * 0.6; }
+  }
+  for (let i = 0; i < n * 3; i++) fp[i] += mv[i];
+}
+/** the move from the cut shape to the person's shape is smooth over the cloth: folds stay, single points never stick out */
+function evenOut(fp, px, times) {
+  const d = dec(), n = px.nv, w = px.weld;
+  const rest = (px.rest ||= fitProxy(px, d.b0)), T = px.trisA, sum = new Float32Array(n * 3), cnt = new Float32Array(n), mv = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) mv[i] = fp[i] - rest[i];
+  for (let q = 0; q < times; q++) {
+    sum.fill(0); cnt.fill(0);
+    for (let t = 0; t < T.length; t += 3) for (let k = 0; k < 3; k++) { const a = w[T[t + k]], b = T[t + ((k + 1) % 3)], c = T[t + ((k + 2) % 3)]; for (let j = 0; j < 3; j++) sum[a * 3 + j] += mv[b * 3 + j] + mv[c * 3 + j]; cnt[a] += 2; }
+    for (let i = 0; i < n; i++) { const a = w[i]; if (cnt[a]) for (let j = 0; j < 3; j++) mv[i * 3 + j] = mv[i * 3 + j] * 0.3 + (sum[a * 3 + j] / cnt[a]) * 0.7; }
+  }
+  for (let i = 0; i < n * 3; i++) fp[i] = rest[i] + mv[i];
+}
+/** a loose top hangs OVER the trousers or the sarong: around the hips its radius clears the widest cloth beneath */
+const LA = 40, LY = 0.02;
+function layerOver(fp, px, under) {
+  const { fp: B, px: bp } = under;
+  if (!under.R) {
+    let top = -9;
+    const box = [9, -9, 9, -9];
+    for (let i = 0; i < bp.nv; i++) top = Math.max(top, B[i * 3 + 1]);
+    for (let i = 0; i < bp.nv; i++) if (B[i * 3 + 1] > top - 0.05) for (let j = 0; j < 3; j += 2) { box[j] = Math.min(box[j], B[i * 3 + j]); box[j + 1] = Math.max(box[j + 1], B[i * 3 + j]); }
+    under.top = top; under.cx = (box[0] + box[1]) / 2; under.cz = (box[2] + box[3]) / 2;
+    const { cx, cz } = under;
+    const NY = 24, R0 = new Float32Array(LA * NY), R = (under.R = new Float32Array(LA * NY)), W0 = (under.W = new Int32Array(LA * NY).fill(-1));
+    under.NY = NY;
+    for (let i = 0; i < bp.nv; i++) {
+      const x = B[i * 3] - cx, z = B[i * 3 + 2] - cz, r = Math.hypot(x, z), a = (Math.atan2(x, z) / (2 * Math.PI) + 1) * LA, y = (top - B[i * 3 + 1]) / LY;
+      for (const da of [0, 1]) for (const dy of [0, 1]) { const ky = Math.floor(y) + dy, k = ky * LA + ((Math.floor(a) + da) % LA); if (ky >= 0 && ky < NY) if (r > R0[k]) { R0[k] = r; W0[k] = i; } }
+    }
+    // the cloth spans small hollows: a wide smooth outline, never below the real one
+    for (let y = 0; y < NY; y++) for (let a = 0; a < LA; a++) {
+      let s = 0;
+      for (const d of [-1, 0, 1]) s += Math.max(R0[y * LA + ((a + d + LA) % LA)], y ? R0[(y - 1) * LA + ((a + d + LA) % LA)] * 0.985 : 0) / 3;
+      R[y * LA + a] = Math.max(s, R0[y * LA + a]);
     }
   }
-}
-
-/** a sleeve's shoulder end goes under the shirt body: its hem stood up to 16 mm off the skin there and stuck
- *  out over the shoulder seam as a tab */
-function tuckSleeve(fp, px, P, N) {
-  let x0 = 1e9;
-  for (let i = 0; i < px.nv; i++) x0 = Math.min(x0, Math.abs(fp[i * 3]));
+  // weights of the cloth beneath, averaged over a hand's width: the shirt front moves as one piece, not with one thigh
+  if (!under.WS) {
+    const { NY, W } = under, one = Array.from({ length: LA * NY }, () => new Map());
+    for (let y = 0; y < NY; y++) for (let a = 0; a < LA; a++) for (let da = -5; da <= 5; da++) for (let dy = -1; dy <= 1; dy++) {
+      const j = y + dy >= 0 && y + dy < NY ? W[(y + dy) * LA + ((a + da + LA) % LA)] : -1, k = (6 - Math.abs(da)) * (2 - Math.abs(dy));
+      if (j >= 0) for (let q = 0; q < 4; q++) if (bp.sw[j * 4 + q]) one[y * LA + a].set(bp.si[j * 4 + q], (one[y * LA + a].get(bp.si[j * 4 + q]) || 0) + bp.sw[j * 4 + q] * k);
+    }
+    under.WS = one.map((m) => { let t = 0; for (const v of m.values()) t += v; return [...m].map(([b, v]) => [b, (v / (t || 1)) * 255]); });
+  }
+  const { R, NY, top, cx, cz } = under, gap = bp.bottom && /sarong|skirt|gown/.test(under.key) ? 0.014 : 0.012, drop = new Uint8Array(px.nv), si = Uint16Array.from(px.si), sw = Float32Array.from(px.sw), acc = new Map();
   for (let i = 0; i < px.nv; i++) {
-    const t = (Math.abs(fp[i * 3]) - x0) / 0.042;
-    if (t >= 1) continue;
-    let bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
-    for (let j = 0; j < 3; j++) {
-      const b = px.bi[i * 3 + j] * 3, w = px.bwd[i * 3 + j];
-      bx += P[b] * w; by += P[b + 1] * w; bz += P[b + 2] * w;
-      nx += N[b] * w; ny += N[b + 1] * w; nz += N[b + 2] * w;
-    }
-    const l = Math.hypot(nx, ny, nz);
-    if (l < 1e-12) continue;
-    nx /= l; ny /= l; nz /= l;
-    const gap = (fp[i * 3] - bx) * nx + (fp[i * 3 + 1] - by) * ny + (fp[i * 3 + 2] - bz) * nz;
-    const d = (Math.min(gap, 0.0012) - gap) * (1 - t * t * (3 - 2 * t));
-    fp[i * 3] += nx * d; fp[i * 3 + 1] += ny * d; fp[i * 3 + 2] += nz * d;
+    const x = fp[i * 3] - cx, z = fp[i * 3 + 2] - cz, y = (top + 0.045 - fp[i * 3 + 1]) / LY;
+    if (y < 0 || Math.abs(x) > 0.3) continue;
+    const r = Math.hypot(x, z) || 1e-6, a = (Math.atan2(x, z) / (2 * Math.PI) + 1) * LA, a0 = Math.floor(a), fa = a - a0;
+    if (y > 5 && r < 0.055) drop[i] = 1; // the ends of the tail that the drape pulled in between the legs
+    const yy = Math.max(0, y - 0.045 / LY), y0 = Math.min(NY - 1, Math.floor(yy)), y1 = Math.min(NY - 1, y0 + 1), fy = Math.min(1, yy - y0);
+    const row = (q) => R[q * LA + (a0 % LA)] * (1 - fa) + R[q * LA + ((a0 + 1) % LA)] * fa;
+    const want = row(y0) * (1 - fy) + row(y1) * fy + gap * Math.min(1, 0.5 + y * 0.2);
+    if (r < want && r > 0.055) { const k = 1 + (want / r - 1) * Math.min(1, y / 1.5); fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; }
+    else if (r > want + 0.01 && Math.abs(x) < 0.24) { const k = 1 + ((want + 0.01 + (r - want - 0.01) * 0.3) / r - 1) * Math.min(1, y / 3); fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; } // and does not stand off like a shelf
+    // and it moves with the cloth beneath, blended in over the first centimetres below the waistband
+    const m = Math.min(1, y / 4) * 0.95, w0 = under.WS[y0 * LA + (a0 % LA)], w1 = under.WS[y0 * LA + ((a0 + 1) % LA)];
+    if (!w0.length || !w1.length) continue;
+    acc.clear();
+    for (let q = 0; q < 4; q++) acc.set(si[i * 4 + q], (acc.get(si[i * 4 + q]) || 0) + sw[i * 4 + q] * (1 - m));
+    for (const [b, v] of w0) acc.set(b, (acc.get(b) || 0) + v * m * (1 - fa));
+    for (const [b, v] of w1) acc.set(b, (acc.get(b) || 0) + v * m * fa);
+    const top4 = [...acc].sort((p, q) => q[1] - p[1]).slice(0, 4), tot = top4.reduce((s, e) => s + e[1], 0) || 1;
+    for (let q = 0; q < 4; q++) { si[i * 4 + q] = top4[q] ? top4[q][0] : 0; sw[i * 4 + q] = top4[q] ? (top4[q][1] / tot) * 255 : 0; }
   }
+  // between the chest and the hips a loose shirt falls straight, it does not follow the waist
+  const H = 0.25, D = 0.17, chest = new Float32Array(LA), hip = new Float32Array(LA);
+  const wrap = (a) => ((a % LA) + LA) % LA, bin = (x, z) => (Math.atan2(x, z) / (2 * Math.PI) + 1) * LA;
+  for (let i = 0; i < px.nv; i++) {
+    const x = fp[i * 3] - cx, z = fp[i * 3 + 2] - cz, y = fp[i * 3 + 1] - top;
+    if (y > H - 0.04 && y < H + 0.04 && Math.abs(x) < 0.19) { const a = wrap(Math.round(bin(x, z))); chest[a] = Math.max(chest[a], Math.hypot(x, z)); }
+  }
+  for (let q = 0; q < 8; q++) for (let a = 0; a < LA; a++) if (!chest[a]) chest[a] = Math.max(chest[wrap(a + 1)], chest[wrap(a - 1)]) * 0.99;
+  for (let a = 0; a < LA; a++) for (let q = 0; q < 9; q++) hip[a] = Math.max(hip[a], R[q * LA + a]);
+  for (const F of [chest, hip]) for (let q = 0; q < 3; q++) { const o = F.slice(); for (let a = 0; a < LA; a++) F[a] = (o[wrap(a - 1)] + 2 * o[a] + o[wrap(a + 1)]) / 4; }
+  for (let i = 0; i < px.nv; i++) {
+    const x = fp[i * 3] - cx, z = fp[i * 3 + 2] - cz, u = Math.max(0, (fp[i * 3 + 1] - top + D) / (H + D)), r = Math.hypot(x, z);
+    if (u >= 1 || r < 0.055 || r > 0.26 || Math.abs(x) > 0.24) continue;
+    const a = bin(x, z), a0 = Math.floor(a), f = a - a0, at = (F) => F[wrap(a0)] * (1 - f) + F[wrap(a0 + 1)] * f;
+    const want = (at(hip) + gap) * (1 - u) + Math.min(at(chest), at(hip) * 1.12) * u, w = Math.min(1, (1 - u) / 0.35);
+    if (r < want) { const k = 1 + (want / r - 1) * w * w * (3 - 2 * w) * 0.92; fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; }
+  }
+  under.si = si; under.sw = sw;
+  // where its hem hangs, all around: what the bottom garment has above that is never seen
+  const hem = (under.hem = new Float32Array(LA).fill(9));
+  for (let i = 0; i < px.nv; i++) {
+    const x = fp[i * 3] - cx, z = fp[i * 3 + 2] - cz;
+    if (!drop[i] && Math.abs(x) < 0.24 && fp[i * 3 + 1] < top + 0.02) { const a = wrap(Math.round(bin(x, z))); hem[a] = Math.min(hem[a], fp[i * 3 + 1]); }
+  }
+  for (let q = 0; q < 6; q++) { const o = hem.slice(); for (let a = 0; a < LA; a++) hem[a] = o[a] < 8 ? Math.max(o[a], Math.min(o[wrap(a - 1)], o[wrap(a + 1)]) - 0.03) : Math.min(o[wrap(a - 1)], o[wrap(a + 1)]); }
+  return drop;
 }
-
+const _tk = [0, 0, 0], _tn = [0, 0, 0];
+const keepTri3 = (drop, a, b, c) => !drop || drop[a] + drop[b] + drop[c] < 2;
+const isShell = (key) => /^shell_/.test(key || '');
+/** weights stored in 255 steps add up to 254 .. 256: that is 5 mm at the height of the chest, and frayed every hem */
+function whole(w) {
+  for (let i = 0; i < w.length; i += 4) { const s = w[i] + w[i + 1] + w[i + 2] + w[i + 3]; if (s > 0) for (let k = 0; k < 4; k++) w[i + k] /= s; }
+  return w;
+}
+const LONG_HAIR = /^hair_(long|bob|veil)/;
+const isGarment = (key) => /^gar_/.test(key || '');
 /** body normals on the base vertices (area-weighted face sums, unnormalised) */
 function baseNormals(P) {
   const d = dec();
@@ -343,6 +477,19 @@ function baseNormals(P) {
   return acc;
 }
 
+/** normals of a fitted part; garments carry the normals of the dense smooth cloth they were reduced from (the relief map is baked against them) */
+function clothNormals(fp, px) {
+  const nn = normalsOf(fp, px.trisA, px.weld, px.nv), M = px.nrmA;
+  if (!M) return nn;
+  const r = (px.restN ||= normalsOf((px.rest ||= fitProxy(px, dec().b0)), px.trisA, px.weld, px.nv));
+  for (let i = 0; i < px.nv * 3; i += 3) {
+    let l = 0;
+    for (let k = 0; k < 3; k++) { nn[i + k] += M[i + k] / 30000 - r[i + k]; l += nn[i + k] ** 2; }
+    l = Math.sqrt(l) || 1;
+    for (let k = 0; k < 3; k++) nn[i + k] /= l;
+  }
+  return nn;
+}
 /** smooth normals (averaged across uv seams through the weld map) */
 function normalsOf(pos, tris, weld, nWeld) {
   const acc = new Float32Array(nWeld * 3);
@@ -433,9 +580,25 @@ export function buildPerson(recipe) {
   const HD = HANDS.ready ? buildHands(P, J, recipe) : null;
   const chan = channels();
   const rects = MH.tex?.rects || {};
+  // body normals on the base vertices (all body triangles, hidden ones included)
+  const baseN = (() => {
+    const acc = new Float32Array(d.nb * 3);
+    const bt = d.body.base;
+    for (let t = 0; t < bt.length; t += 3) {
+      const a = bt[t], b = bt[t + 1], c = bt[t + 2];
+      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
+      const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
+      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+      for (const v of [a, b, c]) { acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
+    }
+    return acc;
+  })();
   // ---- parts to merge
   const parts = [];
   const hide = new Set();
+  const under = recipe.tucked ? null : underOf(recipe.shells, P, baseN), topKey = under && (recipe.shells || []).find((k) => isGarment(k) && !proxyData(k)?.bottom);
+  const over = topKey ? fitGarment(topKey, P, baseN) : null, overDrop = over ? layerOver(over, proxyData(topKey), under) : null;
   for (const key of recipe.shells || []) {
     const px = proxyData(key);
     if (!px) continue;
@@ -455,8 +618,13 @@ export function buildPerson(recipe) {
   const nbv = B.rv.length;
   const keepTri = [];
   const ntri = B.tris.length / 3;
+  // no skin where the trousers were cut away under the shirt
+  if (over) {
+    const cov = coveredBottom(P, { nv: P.length / 3 }, under), y1 = under.top + 0.01, at = (i) => { const v = B.rv[B.tris[i]]; return cov[v] && P[v * 3 + 1] < y1 && Math.abs(P[v * 3]) < 0.24; };
+    for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
+  }
   for (let t = 0; t < ntri; t++) if (!hide.has(t) && !(HD && HD.inHand.has(t))) keepTri.push(t);
-  let total = nbv;
+  let total = nbv + (recipe.severed ? STUMP : 0);
   for (const p of parts) total += p.px.nv;
   if (HD) for (const h of HD.hands) total += h.nr;
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
@@ -464,20 +632,6 @@ export function buildPerson(recipe) {
   const apart = new Float32Array(total), amask = new Float32Array(total), amorph = new Float32Array(total).fill(-1);
   const aux = new Float32Array(total * 4); // head: map coordinates + 1; garments: weave coordinates (m), looseness, angle
   const index = [];
-  // body normals on the base vertices (all body triangles, hidden ones included)
-  const baseN = (() => {
-    const acc = new Float32Array(d.nb * 3);
-    const bt = B.base;
-    for (let t = 0; t < bt.length; t += 3) {
-      const a = bt[t], b = bt[t + 1], c = bt[t + 2];
-      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
-      const e1x = P[b * 3] - ax, e1y = P[b * 3 + 1] - ay, e1z = P[b * 3 + 2] - az;
-      const e2x = P[c * 3] - ax, e2y = P[c * 3 + 1] - ay, e2z = P[c * 3 + 2] - az;
-      const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-      for (const v of [a, b, c]) { acc[v * 3] += nx; acc[v * 3 + 1] += ny; acc[v * 3 + 2] += nz; }
-    }
-    return acc;
-  })();
   // morph rows: collected per vertex (20 channels)
   const rows = [];
   const morphOf = (getDelta, vi) => {
@@ -544,12 +698,16 @@ export function buildPerson(recipe) {
   for (const pt of parts) {
     const px = pt.px;
     if (pt.mouth && mouthStart < 0) mouthStart = index.length;
-    const fp = fitProxy(px, P);
-    if (isGarment(pt.key)) enforceGap(fp, px, P, baseN, /tank|trousers|shorts/.test(pt.key) ? 0.002 : 0.0035);
-    else if (isShell(pt.key)) { enforceGap(fp, px, P, baseN, CLOTH_GAP); flareCuffs(fp, J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, px, P, baseN); }
-    const drop = belt && isGarment(pt.key) && !px.bottom ? tuckTop(fp, px, P, baseN, belt) : null;
-    const nn = normalsOf(fp, px.trisA, px.weld, px.nv);
-    const rect = pt.rect, cuff = isShell(pt.key) ? cuffBones() : null;
+    const fp = pt.key === topKey ? over : isGarment(pt.key) ? fitGarment(pt.key, P, baseN) : fitProxy(px, P);
+    if (isShell(pt.key)) enforceGap(fp, px, P, baseN, CLOTH_GAP);
+    else if (LONG_HAIR.test(pt.key)) enforceGap(fp, px, P, baseN, 0.0016, 0.02); // no lock runs inside a high forehead
+    let drop = belt && isGarment(pt.key) && !px.bottom ? tuckTop(fp, px, P, baseN, belt) : null;
+    if (pt.key === topKey) drop = overDrop;
+    if (under?.hem && px.bottom && !recipe.fineHands) drop = coveredBottom(fp, px, under); // (Ton sees his own lap)
+    const psi = pt.key === topKey && under.si ? under.si : px.si, psw = pt.key === topKey && under.sw ? under.sw : px.sw;
+    const nn = clothNormals(fp, px);
+    if (pt.part === PART.hair) hairNormals(fp, nn, P);
+    const rect = pt.rect;
     for (let i = 0; i < px.nv; i++) {
       const v = base + i;
       pos[v * 3] = fp[i * 3]; pos[v * 3 + 1] = fp[i * 3 + 1]; pos[v * 3 + 2] = fp[i * 3 + 2];
@@ -557,7 +715,7 @@ export function buildPerson(recipe) {
       let u = px.uvd[i * 2], w = px.uvd[i * 2 + 1];
       if (rect) { u = rect[0] + u * (rect[2] - rect[0]); w = rect[1] + w * (rect[3] - rect[1]); }
       uv[v * 2] = u; uv[v * 2 + 1] = w;
-      for (let k = 0; k < 4; k++) { si[v * 4 + k] = cuff ? cuff[px.si[i * 4 + k]] : px.si[i * 4 + k]; swt[v * 4 + k] = px.sw[i * 4 + k] / 255; }
+      for (let k = 0; k < 4; k++) { si[v * 4 + k] = psi[i * 4 + k]; swt[v * 4 + k] = psw[i * 4 + k] / 255; }
       apart[v] = pt.part;
       if (px.auxA) garmentAux(px, i, v, aux, amask);
       // morph deltas through the binding (head proxies and shells near the face / neck)
@@ -575,13 +733,14 @@ export function buildPerson(recipe) {
     base += px.nv;
   }
   weldClothNormals(pos, nor, apart, shellFirst, base);
+  if (recipe.severed) mouthStart = severHead({ index, pos, nor, uv, si, swt, apart, amask, amorph, nbv, base, rv: B.rv, y: J[MH.meta.bones.names.indexOf('neck_01') * 3 + 1], rect: rects.tongue });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  geo.setAttribute('skinWeight', new THREE.BufferAttribute(swt, 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(whole(swt), 4));
   geo.setAttribute('apart', new THREE.BufferAttribute(apart, 1));
   geo.setAttribute('amask', new THREE.BufferAttribute(amask, 1));
   geo.setAttribute('amorph', new THREE.BufferAttribute(amorph, 1));
@@ -741,7 +900,7 @@ export function personLod(person) {
   if (!px) return (person.lo = person.geo);
   const parts = [{ px, part: 0 }];
   for (const k of r.shells || []) { const s = proxyData(k); if (s) parts.push({ px: s, part: s.part, key: k }); }
-  if (r.hair && proxyData('hair_' + r.hair)) parts.push({ px: proxyData('hair_' + r.hair), part: 2, tris: proxyData('hair_' + r.hair).lodTris * 3 });
+  if (r.hair && proxyData('hair_' + r.hair)) parts.push({ px: proxyData('hair_' + r.hair), part: 2, tris: Math.min(3000, proxyData('hair_' + r.hair).lodTris) * 3 });
   let total = 0;
   for (const p of parts) total += p.px.nv;
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
@@ -749,24 +908,28 @@ export function personLod(person) {
   const index = [];
   let base = 0;
   const N = baseNormals(person.P);
-  const belt = r.tucked ? beltOf(r.shells, person.P) : null;
+  const belt = r.tucked ? beltOf(r.shells, person.P) : null, under = r.tucked ? null : underOf(r.shells, person.P, N);
+  const topKey = under && (r.shells || []).find((k) => isGarment(k) && !proxyData(k)?.bottom), over = topKey ? fitGarment(topKey, person.P, N) : null, overDrop = over ? layerOver(over, proxyData(topKey), under) : null;
   for (const pt of parts) {
-    const fp = fitProxy(pt.px, person.P);
+    const fp = pt.key === topKey && over ? over : isGarment(pt.key) ? fitGarment(pt.key, person.P, N) : fitProxy(pt.px, person.P);
     if (isGarment(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.006);
-    else if (isShell(pt.key)) { enforceGap(fp, pt.px, person.P, N, CLOTH_GAP); flareCuffs(fp, person.J); if (/sleeve/.test(pt.key)) tuckSleeve(fp, pt.px, person.P, N); }
-    const cuff = isShell(pt.key) ? cuffBones() : null;
-    const drop = belt && isGarment(pt.key) && !pt.px.bottom ? tuckTop(fp, pt.px, person.P, N, belt) : null;
-    const nn = normalsOf(fp, pt.px.trisA, pt.px.weld, pt.px.nv);
+    else if (isShell(pt.key)) enforceGap(fp, pt.px, person.P, N, CLOTH_GAP);
+    else if (LONG_HAIR.test(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.0016, 0.02);
+    let drop = belt && isGarment(pt.key) && !pt.px.bottom ? tuckTop(fp, pt.px, person.P, N, belt) : null, ws = pt.px;
+    if (over && pt.key === topKey) { drop = overDrop; ws = under; }
+    if (over && pt.px.bottom) drop = coveredBottom(fp, pt.px, under);
+    const nn = clothNormals(fp, pt.px);
+    if (pt.part === 2) hairNormals(fp, nn, person.P);
     pos.set(fp, base * 3);
     nor.set(nn, base * 3);
     for (let i = 0; i < pt.px.nv; i++) {
       uv[(base + i) * 2] = pt.px.uvd[i * 2]; uv[(base + i) * 2 + 1] = pt.px.uvd[i * 2 + 1];
-      for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = cuff ? cuff[pt.px.si[i * 4 + k]] : pt.px.si[i * 4 + k]; swt[(base + i) * 4 + k] = pt.px.sw[i * 4 + k] / 255; }
+      for (let k = 0; k < 4; k++) { si[(base + i) * 4 + k] = ws.si[i * 4 + k]; swt[(base + i) * 4 + k] = ws.sw[i * 4 + k] / 255; }
       apart[base + i] = pt.part;
       if (pt.px.auxA) garmentAux(pt.px, i, base + i, aux, amask);
     }
-    // far away the cloth needs no folds: its vertices gather on a 3 cm grid
-    const T = pt.px.trisA, rep = isGarment(pt.key) ? cluster(fp, pt.px.nv, 0.032) : null;
+    // far away the cloth needs no folds: its vertices gather on a 4 cm grid
+    const T = pt.px.trisA, rep = isGarment(pt.key) ? cluster(fp, pt.px.nv, 0.045) : null;
     for (let k = 0; k < (pt.tris || T.length); k += 3) {
       if (!keepTri3(drop, T[k], T[k + 1], T[k + 2])) continue;
       const a = rep ? rep[T[k]] : T[k], b = rep ? rep[T[k + 1]] : T[k + 1], c = rep ? rep[T[k + 2]] : T[k + 2];
@@ -780,7 +943,7 @@ export function personLod(person) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('aux', new THREE.BufferAttribute(aux, 4));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(swt, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(whole(swt), 4));
   g.setAttribute('apart', new THREE.BufferAttribute(apart, 1));
   g.setAttribute('amask', new THREE.BufferAttribute(amask, 1));
   g.setAttribute('amorph', new THREE.BufferAttribute(amorph, 1));
@@ -790,7 +953,7 @@ export function personLod(person) {
   return g;
 }
 
-/** body-only bind geometry (model space) for the head-surface sampling of hair.js / accessories.js */
+/** body-only bind geometry (model space) for the head-surface sampling of headgrid.js */
 export function personBodyGeometry(person) {
   if (person.bodyGeo) return person.bodyGeo;
   const d = dec();

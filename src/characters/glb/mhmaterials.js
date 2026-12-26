@@ -30,7 +30,6 @@ export function makeMHUniforms(t, P) {
   const e = t.eyes;
   const f = t.face;
   return {
-    uFat: { value: 0 },
     uFaceA: { value: new THREE.Vector4(0, 0, 0, 0) }, // jaw, smile, frown, mouthStretch
     uFaceB: { value: new THREE.Vector4(0, 0, 0, 0) }, // browRaise, browFurrow, browSad, creepy
     uEye: { value: new THREE.Vector4(1, 1, 0, 0) },
@@ -78,9 +77,8 @@ export function makeMHUniforms(t, P) {
     uSkinTint: { value: new THREE.Vector3(1, 1, 1) },
     uSkinCol: { value: new THREE.Color(0.5, 0.3, 0.2) }, // target skin colour (linear)
     uHairCol: { value: new THREE.Color(0.02, 0.018, 0.016) },
-    // first-person body (MH_FP): the collar seam. height at the throat, drop per metre to the sides,
-    // height behind the neck, z of the neck
-    uFpCut: { value: new THREE.Vector4(1.38, 0, 1.36, 0) },
+    // first-person body (MH_FP): shoulder line |x|, garment layer of the trousers, height up to which skin shows
+    uFpCut: { value: new THREE.Vector4(0.2, 0, 1, 0) },
     uRoots: { value: 0 }, // hair roots shaded into the scalp (0 for shaved / balding heads)
     uLook: { value: new THREE.Vector4(0, 0, 0, 0) }, // stubble, hair thinning, balding, sweat
     uLook2: { value: new THREE.Vector4(0, 0, 0, 0) }, // old (0..1), moustache, male (0/1), forehead lines
@@ -99,6 +97,7 @@ attribute vec4 aux;
 uniform vec4 uSway[16];
 flat varying vec2 vGar;
 varying vec2 vWeave;
+varying vec3 vBindN;
 uniform sampler2D uMorphTex;
 uniform float uMorphW[${NCH}];
 uniform vec4 uTwistO, uTwistD;
@@ -162,6 +161,7 @@ uniform vec3 uGarCol[4];
 uniform vec4 uGarPrint[4], uGarK;
 flat varying vec2 vGar;
 varying vec2 vWeave;
+varying vec3 vBindN;
 uniform vec4 uRel;
 uniform float uGrey;
 uniform sampler2D uSkinMap;
@@ -189,8 +189,8 @@ varying float vHandNail;
 uniform sampler2D uHandCol, uHandNrm, uSkinDet;
 uniform vec4 uHandK;
 vec2 mhDetN = vec2(0.0);
+vec3 mhGarD = vec3(0.0); // cloth relief: change of the normal in bind space
 float glbSkin = 0.0;
-float glbSeq = 0.0;
 float glbBloodWet = 0.0;
 float mhRough = 0.6;
 float mhBumpH = 0.0;
@@ -214,7 +214,7 @@ float mhHairs(float v, float dens, float px) {
 }
 // single strands between dark and grey
 vec3 mhStrand(float id, float tone) {
-  vec3 dark = mix(uHairCol, vec3(0.024, 0.019, 0.015), step(0.12, dot(uHairCol, vec3(0.333)))), grey = clamp(uHairCol, vec3(0.3, 0.29, 0.275), vec3(0.42, 0.405, 0.385));
+  vec3 dark = mix(uHairCol, vec3(0.024, 0.019, 0.015), step(0.12, dot(uHairCol, vec3(0.333)))), grey = clamp(uHairCol, vec3(0.3, 0.285, 0.262), vec3(0.42, 0.4, 0.372)) * (0.3 + 0.8 * uGrey);
   return mix(dark, grey, smoothstep(uGrey + 0.06, uGrey - 0.06, id)) * tone;
 }
 // short hairs too fine to tell apart (brows, stubs, roots): the person's mix of dark and grey
@@ -296,7 +296,7 @@ const FRAG_MAP = /* glsl */ `
   vec2 hDx = dFdx(vUvh), hDy = dFdy(vUvh);
   int part = int(vPart + 0.5);
   vec3 c = vec3(1.0);
-  float alpha = 1.0;
+  float alpha = 1.0, hairK = 0.0, mhSoft = 0.0; // hairK: roots, brows and shaded scalp keep their colour on the dead
   vec3 p = vBind;
   if (part == 0) {
     // ---------------- skin: MakeHuman photo skin, tinted to the character's tone
@@ -351,6 +351,8 @@ const FRAG_MAP = /* glsl */ `
       float dens = textureLod(uHead, vec3(vUvh, 2.0), 5.0).g;
       float shade = smoothstep(0.01, 0.2, dens) * keep * uRoots;
       c *= 1.0 - 0.72 * shade;
+      c = mix(c, uHairCol * 0.8, shade * 0.55 * smoothstep(0.7, 1.0, uRoots)); // a full head of hair hides its scalp
+      hairK = shade * 0.8;
       float sid = clamp(mhNoise(p * 760.0) * 1.7 - 0.35, 0.0, 1.0);
       rootK = mhHairs(hr.g, uRoots * keep, px);
       c = mix(c, mhShort(sid), rootK * 0.92);
@@ -369,6 +371,7 @@ const FRAG_MAP = /* glsl */ `
       rootK = max(rootK, bw);
       mhBumpH += (rootK + bw) * 0.00005;
       glbSkin = 1.0 - rootK * 0.9;
+      hairK = max(hairK, rootK);
     }
     // moles and scars
     for (int i = 0; i < 4; i++) {
@@ -428,26 +431,33 @@ const FRAG_MAP = /* glsl */ `
     vec2 wDx = dFdx(vWeave), wDy = dFdy(vWeave);
     if (dot(wDx, wDx) > 0.0025) wDx = vec2(0.001, 0.0);
     if (dot(wDy, wDy) > 0.0025) wDy = vec2(0.0, 0.001);
-    float wv = slot == 3 ? 0.5 : textureGrad(uFab, vec3(vWeave * 8.3, pr.w), wDx * 8.3, wDy * 8.3).r;
+    float wv = slot == 3 ? 0.5 : textureGrad(uFab, vec3(vWeave * 15.0, pr.w), wDx * 15.0, wDy * 15.0).r;
+    // a thread is felt at arm's length and gone beyond a metre: no line patterns
+    wv = mix(wv, 0.5, smoothstep(0.00028, 0.0010, max(length(wDx), length(wDy))));
     c = uGarCol[slot];
     if (pr.x > -0.5 && slot < 3) {
       vec3 pt = textureGrad(uPrint, vec3(vWeave * pr.y, pr.x), wDx * pr.y, wDy * pr.y).rgb;
-      c = pr.z > 1.0 ? c * (0.35 + pow(dot(pt, vec3(0.333)) * 3.4, 2.2) * 0.9) : mix(c, pt * mix(vec3(1.0), c * 2.0, 0.5), pr.z);
+      c = pr.z > 1.0 ? c * (0.35 + pow(dot(pt, vec3(0.333)) * 3.4, 2.2) * 0.9) : mix(c, mix(vec3(dot(pt, vec3(0.333))), pt, 0.62) * mix(vec3(1.0), c * 5.0, 0.6), pr.z);
     }
-    float d = wv - 0.5, cv = (rl.b - 0.502) * 2.0;
+    // relief: the change of the normal as a vector in bind space, with the cavity along the normal
+    vec3 gN = normalize(vBindN);
+    mhGarD = (rl - 0.502) * 2.4;
+    float cv = dot(mhGarD, gN);
+    mhGarD -= gN * cv;
+    cv *= 2.0;
+    float d = wv - 0.5;
     float big = mhNoise(p * 7.0) * 0.6 + mhNoise(p * 23.0) * 0.4 - 0.5;
-    c *= 1.0 + d * 0.75;
-    c *= 1.0 + clamp(cv * 0.55, -0.45, 0.12 + 0.12 * uGarK.x);  // grime in the seams, rubbed edges
-    c = mix(c, vec3(dot(c, vec3(0.333))) * 1.12, clamp(uGarK.x * (0.28 + big * 0.5), 0.0, 0.6));
-    c *= 1.0 + big * (0.1 + 0.16 * uGarK.x);
+    c *= 1.0 + d * 0.5;
+    c *= 1.0 + clamp(cv * 0.38, -0.34, 0.12 + 0.12 * uGarK.x);  // grime in the seams, rubbed edges
+    c = mix(c, vec3(dot(c, vec3(0.333))) * 1.12, clamp(uGarK.x * (0.2 + big * 0.3), 0.0, 0.4));
+    c *= 1.0 + big * (0.05 + 0.08 * uGarK.x);
     // hands, seat and hems pick up dirt; sweat darkens the armpits and the back
-    c *= mix(vec3(1.0), vec3(0.66, 0.6, 0.52), uGarK.w * smoothstep(0.1, 0.45, big + 0.3 * step(cv, -0.2)));
+    c *= mix(vec3(1.0), vec3(0.66, 0.6, 0.52), uGarK.w * smoothstep(0.1, 0.45, big + 0.3 * smoothstep(-0.05, -0.6, cv)));
     float swt = uLook.w * smoothstep(0.42, 0.62, mhNoise(p * 9.0 + 4.0) * 0.5 + 0.5 * exp(-pow(length((p - vec3(sign(p.x) * 0.155, uLmNeck.y - 0.17, uLmNeck.z)) * vec3(1.0, 0.8, 1.0)) / 0.075, 2.0)));
     if (vGar.x < 0.5) c *= 1.0 - 0.32 * swt;
     float shine = slot == 2 ? uGarK.z : uGarK.y;
     mhRough = slot == 3 ? 0.35 : clamp(mix(0.86, 0.42, shine) - d * 0.3 - swt * 0.2, 0.2, 1.0);
-    mhBumpH += slot == 3 ? 0.0 : d * 0.00045;
-    mhDetN = (rl.xy - 0.502) * 2.4;
+    mhBumpH += slot == 3 ? 0.0 : d * 0.00022;
     mhHair = slot == 3 ? 1.0 : mix(0.35, 1.0, shine);
   } else if (part == 2 || part == 4) {
     // ---------------- hair cards (strand atlas: tone, strand id, coverage) and lashes
@@ -458,6 +468,7 @@ const FRAG_MAP = /* glsl */ `
     vec2 ts = vec2(part == 2 ? textureSize(uHairMap, 0) : textureSize(uPartsMap, 0));
     vec2 dxs = mhUvDx * ts, dys = mhUvDy * ts;
     float mipL = max(0.0, 0.5 * log2(max(dot(dxs, dxs), dot(dys, dys))));
+    mhSoft = mipL * 0.6;
     alpha *= (1.0 + mipL * 0.25) * (part == 4 && uLook2.z > 0.5 ? 0.74 : 1.0);
     if (part == 2) {
       // thinning (old age): single strands go, never patches
@@ -469,9 +480,10 @@ const FRAG_MAP = /* glsl */ `
       }
       // every strand has its own tone and tilt: colour, relief and sheen break up along the lock
       float tip = 1.0 - uv.y;
-      c = mhStrand(t.g, 0.12 + 1.15 * t.r * t.r) * mix(0.45, 1.0, smoothstep(0.0, 0.4, tip));
+      alpha *= smoothstep(0.0, 0.008, tip - fract(t.g * 7.3) * 0.022); // strands leave the scalp one by one, never as the straight edge of a card
+      c = mhStrand(t.g, 0.12 + 1.15 * t.r * t.r) * mix(uv.x > 0.75 ? 0.82 : 0.45, 1.0, smoothstep(0.0, 0.4, tip)); // short hair: no dark root per card (it read as scales)
       mhRough = 0.5 - 0.12 * t.r;
-      mhHair = 0.15 + 0.6 * t.r * t.r;
+      mhHair = 0.06 + 0.34 * t.r * t.r;
       mhDetN = vec2((t.r - 0.6) * 0.9, (t.g - 0.5) * 0.55);
     } else {
       c = vec3(0.012, 0.01, 0.009) * clamp(t.r / 0.31, 0.0, 2.0);
@@ -486,6 +498,7 @@ const FRAG_MAP = /* glsl */ `
       c *= mix(vec3(1.0), vec3(0.95, 0.85, 0.62), uLook2.x * 0.8);
       c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(0.8, 0.82, 0.86), uGhost.x * 0.6);
     }
+    if (part == 6 && vGar.x > 0.5) c = mix(vec3(0.055, 0.006, 0.005), vec3(0.24, 0.028, 0.02), smoothstep(0.3, 0.7, mhNoise(p * 60.0) * 0.6 + mhNoise(p * 210.0) * 0.4)); // the open neck
     mhRough = part == 5 ? 0.3 : 0.35;
   } else if (part == 8) {
     // ---------------- wet hair hanging over the face: clumped locks of the strand atlas
@@ -508,7 +521,7 @@ const FRAG_MAP = /* glsl */ `
     if (pale > 0.0) {
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       vec3 pc = vec3(l) * vec3(0.9, 0.91, 0.97) * 1.4 + vec3(0.024, 0.024, 0.03); // bloodless, cool, never green
-      c = mix(c, pc, pale);
+      c = mix(c, pc, pale * (1.0 - hairK));
       // lips lose their blood: grey-violet
       c = mix(c, vec3(l) * vec3(0.78, 0.74, 0.86) * 1.2, vMaskV.x * pale * 0.85);
     }
@@ -546,12 +559,12 @@ const FRAG_MAP = /* glsl */ `
     c *= 1.0 - 0.18 * uGhost.z;
   }
   if (part == 7) {
-    // old blood and mud on a dead one's clothes, wet cloth
-    if (uStain.x > 0.0) {
-      float n = mhNoise(p * 13.0 + 1.3) * 0.6 + mhNoise(p * 47.0) * 0.28 + mhNoise(p * 150.0) * 0.12;
-      float low = 0.55 + 0.45 * smoothstep(uLmNeck.y - 0.5, uLmNeck.y, p.y);
-      float th = 0.74 - uStain.x * 0.3 * low, m = smoothstep(th, th + 0.05, n), rim = m * (1.0 - smoothstep(th + 0.05, th + 0.12, n));
-      c = mix(c, c * mix(vec3(0.3, 0.05, 0.04), vec3(0.2, 0.07, 0.045), rim), m * min(1.0, 0.55 + uStain.x));
+    // the dead: cloth yellowed with age, earth drawn up from the hem and the cuffs, soaked cloth
+    if (uGhost.x > 0.0) {
+      float n = mhNoise(p * 9.0) * 0.5 + mhNoise(p * 31.0) * 0.3 + mhNoise(p * 90.0) * 0.2;
+      float up = p.y + (n - 0.5) * 0.34, mud = (1.0 - smoothstep(0.12, 0.62, up)) * uGhost.x;
+      c *= mix(vec3(1.0), vec3(0.9, 0.84, 0.72), uGhost.x * (0.35 + 0.65 * n));
+      c = mix(c, c * vec3(0.34, 0.27, 0.2), mud * (0.45 + 0.75 * n));
     }
     c *= 1.0 - 0.45 * uGhost.z;
     mhRough = mix(mhRough, 0.3, uGhost.z * 0.8);
@@ -574,6 +587,8 @@ const FRAG_MAP = /* glsl */ `
   if (part >= 2 && part != 5 && part != 6) {
 #ifdef MH_A2C
     float cov = clamp((alpha - 0.5) / max(mhAw, 1e-4) + 0.5, 0.0, 1.0);
+    // hairs thinner than a pixel: partly transparent, not a solid blade with a sharp edge
+    if (part == 2) cov = mix(cov, clamp(alpha * 1.15, 0.0, 1.0), smoothstep(0.35, 1.0, mhSoft));
     if (cov < 0.02) discard;
     diffuseColor.a *= cov;
 #else
@@ -616,14 +631,16 @@ const FRAG_NORMAL = /* glsl */ `
     float dm = max(dot(T, T), dot(B, B));
     float sc = dm == 0.0 ? 0.0 : inversesqrt(dm);
     normal = normalize(normal + (T * mhDetN.x + B * mhDetN.y) * sc);
-  }
-`;
-
-const FRAG_EMISSIVE = /* glsl */ `
-  if (glbSeq > 0.5) {
-    vec3 vd = normalize(vViewPosition);
-    float tw = mhHash(floor(vBind.xy * 900.0) + floor(vd.xy * 6.0));
-    totalEmissiveRadiance += vec3(0.9, 0.75, 0.5) * step(0.993, tw) * 0.6;
+    // cloth relief: carried from bind space to the posed surface by the two screen derivatives
+    vec3 bpx = dFdx(vBind), bpy = dFdy(vBind);
+    float gA = dot(bpx, bpx), gB = dot(bpx, bpy), gC = dot(bpy, bpy), gU = dot(mhGarD, bpx), gV = dot(mhGarD, bpy), gQ = gA * gC - gB * gB;
+    if (gQ > gA * gC * 0.004) {
+      vec3 gd = (dpx * (gC * gU - gB * gV) + dpy * (gA * gV - gB * gU)) / gQ;
+#ifdef DOUBLE_SIDED
+      gd *= faceDirection;
+#endif
+      normal = normalize(normal + gd * min(1.0, 1.1 / max(length(gd), 1e-6)));
+    }
   }
 `;
 
@@ -651,7 +668,7 @@ export function mhBodyMaterial(U, opts = {}) {
   const a2c = (settings.get('graphicsPreset') || 'medium') !== 'low';
   m.alphaToCoverage = a2c;
   if (a2c) m.defines = { ...(m.defines || {}), MH_A2C: '' };
-  return patch(m, 'mhBody15' + (a2c ? 'a' : ''), (sh) => {
+  return patch(m, 'mhBody22' + (a2c ? 'a' : ''), (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT)
@@ -659,7 +676,7 @@ export function mhBodyMaterial(U, opts = {}) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-  vBind = position; vPart = apart; vMhUv = uv; vUvh = aux.xy - 1.0; vWeave = aux.xy; vGar = vec2(mod(amask, 4.0), floor(amask / 4.0)); vHand = step(127.5, amask); vHandNail = mod(floor(amask / 8.0), 2.0) * vHand;
+  vBind = position; vPart = apart; vMhUv = uv; vUvh = aux.xy - 1.0; vWeave = aux.xy; vBindN = normal; vGar = vec2(mod(amask, 4.0), floor(amask / 4.0)); vHand = step(127.5, amask); vHandNail = mod(floor(amask / 8.0), 2.0) * vHand;
   {
     float mk = amask;
     vMaskV = vec4(mod(mk, 2.0), mod(floor(mk / 2.0), 2.0), mod(floor(mk / 4.0), 2.0), mod(floor(mk / 16.0), 2.0));
@@ -681,10 +698,18 @@ export function mhBodyMaterial(U, opts = {}) {
     let f = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG)
       // what the player must not see of himself ends on a clean seam per pixel, not on torn mesh triangles
-      .replace('#include <map_fragment>', '#ifdef MH_FP\n  if (vBind.y > mix(uFpCut.z, uFpCut.x, smoothstep(-0.05, 0.05, vBind.z - uFpCut.w)) - uFpCut.y * max(0.0, abs(vBind.x) - 0.06)) discard;\n#endif\n' + FRAG_MAP)
+      .replace('#include <map_fragment>', `#ifdef MH_FP
+  bool mhCloth = vPart > 6.5 && vPart < 7.5, mhIn = !gl_FrontFacing && vHand < 0.5;
+  if (mhIn && !mhCloth) discard;
+  if (abs(vBind.x) < uFpCut.x && (mhCloth ? abs(vGar.y - uFpCut.y) > 0.5 : vBind.y > uFpCut.z)) discard;
+#endif
+${FRAG_MAP}
+#ifdef MH_FP
+  if (mhIn) diffuseColor.rgb *= 0.3;
+#endif
+`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= mhHair;\n  reflectedLight.indirectSpecular *= mhHair;');
     // subsurface-like wrap lighting only on skin texels
     f = f.replace('* dlbPaint3.x );', '* dlbPaint3.x * glbSkin );');
@@ -708,7 +733,7 @@ const EYE_MAP = /* glsl */ `
   vec2 cc = uv.x > 0.5 ? vec2(0.703, 0.711) : vec2(0.293, 0.289);
   vec2 d = uv - cc;
   float r = length(d);
-  float R = 0.117, p0 = 0.04, pn = 0.034;
+  float R = 0.117, p0 = 0.04, pn = 0.027;
   float k = clamp(uGhost2.y, -0.85, 1.0);
   float p1 = pn * (1.0 + (k > 0.0 ? k * 1.55 : k * 0.85));
   if (r < R && r > 1e-5) {
@@ -757,7 +782,7 @@ export function mhEyeMaterial(U, map, opts = {}) {
   const glow = !!opts.glow;
   // glossy, but no fog / lamp rim and a modest environment reflection: human eyes must never glow
   const m = paintedMaterial({ map, roughness: 0.07, brush: 0.0, wet: 0, puddles: 0, envReflect: 0.7, atmoRim: 0, emissive: glow ? 0xff4a2a : 0x000000, emissiveIntensity: glow ? 1.4 : 1, emissiveMap: glow ? map : null, name: 'mh-eye' });
-  return patch(m, 'mhEye5', (sh) => {
+  return patch(m, 'mhEye6', (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uTwistO, uTwistD;\nvarying vec3 vBind;\nvarying vec2 vEyeUv;\n' + VERT.slice(VERT.indexOf('vec3 glbTwist(')))

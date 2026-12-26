@@ -84,11 +84,8 @@ Rebuild: `python3 -I tools/photobash/fetch.py --raw <dir>` then
 | Cardboard001 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Cardboard001> | 2D packaging (cardboard), paper_worn* |
 | Cardboard003 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Cardboard003> | 2D packaging (corrugated board) |
 | Tape004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Tape004> | 2D posters (packing tape) |
-| Leaking012A | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Leaking012A> | 2D water damage, blood_drip*, paper_worn* (tide-lines) |
-| Leaking017A | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Leaking017A> | blood_drip*, 2D water damage |
-| Smear002 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Smear002> | blood_smear* |
-| Smear005 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Smear005> | blood_smear* |
-| Fingerprints004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Fingerprints004> | blood_handprint* |
+| Leaking012A | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Leaking012A> | 2D water damage, paper_worn* (tide-lines) |
+| Leaking017A | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Leaking017A> | 2D water damage |
 | LeafSet024 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet024> | foliage_world (small ovate leaves) |
 | LeafSet022 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet022> | foliage_world (elongated leaves) |
 | LeafSet023 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=LeafSet023> | foliage_world (pointed leaves) |
@@ -125,7 +122,7 @@ Rebuild: `python3 -I tools/photobash/fetch.py --raw <dir>` then
 | rainforest_trail | Poly Haven | Dimitrios Savva, Jarod Guest | CC0 1.0 | <https://polyhaven.com/a/rainforest_trail> | 2D posters (forest backdrop) |
 | narrow_moonlit_road | Poly Haven | Greg Zaal | CC0 1.0 | <https://polyhaven.com/a/narrow_moonlit_road> | 2D posters (night road backdrop) |
 | Banana_plant_garden.jpg | Wikimedia Commons | Sankuba Damasus Erasong | CC0 1.0 | <https://commons.wikimedia.org/w/index.php?curid=170745660> | leaf_banana*, foliage_world banana / bananaDead slots (lamina photo; dried leaves on the pseudostem) |
-| SurfaceImperfections010 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=SurfaceImperfections010> | ceramic* (glaze runs), blood_drip* (runs), 2D water streaks |
+| SurfaceImperfections010 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=SurfaceImperfections010> | ceramic* (glaze runs), 2D water streaks |
 | Rubber004 | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Rubber004> | rubber_worn* (tyres, hoses, cables, black plastic) |
 | Bamboo001A | ambientCG | Lennart Demes | CC0 1.0 | <https://ambientcg.com/view?id=Bamboo001A> | bamboo_culm*, stem_fibre* (longitudinal fibres) |
 | pbr/galvanized_steel (from Flickr photo 'Texture - Galvanized metal') | เฮียผัด (owner) | Andrew Beeston | CC BY 2.0 | <https://www.flickr.com/photos/94018078@N00/6846270808> | galv* (zinc spangle) |
@@ -180,3 +177,14 @@ Wikimedia Commons, released under **CC0 1.0** (public domain dedication):
 
 - *Erebus ephesperis* (オオトモエ), adult, Kōchi Prefecture — https://commons.wikimedia.org/w/index.php?curid=98202402
 - *Spodoptera depravata* (スジキリヨトウ), adult, Kōchi Prefecture — https://commons.wikimedia.org/w/index.php?curid=98141647
+
+## Blood (`public/assets/textures/blood/`)
+
+Every blood mark in the game comes from these scans; `tools/assets/blood/` turns them into thickness maps. No image
+of an injured person is used.
+
+| File | Source | Author | Licence | Link | Changes |
+| --- | --- | --- | --- | --- | --- |
+| `spatter.webp`, `prints.webp` (pool) | A data set of bloodstain patterns for teaching and research in bloodstain pattern analysis: Impact beating spatters. Data in Brief 18 (2018) 648-654, doi:10.1016/j.dib.2018.02.070 (laboratory scans, swine blood) | D. Attinger, Y. Liu, T. Bybee, K. De Brabanter | CC BY 4.0 | <https://pmc.ncbi.nlm.nih.gov/articles/PMC5996142> | cropped (HP_34, HP_4, HP_52, C4, HP_50), colour removed, turned into height |
+| `prints.webp` (hands) | Ink hand impressions, plates XLVI and LII of "Cheiro's Language of the Hand" (1897), Wellcome Collection copy | Cheiro (W. J. Warner, 1866-1936) | Public domain | <https://archive.org/details/b28096563> | cropped, levels |
+| `prints.webp` (smears), `smear_rgba.webp`, wiper streaks | 100 grunge brushstrokes and splatters set | Dino0040, OpenGameArt | CC0 1.0 | <https://opengameart.org/content/100-grunge-brushstrokes-and-splatters-set> | cropped, coloured |

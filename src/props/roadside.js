@@ -1,18 +1,17 @@
-// Roadside set pieces: noodle stall, bridge, guardrail, sign posts, convex traffic mirror,
+// Roadside set pieces: bridge, guardrail, sign posts, convex traffic mirror,
 // accident memorial, ghost (mist) gate, village stop.
 import * as THREE from 'three';
-import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, sphere, quad, extrude, sweep, smoothPath, sagCurve, blob, steelSection, makeRng, noise } from './lib/kit.js';
-import { mat, glowMat, signMat, signInfo, texMat, photoTex, nightEnvTex, stainTex, crackTex, noticeTex } from './lib/materials.js';
+import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, quad, extrude, sweep, smoothPath, sagCurve, blob, steelSection, makeRng, noise } from './lib/kit.js';
+import { mat, glowMat, signMat, signInfo, texMat, photoTex, nightEnvTex } from './lib/materials.js';
 import { lightSpec } from './lib/lights.js';
 import { hasBuilding, addBuilding, mutedKit, photo } from './lib/buildings.js';
 import { paintedMaterial } from '../render/index.js';
 import {
-  G, PAL, bottle, can, cup, bowl, plate, plasticChair, plasticStool, foldTable, candle, incensePot, garland, flowerString, fruitPlate, zebras,
-  dancers, wreath, shoes, helmet, hangingBulb, lantern, crate, trashBag, coil, mossCap, forkPlank, useAsset,
+  G, PAL, bottle, plate, candle, incensePot, garland, zebras, wreath, shoes, helmet, hangingBulb, lantern, mossCap, forkPlank,
 } from './lib/small.js';
 import { brokenScooter } from './dressing.js';
-import { chineseRoof, thaiRoofTier } from './shrines.js';
-import { posterStack, litter, card, findPrint, missingPoster, snackBag, noodleCup, jossPaper } from './lib/print.js';
+import { thaiRoofTier } from './shrines.js';
+import { card, findPrint, jossPaper } from './lib/print.js';
 import { hangCloth } from './lib/cloth.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,189 +23,6 @@ function anchor(parent, name, x, y, z, yaw = 0) {
   parent.add(a);
   return a;
 }
-
-// ===========================================================================
-// Noodle stall
-// ===========================================================================
-function condimentCaddy(k, p, r = 0) {
-  k.at(p, r, null, () => {
-    k.add(mat('galv'), G('caddy', () => bbox(0.26, 0.02, 0.18, 0.004, 0.1)), { color: 0xb0b0a8, w: false });
-    k.add(mat('galv'), G('caddyH', () => torus(0.05, 0.005, 3, 10, Math.PI)), { p: [0, 0.12, 0], color: 0xb0b0a8, w: false });
-    k.add(mat('galv'), G('caddyP', () => cyl(0.005, 0.005, 0.12, 4, 0)), { p: [0, 0.02, 0], color: 0xb0b0a8, w: false });
-    const cols = [0xb02a14, 0xe8e4d8, 0x6a3a14, 0xd8d0a0];
-    let i = 0;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      k.add(mat('glass_bottle'), G('cjar', () => cyl(0.032, 0.03, 0.075, 10, 0.004)), { p: [sx * 0.065, 0.02, sz * 0.045], color: cols[i], w: false });
-      k.add(mat('galv'), G('cjarlid', () => cyl(0.033, 0.033, 0.01, 10, 0.002)), { p: [sx * 0.065, 0.095, sz * 0.045], color: 0xa8a8a0, w: false });
-      i++;
-    }
-  });
-}
-
-/**
- * Night noodle stall (ก๋วยเตี๋ยวเรือ cart, tarp roof, tables, stools, hanging bulbs).
- * -> { object, vendorSpot, customerSpots, counterAnchor, lampAnchor, lampAnchors, steamAnchor,
- *      tables: Object3D[], lights, colliders }
- */
-export function createNoodleStall(opts = {}) {
-  const seed = opts.seed ?? 3;
-  const rng = makeRng(seed * 19 + 4);
-  const group = new THREE.Group();
-  group.name = 'noodleStall';
-  const k = new Kit(seed, { grime: 0.55, grimeH: 0.5, streak: 0.4, vary: 0.2, mossLow: 0.2 });
-  const out = { object: group, customerSpots: [], tables: [], lights: [], lampAnchors: [], colliders: [] };
-  // modelled stall (tools/blender/buildings/salas.py) when loaded, else the procedural one
-  const M = hasBuilding('noodle'), kp = M ? mutedKit(k) : k;
-  if (M) addBuilding(k, 'noodle');
-  // packed-dirt + old concrete pad
-  kp.add(mat('concrete'), bbox(6.2, 0.05, 5.0, 0.02, 0.6), { p: [0, -0.03, 0.2], color: 0x7a766c, jitter: 0.004, w: { grime: 0.2, moss: 0.3, dust: 0.3 } });
-  const stm = texMat('stain_noodle', () => stainTex(seed, '30,24,16'), { transparent: true, decal: true });
-  for (let i = 0; i < 3; i++) kp.add(stm, G('nstain', () => quad(1.6, 1.6)), { p: [(rng() - 0.5) * 4, 0.025, (rng() - 0.5) * 3], r: [-Math.PI / 2, 0, rng() * 6], color: 0xffffff, uv: 'keep', w: false });
-  // ---- the cart ----------------------------------------------------------------------
-  const cz = -1.1;
-  k.at([-0.4, 0, cz], 0, null, () => {
-    // body: stainless counter on a wooden cabinet
-    kp.add(mat('wood'), bbox(1.7, 0.72, 0.72, 0.015, 0.25), { p: [0, 0.12, 0], color: 0x7a3a24, w: { grime: 0.6, grimeH: 0.4, ground: 0.12, streak: 0.4 }, colorFn: (p, n, c, lp) => { if (n.z > 0.5 && (Math.abs(lp.y - 0.36) < 0.02 || Math.abs(lp.x) < 0.01)) c.multiplyScalar(0.4); } });
-    kp.add(mat('galv'), bbox(1.78, 0.03, 0.78, 0.006, 0.3), { p: [0, 0.84, 0], color: 0xc0c0b8, w: { grime: 0, dust: 0.2 } });
-    // wheels (two bicycle-like + a small front castor)
-    for (const sx of [-1, 1]) {
-      kp.add(mat('rubber'), G('cartwheel', () => torus(0.26, 0.022, 5, 22).rotateY(Math.PI / 2)), { p: [sx * 0.6, 0.27, -0.42], color: 0x1a1a1a, w: false });
-      for (let i = 0; i < 8; i++) kp.add(mat('galv'), G('spoke', () => cyl(0.003, 0.003, 0.5, 3, 0).translate(0, -0.25, 0)), { p: [sx * 0.6, 0.27, -0.42], r: [(i / 8) * Math.PI, 0, 0], color: 0x9a9a94, w: false });
-    }
-    // glass display case
-    k.at([0.2, 0.87, 0.0], null, null, () => {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) kp.add(mat('galv'), G('casepost', () => bbox(0.02, 0.62, 0.02, 0.003, 0.2)), { p: [sx * 0.6, 0, sz * 0.3], color: 0xc8c8c0, w: false });
-      kp.add(mat('galv'), bbox(1.24, 0.03, 0.64, 0.004, 0.2), { p: [0, 0.62, 0], color: 0xc8c8c0, w: false });
-      kp.add(mat('glass'), G('caseglassF', () => quad(1.18, 0.6)), { p: [0, 0.31, 0.31], color: 0xc8d8d0, uv: 'keep', w: false });
-      kp.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
-      kp.add(mat('glass'), G('caseglassS', () => quad(0.6, 0.6)), { p: [-0.61, 0.31, 0], r: [0, Math.PI / 2, 0], color: 0xc8d8d0, uv: 'keep', w: false });
-      kp.add(mat('galv'), bbox(1.18, 0.015, 0.58, 0.003, 0.2), { p: [0, 0.3, 0], color: 0xb8b8b0, w: false });
-      k.details(() => {
-        // noodles (pale tangles), meatballs, greens, sliced pork, bean sprouts
-        for (let i = 0; i < 4; i++) k.add(mat('flower'), G('noodlenest', () => sphere(0.07, 8, 6).scale(1, 0.45, 0.8)), { p: [-0.42 + i * 0.12, 0.03, 0.05], color: i % 2 ? 0xe8d890 : 0xf0ecd8, jitter: 0.012, jitterFreq: 40, w: false });
-        for (let i = 0; i < 14; i++) k.add(mat('ceramic'), G('meatball', () => sphere(0.016, 6, 5)), { p: [0.1 + (rng() - 0.5) * 0.2, 0.03 + rng() * 0.02, (rng() - 0.5) * 0.25], color: 0x9a7a60, w: false });
-        for (let i = 0; i < 6; i++) k.add(mat('flower'), G('greens', () => sphere(0.04, 6, 4).scale(1, 0.5, 1)), { p: [0.35 + (rng() - 0.5) * 0.15, 0.32 + 0.03, (rng() - 0.5) * 0.3], color: 0x3a7a2a, jitter: 0.012, jitterFreq: 50, w: false });
-        k.add(mat('ceramic'), G('porkplate', () => bbox(0.2, 0.02, 0.14, 0.01, 0.1)), { p: [-0.25, 0.33, 0], color: 0xa83a2a, w: false });
-        for (let i = 0; i < 5; i++) bowl(k, { p: [-0.45, 0.32 + i * 0.035, -0.1], rad: 0.07, color: 0xe8e2d0 });
-      });
-    });
-    // boiling pot on the burner (right end)
-    kp.add(mat('metal'), G('burner', () => cyl(0.2, 0.22, 0.12, 14, 0.01)), { p: [-0.55, 0.87, 0.05], color: 0x2a2a2a, w: false });
-    kp.add(mat('galv'), G('noodlepot', () => cyl(0.24, 0.24, 0.42, 18, 0.01, 3)), { p: [-0.55, 0.99, 0.05], color: 0xc8c8c0, w: { grime: 0.2, grimeH: 0.15, ground: 0.99, streak: 0.4, streakColor: 0x6a5030 } });
-    kp.add(mat('galv'), G('potrim', () => torus(0.24, 0.012, 4, 22)), { p: [-0.55, 1.41, 0.05], r: [Math.PI / 2, 0, 0], color: 0xb8b8b0, w: false });
-    kp.add(mat('galv'), G('potlid', () => lathe([[0, 0.04], [0.12, 0.03], [0.24, 0.0], [0.25, -0.01]], 16)), { p: [-0.55, 1.47, -0.15], r: [-0.7, 0, 0], color: 0xb8b8b0, w: false });
-    kp.add(mat('ceramic'), G('broth', () => cyl(0.225, 0.225, 0.005, 18, 0)), { p: [-0.55, 1.36, 0.05], color: 0x4a2a14, w: false });
-    kp.add(mat('galv'), tube([V(0, 0, 0), V(0.05, 0.2, 0.05), V(0.1, 0.38, 0.1)], 0.007, 4), { p: [-0.4, 1.3, 0.1], color: 0xa8a8a0, w: false }); // ladle
-    // LPG tank under the cart
-    if (!useAsset(k, 'small_lpg_tank', { p: [-1.08, 0, 0.15], r: 2.4 }, { fit: { h: 0.58 }, w: { grime: 0.5, streak: 0.4 } })) k.add(mat('metal'), G('lpg', () => cyl(0.16, 0.16, 0.55, 14, 0.06, 2)), { p: [-1.05, 0, 0.15], color: 0xb02a1a, w: { grime: 0.6, streak: 0.5 } });
-    k.add(mat('dark'), tube(smoothPath([V(-1.05, 0.58, 0.15), V(-0.95, 0.75, 0.25), V(-0.75, 0.8, 0.2), V(-0.62, 0.9, 0.1)], 8), 0.008, 4), { color: 0x1a1a1a, w: false });
-    // dish rack + cooler + water bucket at the side
-    k.add(mat('plastic'), G('cooler', () => bbox(0.6, 0.42, 0.4, 0.03, 0.1)), { p: [1.25, 0, -0.1], r: 0.2, color: 0x2a5a9a, w: { grime: 0.5 } });
-    k.add(mat('plastic'), G('coolerlid', () => bbox(0.62, 0.06, 0.42, 0.02, 0.1)), { p: [1.25, 0.42, -0.1], r: 0.2, color: 0xe8e4dc, w: { grime: 0.2 } });
-  });
-  out.vendorSpot = anchor(group, 'vendor', -0.4, 0, cz - 0.75, 0);
-  out.counterAnchor = anchor(group, 'counter', -0.2, 0.88, cz + 0.3);
-  out.steamAnchor = anchor(group, 'steam', -0.95, 1.45, cz + 0.05);
-  out.colliders.push({ x: -0.4, z: cz, hx: 0.95, hz: 0.45, yaw: 0 });
-  // ---- tarp roof on bamboo/steel poles, hanging bulbs -----------------------------------------
-  const tw = 5.6, td = 4.4, th = 2.45;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    kp.add(mat('galv'), G('tarppole', () => cyl(0.025, 0.025, th + 0.1, 6, 0.003)), { p: [sx * tw / 2, 0, 0.1 + sz * td / 2], r: [sz * 0.03, 0, -sx * 0.02], color: 0x8a8a84, w: { grime: 0.6, grimeH: 0.6 } });
-    out.colliders.push({ x: sx * tw / 2, z: 0.1 + sz * td / 2, r: 0.06 });
-  }
-  const tarp = bevelBox(tw + 0.3, 0.01, td + 0.3, 0.003, 0.25);
-  kp.add(mat('cloth_static'), tarp, {
-    p: [0, th + 0.08, 0.1], color: 0x2a5a8a, w: { grime: 0, vary: 0.25, streak: 0 },
-    deform: (p) => { const u = p.x / ((tw + 0.3) / 2), v = p.z / ((td + 0.3) / 2); p.y += 0.25 * (1 - v * v) * 0.6 - 0.12 * (1 - u * u) * (1 - v * v) + Math.sin(p.x * 3) * 0.015; },
-    colorFn: (p, n, c, lp) => { if (Math.abs(lp.z) > (td + 0.3) / 2 - 0.15) c.multiplyScalar(0.8); if (noise.noise2D(lp.x * 2, lp.z * 2) > 0.5) c.lerp(_fade, 0.4); },
-  });
-  for (const sz of [-1, 1]) kp.add(mat('galv'), bbox(tw, 0.03, 0.03, 0.004, 0.4), { p: [0, th, 0.1 + sz * td / 2], color: 0x8a8a84, w: false });
-  kp.add(mat('galv'), bbox(0.03, 0.03, td, 0.004, 0.4), { p: [0, th + 0.1, 0.1], color: 0x8a8a84, w: false });
-  const bulbs = [[-1.6, 0.1], [0.4, -0.9], [1.6, 0.9]];
-  bulbs.forEach(([x, z], i) => {
-    const L = 0.45 + rng() * 0.25;
-    hangingBulb(k, { p: [x, th + 0.08, z], len: L });
-    const a = anchor(group, 'bulb' + i, x, th + 0.08 - L - 0.12, z);
-    out.lampAnchors.push(a);
-    out.lights.push(lightSpec('bulb', a, { intensity: 5 }));
-  });
-  // power cord running along the tarp frame
-  k.add(mat('dark'), tube(smoothPath([V(-tw / 2, th - 0.05, 0.1 - td / 2), V(-1.6, th + 0.05, 0.1), V(0.4, th + 0.06, -0.9), V(1.6, th + 0.06, 0.9), V(tw / 2, th - 0.1, 0.1 + td / 2)], 30), 0.005, 3), { color: 0x151515, w: false });
-  out.lampAnchor = out.lampAnchors[1];
-  out.lightSpec = out.lights[1];
-  // ---- tables + stools + condiments -----------------------------------------------------------
-  const tables = [[-1.3, 1.0, 0.1], [1.2, 1.2, -0.15]];
-  tables.forEach(([x, z, r], ti) => {
-    foldTable(k, { p: [x, 0, z], r, w: 0.9, d: 0.6, h: 0.68, color: ti ? 0xd8a8a0 : 0xa8c8b8, top: 'plastic' });
-    out.tables.push(anchor(group, 'table' + ti, x, 0.69, z, r));
-    out.colliders.push({ x, z, hx: 0.48, hz: 0.33, yaw: r });
-    k.details(() => {
-      condimentCaddy(k, [x + 0.15, 0.68, z - 0.05], r);
-      k.add(mat('plastic'), G('chopcup', () => cyl(0.04, 0.035, 0.12, 10, 0.004)), { p: [x - 0.2, 0.68, z - 0.12], color: 0xd0c8b0, w: false });
-      for (let i = 0; i < 10; i++) k.add(mat('wood'), G('chopstick', () => cyl(0.003, 0.004, 0.22, 3, 0)), { p: [x - 0.2 + (rng() - 0.5) * 0.04, 0.7, z - 0.12 + (rng() - 0.5) * 0.04], r: [(rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3], color: 0xd8c8a0, w: false });
-      // napkin box: a thin plastic lid over the tray, two sheets pulled half out of the slot
-      k.at([x - 0.05, 0.68, z + 0.15], r + 0.2, null, () => {
-        k.add(mat('plastic'), G('napkins', () => bbox(0.14, 0.055, 0.1, 0.012, 0.03)), { color: 0x9a4a56, w: { grime: 0.5, grimeH: 0.03, vary: 0.2 } });
-        k.add(mat('plastic'), G('napkinlid', () => bbox(0.146, 0.022, 0.106, 0.01, 0.03)), { p: [0, 0.056, 0], color: 0x8a3e4a, w: { dust: 0.4, vary: 0.2 } });
-        for (const s of [0, 1]) k.add(mat('cloth_static'), G('napkinsheet' + s, () => { const g = quad(0.085, 0.05, 8, 5); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const px = p.getX(i), t = p.getY(i) / 0.05 + 0.5; p.setZ(i, (s ? -1 : 1) * t * t * 0.022 + Math.sin(px * 90 + s * 2) * 0.006 * t); p.setX(i, px * (0.55 + 0.45 * t)); } g.computeVertexNormals(); return g; }), { p: [0.004, 0.096, 0], color: 0xd8cfc4, uv: 'keep', w: false });
-      });
-      if (ti === 0) {
-        bowl(k, { p: [x - 0.25, 0.68, z + 0.12], rad: 0.08, color: 0xe8e0d0 });
-        k.add(mat('ceramic'), G('soup', () => cyl(0.07, 0.07, 0.004, 12, 0)), { p: [x - 0.25, 0.73, z + 0.12], color: 0x5a2a14, w: false });
-        cup(k, { p: [x + 0.32, 0.68, z + 0.15], color: 0xc8d0d0 });
-      }
-    });
-    const ns = 3 + (ti % 2);
-    for (let i = 0; i < ns; i++) {
-      const a = (i / ns) * Math.PI * 2 + 0.4 + r;
-      const sx = x + Math.cos(a) * 0.62, sz = z + Math.sin(a) * 0.48;
-      // the second table has old round metal stools (CC0 model when loaded)
-      if (!(ti === 1 && useAsset(k, 'metal_stool_02', { p: [sx, 0, sz], r: a * 1.7 }, { fit: { h: 0.46 }, w: { grime: 0.45, dust: 0.2 } }))) plasticStool(k, { p: [sx, 0, sz], color: i % 2 ? PAL.chairRed : PAL.chairBlue });
-      out.customerSpots.push(anchor(group, 'cust' + ti + '_' + i, sx, 0.44, sz, Math.atan2(sx - x, sz - z)));
-    }
-  });
-  // ---- packaging + printed matter: snack strips hanging from the frame, noodle cups stacked on
-  //      the case, drinks on the tables, receipts / wrappers / napkins under the tables -----------
-  k.details(() => {
-    const zb = 0.1 - td / 2 + 0.05;
-    for (const [sx, n] of [[0.95, 5], [1.22, 4]]) {
-      k.add(mat('plastic'), G('snackstrip:' + n, () => quad(0.035, n * 0.19 + 0.08, 1, 4).translate(0, -(n * 0.19 + 0.08) / 2, 0)), { p: [sx, th - 0.02, zb], color: 0xd8d0c0, uv: 'keep', w: false });
-      for (let i = 0; i < n; i++) snackBag(k, { p: [sx, th - 0.22 - i * 0.19, zb + 0.02], r: [0.06 * (i % 2 ? 1 : -1), (rng() - 0.5) * 0.3, (rng() - 0.5) * 0.12], w: 0.13, seed: seed * 13 + i + Math.round(sx * 10) });
-    }
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3 - (i % 2); j++) noodleCup(k, { p: [-0.25 + i * 0.11, 1.52 + j * 0.1, cz + (i % 2 ? 0.06 : -0.05)], r: rng() * 6, seed: i });
-    tables.forEach(([x, z], ti) => {
-      bottle(k, { p: [x + 0.3, 0.68, z - 0.18], kind: ti ? 'water' : 'soda', straw: !ti, labelYaw: rng() * 6 });
-      if (!ti) bottle(k, { p: [x + 0.38, 0.68, z - 0.05], kind: 'beer', labelYaw: rng() * 6 });
-      litter(k, x, z, 0.85, { n: 6, y: 0, seed: seed * 3 + ti });
-    });
-    litter(k, -0.4, cz + 0.9, 1.0, { n: 5, y: 0, seed: seed + 41 });
-    // a price sticker sheet + lottery stub taped to the cooler lid
-    const st = findPrint([['sticker']], rng);
-    if (st) card(k, st.kind, st.opts, { p: [1.25 + Math.sin(0.2) * 0.1, 0.481, -0.1 + Math.cos(0.2) * 0.1], r: [-Math.PI / 2, 0, 0.2 + 0.3, 'XYZ'], scale: 1.4, curl: 0.004, seed: 3 });
-  });
-  // ---- clutter: crates, trash bag, bucket, broom, a sleeping dog's mat ----------------------------
-  k.details(() => {
-    crate(k, { p: [2.4, 0, -1.6], kind: 'plastic', color: 0xa82a1a, r: 0.3 });
-    crate(k, { p: [2.4, 0.3, -1.6], kind: 'plastic', color: 0x2a6a3a, r: 0.1, alt: true });
-    trashBag(k, { p: [-2.6, 0, -1.5], s: 0.7 });
-    k.add(mat('plastic'), G('bucketN', () => lathe([[0, 0], [0.13, 0], [0.15, 0.28], [0.145, 0.28], [0.125, 0.01], [0, 0.01]], 14)), { p: [-1.75, 0, -1.4], color: 0x2a8a9a, w: { grime: 0.5 } });
-    k.add(mat('cloth_static'), G('dogmat', () => bevelBox(0.7, 0.03, 0.5, 0.015, 0.1)), { p: [2.3, 0, 0.6], r: 0.3, color: 0x6a5a48, jitter: 0.01, jitterFreq: 12, w: { grime: 0.4 } });
-    // prep: cutting board + limes on the counter end, an enamel pot, drinking-water gallons
-    k.at([-0.4, 0, cz], 0, null, () => {
-      useAsset(k, 'wooden_cutting_board', { p: [0.72, 0.87, 0.18], r: 0.2 }, { fit: { w: 0.32 }, w: { grime: 0.2 } });
-      for (let i = 0; i < 4; i++) useAsset(k, 'food_lime_01', { p: [0.68 + (rng() - 0.5) * 0.12, 0.9, 0.12 + (rng() - 0.5) * 0.08], r: rng() * 6 }, { w: false });
-      useAsset(k, 'pot_enamel_01', { p: [1.0, 0.0, -0.58], r: 0.4 }, { fit: { h: 0.22 }, w: { grime: 0.4 } });
-      for (let i = 0; i < 2; i++) useAsset(k, 'plastic_bottle_gallon', { p: [-1.35 + i * 0.28, 0, -0.35], r: rng() * 6 }, { fit: { h: 0.32 }, w: { grime: 0.3 } });
-    });
-    // wicker baskets of greens / limes on a crate, a big glazed pot of pickled chillies
-    useAsset(k, 'wicker_basket_02', { p: [2.4, 0.6, -1.6], r: 0.5 }, { fit: { w: 0.4 }, w: { grime: 0.2 } });
-    useAsset(k, 'wicker_basket_01', { p: [0.95, 0.0, -1.75], r: -0.3 }, { fit: { w: 0.42 }, w: { grime: 0.3 } });
-    useAsset(k, 'ceramic_pot', { p: [-2.2, 0, -0.8], r: 1.1 }, { fit: { h: 0.42 }, w: { grime: 0.4, moss: 0.2 } });
-  });
-  group.add(k.build({ name: 'noodleStall', detailDistance: 40 }));
-  return out;
-}
-const _fade = new THREE.Color(0x8aa0b0);
 
 // ===========================================================================
 // Bridge

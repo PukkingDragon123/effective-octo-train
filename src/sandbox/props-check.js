@@ -24,7 +24,7 @@ const CASES = {
   lanternString: [() => P.createLanternString(V(0, 3, 0), V(6, 3, 0), { count: 6 }), ['lanternAnchors[]', 'lights[]']],
   garage: [() => P.createGarage({}), ['oldManSeat', 'guestSeat', 'taxiSpot', 'bikeSpot', 'playerArrive', 'tableAnchor', 'keysAnchor', 'ashtrayAnchor', 'lampAnchor', 'lightSpec:any', 'lights[]', 'colliders[]', 'altarAnchor', 'smokeAnchor', 'radioAnchor', 'fanAnchor', 'fanBlades', 'fanOn:any', 'calendarAnchor', 'dogBowlAnchor', 'mosquitoCoilAnchor', 'lampControllers[]', 'walkSurfaces[]']],
   busstop: [() => P.createBusStop({ seed: 2 }), ['waitSpot', 'seats[]', 'lampAnchor', 'lightSpec:any', 'lights[]', 'colliders[]']],
-  noodle: [() => P.createNoodleStall({ seed: 3 }), ['vendorSpot', 'customerSpots[]', 'counterAnchor', 'lampAnchor', 'lampAnchors[]', 'steamAnchor', 'tables[]', 'lights[]', 'colliders[]']],
+  congee: [() => P.createCongeeShop({ seed: 3 }), ['vendorSpot', 'customerSpots[]', 'counterAnchor', 'lampAnchor', 'steamAnchor', 'seat', 'sleepSeat', 'lights[]', 'colliders[]']],
   bridge: [() => P.createBridge({}), ['colliders[]', 'deckY:any', 'railAnchors[]', 'nameAnchor']],
   guardrail: [() => { const pts = []; for (let i = 0; i <= 24; i++) pts.push(V(Math.sin(i * 0.05) * 6, 0, -i * 2)); return P.createGuardrail(pts, { seed: 2, damaged: true }); }, ['lampAnchors[]', 'lights[]', 'colliders[]']],
   buddha: [() => P.createBuddhaStatue({ broken: true }), ['headAnchor', 'offeringAnchor', 'candleAnchors[]', 'lights[]', 'colliders[]']],

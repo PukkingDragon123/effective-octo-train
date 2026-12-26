@@ -3,7 +3,7 @@
 // message, chapter cards, death cards and loading lines. All names are fictional.
 // Every text is { th, en } (en may be a translation note for purely Thai signage).
 //
-// Exports: GAME_TITLE, PHONE_MESSAGE, SIGNS, SHOP_SIGNS, POSTERS, NOODLE_MENU, GARAGE_CALENDAR,
+// Exports: GAME_TITLE, PHONE_MESSAGE, SIGNS, SHOP_SIGNS, POSTERS, GARAGE_CALENDAR,
 //   TAXI_TEXT, PAPER_TITLE, CHAPTERS, CHAPTER_TITLE_MAX_LOOP, DEATH_CARDS, DEATH_FOOTER, LOADING_LINES,
 //   MENU_TEXT, HOUR_WORDS
 import { PAPER } from './rules.js';
@@ -138,7 +138,7 @@ export const SIGNS = {
 };
 
 export const SHOP_SIGNS = {
-  noodleShop: { th: 'ก๋วยเตี๋ยวเรือป้าเล็ก เปิด ๒๔ ชม.', en: "Auntie Lek's Boat Noodles — open 24 hrs" },
+  noodleShop: { th: 'โจ๊กป้าเล็ก เปิดทั้งคืน', en: "Auntie Lek's Congee, open all night" },
   morningMarket: { th: 'ตลาดเช้าห้วยทราย', en: 'Huai Sai Morning Market' },
   garlandStall: { th: 'พวงมาลัยยายบัว', en: "Grandma Bua's Garlands" },
   grocery: { th: 'ร้านชำเจ๊หมวย (ปิดกิจการ)', en: "Jae Muay's Grocery (closed down)" },
@@ -181,26 +181,6 @@ export const POSTERS = [
     en: ['You are invited to make merit', 'Community robe-offering ceremony', 'Wat Pa Ngiap Sa-ngat'],
   },
 ];
-
-/** Auntie Lek's menu board (prices in baht). */
-export const NOODLE_MENU = {
-  titleTH: 'ก๋วยเตี๋ยวเรือป้าเล็ก', titleEN: "Auntie Lek's Boat Noodles",
-  items: [
-    { th: 'ก๋วยเตี๋ยวเรือน้ำตก', en: 'Boat noodles, nam tok', price: 40 },
-    { th: 'เส้นเล็กน้ำตก', en: 'Thin rice noodles, nam tok', price: 40, note: "Somchai's usual (no bean sprouts)" },
-    { th: 'บะหมี่ต้มยำ', en: 'Tom yum egg noodles', price: 45 },
-    { th: 'เกาเหลา', en: 'Noodle soup, no noodles', price: 50 },
-    { th: 'พิเศษ', en: 'Extra large', price: 10, prefix: '+' },
-    { th: 'กาแฟโบราณ ร้อน', en: 'Old-style coffee, hot', price: 20 },
-    { th: 'กาแฟโบราณ เย็น', en: 'Old-style coffee, iced', price: 25 },
-    { th: 'โอเลี้ยง', en: 'Iced black coffee', price: 20 },
-    { th: 'ปาท่องโก๋ (๓ ตัว)', en: 'Fried dough sticks (3)', price: 10 },
-    { th: 'ขนมปังสังขยา', en: 'Toast with pandan custard', price: 25 },
-    { th: 'ไข่ลวก', en: 'Soft-boiled eggs', price: 10 },
-  ],
-  footnote: { th: 'ไม่มีเหล้าขาย (ลุงเปี๊ยกไม่ต้องมาขอ)', en: 'No alcohol sold (Uncle Piak, don\'t even ask)' },
-  coffeePrice: 20, // the m_noodle interaction costs this much
-};
 
 /** The old Thai-Chinese wall calendar in the garage: stuck on the month Somchai died. */
 export const GARAGE_CALENDAR = {

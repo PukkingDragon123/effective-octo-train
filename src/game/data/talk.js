@@ -47,7 +47,7 @@ export const TALK = {
     where: [P('ตลาดเช้าจ้ะ ข้าวเหนียวต้องถึงก่อนตีห้า', 'The morning market. The rice has to be there before five.')],
     name: [P('สมบัติจ้ะ แม่สมบัติข้าวเหนียวมูน', 'Sombat. Mae Sombat of the coconut sticky rice.', { emotion: 'smile' })],
     eaten: [P('กินแล้ว ชิมข้าวเหนียวตัวเองอิ่มทุกวัน', 'I have. I fill up tasting my own rice every day.', { emotion: 'smile' })],
-    from: [P('บ้านอยู่หลังร้านก๋วยเตี๋ยวป้าเล็ก', 'Behind Auntie Lek’s noodle stall.')],
+    from: [P('บ้านอยู่หลังร้านโจ๊กป้าเล็ก', 'Behind Auntie Lek’s congee shop.')],
   },
   bride: {
     where: [P('บ้านเจ้าบ่าวค่ะ ฤกษ์ตอนรุ่งสาง', 'The groom’s house. The ceremony is at dawn.')],

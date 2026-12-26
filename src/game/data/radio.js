@@ -162,7 +162,7 @@ export const DJ_LINES = {
     D([23, 26], 'เพลงต่อไป มีคนขอให้คนขับแท็กซี่เขียวเหลือง... ไม่บอกชื่อ', 'Next song is dedicated to the driver of the green-yellow taxi... no name given.', { emotion: 'surprise' }),
     D([24, 27], 'อุ๊ย มีสายเข้ามาค่ะ... ฮัลโหล... ฮัลโหลคะ?', 'Oh, we have a caller... hello? Hello?', { emotion: 'fear' }),
     D([26, 28], 'ตีสามแล้วนะคะ ใครยังไม่นอนบ้าง ส่งข้อความมาคุยกันได้', "It's three a.m. Who's still up? Text in and say hi."),
-    D([26, 29], 'ก๋วยเตี๋ยวเรือป้าเล็กเปิดทั้งคืนนะคะ ดีเจนกกินประจำ', "Auntie Lek's boat noodles are open all night. DJ Nok's a regular."),
+    D([26, 29], 'โจ๊กป้าเล็กเปิดทั้งคืนนะคะ ดีเจนกกินประจำ', "Auntie Lek's congee is on all night. DJ Nok's a regular."),
     D([28, 30], 'ขอบคุณพี่ ๆ ที่ฟังกันมาทั้งคืนนะคะ... ฟ้าสางแล้ว', 'Thank you for listening all night... the sky\'s getting light.', { emotion: 'smile' }),
   ],
   oldies: [

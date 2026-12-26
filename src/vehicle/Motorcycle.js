@@ -1,5 +1,5 @@
-// Old rusty step-through underbone motorbike (generic, no brand) for the intro ride:
-// front basket, leg shield, worn seat, round headlight (SpotLight + soft beam),
+// Old rusty motorbike (generic, no brand; tools/blender/build_moto.py) for the intro ride:
+// sprung saddle, finned single, round headlight (SpotLight + soft beam),
 // spoked wheels that rotate, simple lean physics along the road, autopilot, audio hooks.
 import * as THREE from 'three';
 import { paintedMaterial, GLOBAL_UNIFORMS, createVolumetricBeam, setHeadlightBeam } from '../render/index.js';
@@ -611,9 +611,9 @@ export class Motorcycle {
     // engine
     this.gear = clamp(1 + Math.floor(speed / 6), 1, 4);
     const ratio = [0, 3.2, 2.0, 1.45, 1.1][this.gear];
-    const coupled = (speed / BIKE.wheelR) * 9.55 * ratio * 3.2;
+    const coupled = (speed / (this._rearR ?? BIKE.wheelR)) * 9.55 * ratio * 3.2;
     this.rpm = damp(this.rpm, engine_ ? Math.max(1300 + throttle * 1500 * (speed < 2 ? 1 : 0), coupled) : 0, 8, dt);
-    this.wheelRot += (this.v / BIKE.wheelR) * dt;
+    this.wheelRot += (this.v / (this._rearR ?? BIKE.wheelR)) * dt;
     this._apply();
     // lights
     const on = this.state.headlight && engine_;

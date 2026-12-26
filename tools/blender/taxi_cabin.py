@@ -395,8 +395,8 @@ class Cabin(ti.Interior):
         self.anchor['rearCenterSeat'] = (0.0, -1.02, 0.48)
 
     # ---------------------------------------------------------------------------------
-    def inner_trim(self):
-        super().inner_trim()
+    # ---------------------------------------------------------------------------------
+    def edge_trim(self):
         self.quarter_trims()
         # moulded garnish around both glass openings: hides the pinch weld and the painted flange
         for nm, (P, Nn) in (('garnish_ws', self.E.ws_loop), ('garnish_rw', self.E.rw_loop)):
@@ -446,19 +446,20 @@ class Cabin(ti.Interior):
             assign_mat(g, 'plastic_trim')
             self.objs[nm] = g
 
-    # ---------------------------------------------------------------------------------
+
     def quarter_trims(self):
         """Side trim beside the rear bench: a moulded panel up to the belt line that swells over the
         wheelhouse, carpeted low down. Without it the bare (culled) quarter panel shows the road."""
         for side in (1, -1):
-            nu, nv = 30, 30
+            nu, nv = 21, 21
             verts = []
             for i in range(nu + 1):
                 y = lerp(-0.985, -1.80, i / nu)
                 for j in range(nv + 1):
                     z = lerp(0.235, 0.915, j / nv)
-                    h = self.E.bvh.ray_cast(Vector((0, y, z)), Vector((side, 0, 0)))
-                    x = min(abs(h[0].x) if h[0] is not None else 0.80, 0.80) - 0.028
+                    # the new sheet leans in above the belt: keep behind its innermost layer
+                    h = self.E.skin.ray_cast(Vector((side * 0.45, y, z)), Vector((side, 0, 0)))
+                    x = min(abs(h[0].x) if h[0] is not None else (0.70 if z > 0.8 else 0.76), 0.80) - 0.028
                     x += 0.006 * smoothstep(0.012, 0.0, abs(z - 0.735))      # pressed style line
                     verts.append((side * x, y, z))
             pan = new_mesh_obj('quarter_panel', verts, grid_faces(nu + 1, nv + 1), smooth=True)

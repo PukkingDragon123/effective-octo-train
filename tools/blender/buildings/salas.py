@@ -1,4 +1,4 @@
-"""Roadside salas, bus shelter, village shelter, noodle stall. Dimensions follow src/props/sala.js and roadside.js."""
+"""Roadside salas, bus shelter and village shelter. Dimensions follow src/props/sala.js and roadside.js."""
 from tb import *
 from parts import *
 from thai import section, tiles, redent, mould, sc, BASE, CORN
@@ -294,104 +294,6 @@ def village():
             bamboo(b, (s * .62, y, fz + .04), (s * 3.4, y + b.u(-.05, .05), fz + .05), .024, 0xa09066, 8)
             bamboo(b, (s * 3.1, y + .05, fz - .04), (s * 6.1, y + b.u(-.05, .05), fz - .03), .024, 0x948456, 8)
     return b.finish(near=.12, far=1.0, rays=14, ground=0)
-
-
-def noodle():
-    """Night noodle stall: bamboo frame, patched tarpaulin and zinc, old timber cart with bicycle wheels"""
-    b = Builder(81)
-    slab(b, 6.2, 5.0, .02, .14, seed=8, cz=.2, col=0xa89e8c)
-    crack(b, (-2.6, 1.8), (.3, .1), .010, 26, .18, .026)
-    tw, td, th = 5.6, 4.4, 2.45
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            bamboo(b, (sx * tw / 2, -.1, .1 + sz * td / 2), (sx * tw / 2 - sx * .05, th + .22, .1 + sz * td / 2), .042, 0xb0a070, 12)
-            b.rope([(sx * (tw / 2 - .05), th - .05 + i * .02, .1 + sz * td / 2 + (.05 if i % 2 else -.05)) for i in range(6)], .006, 0x6a5a44, 20)
-    for sz in (-1, 1):
-        bamboo(b, (-tw / 2 - .25, th + .03, .1 + sz * (td / 2 + .03)), (tw / 2 + .3, th + .01, .1 + sz * (td / 2 + .03)), .036, 0xa89868, 11)
-    for x in (-tw / 2, 0, tw / 2):
-        bamboo(b, (x + .05, th + .08 + (.10 if x == 0 else 0), .1 - td / 2 - .2), (x, th + .08 + (.10 if x == 0 else 0), .1 + td / 2 + .25), .032, 0xb0a070, 10)
-    # tarpaulin: heavy woven PE, sagging between the poles, brown water in the belly
-    us, vs = np.linspace(-1, 1, 45), np.linspace(-1, 1, 35)
-
-    def tp(U, V):
-        x, z = U * (tw / 2 + .22), V * (td / 2 + .22)
-        y = th + .10 + .11 * np.maximum(0, 1 - np.abs(U) * 3) - .16 * np.cos(np.clip((np.abs(U) - .5) * PI, -PI / 2, PI / 2)) * np.cos(V * PI / 2) ** .7
-        y -= smooth(.93, 1, np.abs(V)) * (.10 + .05 * np.sin(U * 23)) + smooth(.95, 1, np.abs(U)) * .07
-        y += noise(np.stack([x * 3.5, z * 1.3, x * 0], 1)) * .022 + noise(np.stack([x * 9, z * 9, x * 0], 1)) * .006
-        return np.stack([x, y, .1 + z], 1)
-    def tc(P):
-        n = fbm(P, 1.1, 4)
-        c = np.where((P[:, 0] < -.9)[:, None], srgb(0x6a7c84), np.where((P[:, 0] < 1.4)[:, None], srgb(0x5a6e7c), srgb(0x8a8678)))
-        belly = smooth(th + .06, th - .06, P[:, 1])
-        return c * (.8 + n * .8 - .45 * belly)[:, None] * np.stack([1 + belly * .25, 1 + belly * .05, 1 - belly * .15], 1)
-    V, F, UV = surf(us, vs, tp, lambda U, W: np.stack([U * 2.8, W * 2.3], 1))
-    b.add('g:cloth_static', (V, F[:, ::-1], UV[:, ::-1]), col=tc, double=True, ao=.6)
-    # windbreak of old zinc behind the cart
-    for i in range(5):
-        b.sheet(10, 1.75, (-1.7 + i * .70, .03, -2.02 + (i % 2) * .012), rot(-.03, 0, b.u(-.015, .015)), col=[0x9a7a64, 0xb0a698, 0x8a6048, 0xa89482, 0xb8ac9c][i], rust=.55 + .3 * b.u(), segl=.25, ppw=5, bend=.04, ragged=.05, dents=.06)
-    for x in (-2.0, -.3, 1.4):
-        b.beam((x, -.1, -2.08), (x, 1.85, -2.08), .05, .07, 'wood', TBD, warp=.01)
-    for y in (.35, 1.6):
-        b.beam((-2.08, y, -2.05), (1.5, y, -2.05), .03, .05, 'wood', TBD, sag=.01)
-    # ---- cart (origin -.4, 0, -1.1; counter .87)
-    with b.at((-.4, .02, -1.1)):
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                b.beam((sx * .84, .0 if sz > 0 else .24, sz * .34), (sx * .84, .85, sz * .34), .045, .045, 'paintwood', 0x9a5a48, warp=.001)
-        for y in (.14, .80):
-            for z in (-.34, .34):
-                b.beam((-.84, y, z), (.84, y, z), .03, .055, 'wood', TBD, warp=.002)
-        for z, m in ((.345, 'f'), (-.345, 'k')):
-            for i in range(11):
-                if m == 'k' and i in (3, 4, 5, 6):
-                    continue
-                b.beam((-.765 + i * .153, .15, z), (-.765 + i * .153, .80, z), .148, .014, 'paintwood', 0xb06a56 if i % 4 else 0x9a8a72, up=(0, 0, 1), warp=.002, vary=.2)
-        for sx in (-1, 1):
-            for i in range(4):
-                b.beam((sx * .845, .15, -.255 + i * .17), (sx * .845, .80, -.255 + i * .17), .165, .014, 'paintwood', 0xb06a56, up=(1, 0, 0), warp=.002, vary=.2)
-        b.add('zinc', box(1.80, .022, .80, .004, (.2, .05, .2)), (0, .843, 0), col=0xd8d4cc, deform=lambda V: V + noise(V, 3, 2)[:, None] * [0, .004, 0], tint=lambda P, C: C * (.75 + .4 * smooth(-.2, .3, fbm(P, 4, 3)))[:, None])
-        b.leak('drip', .3, .5, (-.35, .84, .354), 0, 0x5a4028)
-        # wheels: rim, tyre, crossed spokes, hub
-        for sx in (-1, 1):
-            with b.at((sx * .60, .27, -.43), PI / 2):
-                a = np.linspace(0, 2 * PI, 33)
-                C = lambda r: np.stack([np.cos(a) * r, np.sin(a) * r, a * 0], 1)
-                b.add('g:rubber', tube(C(.262), .016, 8, caps=False), col=0x201c1a)
-                b.add('steel', sweep([(-.012, -.004), (.012, -.004), (.010, .006), (-.010, .006)], C(.243), up=(0, 0, 1), caps=False), col=0x9a9088)
-                b.add('steel', lathe([[0, -.045], [.014, -.045], [.024, -.032], [.024, -.028], [.012, -.02], [.012, .02], [.024, .028], [.024, .032], [.014, .045], [0, .045]], 12), (0, 0, 0), rot(PI / 2, 0, 0), col=0x8a8078)
-                for i in range(20):
-                    q = i / 20 * 2 * PI
-                    s = 1 if i % 2 else -1
-                    b.add('steel', tube([(math.cos(q + .5 * (1 if i % 4 < 2 else -1)) * .022, math.sin(q + .5 * (1 if i % 4 < 2 else -1)) * .022, s * .03), (math.cos(q) * .24, math.sin(q) * .24, 0)], .0016, 4, caps=False), col=0xa8a098, ao=.3)
-        b.pipe((-.70, .27, -.43), (.70, .27, -.43), .011, 8, 'steel', 0x7a6a5a)
-        for sx in (-1, 1):
-            b.beam((sx * .5, .80, -.36), (sx * .5, .83, -.92), .036, .036, 'wood', TB)
-        bamboo(b, (-.60, .835, -.90), (.60, .835, -.90), .018, 0xb0a070, 9)
-        # display case: timber glazing bars, sheet glass, tin roof
-        with b.at((.2, .867, 0)):
-            for sx in (-1, 1):
-                for sz in (-1, 1):
-                    b.beam((sx * .60, 0, sz * .30), (sx * .60, .63, sz * .30), .028, .028, 'paintwood', 0x9ab0a8, warp=0)
-                for y in (.014, .31, .615):
-                    b.beam((sx * .60, y, -.30), (sx * .60, y, .30), .022, .026, 'paintwood', 0x9ab0a8, warp=0)
-                b.add('g:glass', box(.003, .58, .56, .0005, 2, base=False), (sx * .60, .32, 0), col=0xc0c8c0)
-            for y in (.014, .31, .615):
-                b.beam((-.60, y, .30), (.60, y, .30), .022, .026, 'paintwood', 0x9ab0a8, warp=0)
-                b.beam((-.60, y, -.30), (.60, y, -.30), .022, .026, 'paintwood', 0x9ab0a8, warp=0)
-            b.add('g:glass', box(1.16, .58, .003, .0005, 2, base=False), (0, .32, .30), col=0xc0c8c0)
-            b.add('zinc', box(1.17, .006, .56, .001), (0, .30, 0), col=0xc8c4bc)
-            b.add('zinc', box(1.30, .010, .70, .003, .2), (0, .635, 0), col=0xb8b0a4, deform=lambda V: V + noise(V, 4)[:, None] * [0, .006, 0])
-        # broth pot on a cast ring, lid ajar, ladle
-        with b.at((-.55, .865, .05)):
-            b.add('steel', lathe([[.13, 0], [.21, 0], [.20, .03], [.17, .05], [.17, .10], [.21, .115], [.21, .125], [.15, .125], [.13, .05]], 20), col=0x4a4440)
-            pr = [[0, .125], [.215, .125], [.232, .14], [.236, .20], [.236, .50], [.246, .515], [.250, .525], [.244, .532], [.232, .525], [.228, .50], [.228, .46], [0, .455]]
-            b.add('zinc', lathe(pr, 36), col=0xdcd8d0, tint=lambda P, C: C * (1 - .75 * smooth(1.18, 1.0, P[:, 1] + noise(P, 7) * .06))[:, None], double=True)
-            for s in (-1, 1):
-                b.add('steel', tube(curve([(s * .234, .43, -.05), (s * .275, .44, -.03), (s * .275, .44, .03), (s * .234, .43, .05)], 10), .007, 6), col=0xa8a098)
-            b.add('zinc', lathe([[0, .062], [.02, .06], [.022, .045], [.10, .036], [.22, .010], [.245, 0], [.247, -.012], [.242, -.012]], 32), (-.02, .56, -.17), rot(-.95, 0, 0), col=0xd0ccc4, double=True)
-            b.add('g:ceramic', lathe([[0, .470], [.227, .470]], 28), col=0x5a3418, dirt=0)
-            b.add('steel', tube(curve([(.06, .40, .05), (.10, .56, .08), (.15, .74, .12), (.17, .80, .135), (.16, .805, .15)], 14), .005, 6), col=0xb0a8a0)
-    return b.finish(near=.12, far=1.2, rays=16, ground=-.02)
 
 
 def build(n):

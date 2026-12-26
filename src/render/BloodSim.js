@@ -452,7 +452,7 @@ export class BloodSim {
         this._wipeDrops(w);
       } else S.uWipe.value.set(0, 0, 0, 0);
       const st = i === 0 ? this.strokeReq : null;
-      if (st) (S.uStroke.value.set(st[0], st[1], st[2], st[3]), S.uStroke2.value.set(st[4], 1, 0, 0));
+      if (st) (S.uStroke.value.set(st[0], st[1], st[2], st[3]), S.uStroke2.value.set(st[4], 1, 0, 0), this._strokeDrops(st));
       else S.uStroke2.value.set(0, 0, 0, 0);
       r.setRenderTarget(this.b);
       K.step.render(r);
@@ -475,6 +475,14 @@ export class BloodSim {
     r.shadowMap.autoUpdate = sh;
   }
 
+  /** The hand takes the running drops it passes over. */
+  _strokeDrops([ax, ay, bx, by, w]) {
+    const L = Math.hypot(bx - ax, by - ay) || 1e-4, tx = (bx - ax) / L, ty = (by - ay) / L;
+    this.drops = this.drops.filter((d) => {
+      const x = d.x - ax, y = d.y - ay, al = x * tx + y * ty;
+      return al < -0.012 || al > L + 0.012 || Math.abs(x * ty - y * tx) > w * 0.5;
+    });
+  }
   /** The blade takes the running drops and what lies under it; at the end of its stroke some of it runs. */
   _wipeDrops(w) {
     const pol = (x, y) => [Math.hypot(x - w.pivot[0], y - w.pivot[1]), Math.atan2(y - w.pivot[1], -(x - w.pivot[0]))];

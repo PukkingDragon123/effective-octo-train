@@ -453,9 +453,9 @@ export class Placement {
       let v = w.memorialHelmet;
       Object.defineProperty(w, 'memorialHelmet', { configurable: true, enumerable: true, get: () => (ensure(), v), set: (x) => (v = x) });
     }
-    if (lm.kind === 'noodle_shop' && !Object.getOwnPropertyDescriptor(w, 'noodleCounter')?.get) {
-      let v = w.noodleCounter;
-      Object.defineProperty(w, 'noodleCounter', { configurable: true, enumerable: true, get: () => (ensure(), v), set: (x) => (v = x) });
+    if (lm.kind === 'noodle_shop' && !Object.getOwnPropertyDescriptor(w, 'congeeShop')?.get) {
+      let v = w.congeeShop;
+      Object.defineProperty(w, 'congeeShop', { configurable: true, enumerable: true, get: () => (ensure(), v), set: (x) => (v = x) });
     }
   }
 
@@ -701,8 +701,8 @@ export class Placement {
         main = add(P.createPond({ seed, radius: 6 }));
         break;
       case 'noodle_shop':
-        main = add(P.createNoodleStall({ seed }));
-        world.noodleCounter = main.counterAnchor || null;
+        main = add(P.createCongeeShop({ seed }));
+        world.congeeShop = main;
         break;
       case 'bus_stop':
         main = add(P.createBusStop({ seed }));

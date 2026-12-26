@@ -58,3 +58,7 @@ all animation clips, bakes and runtime code.
 | MakeHuman base mesh, targets, eyes, old asian male skin | MakeHuman team | https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | body of `kongKoi`, human brow of `sueaSaming`, eyes, skin tone; skin pores and blotches of `giantHand` and of the hands of `sueaSaming` |
 
 Fur and hair cards use our own strand picture (`tools/blender/creatures/hhairtex.py`).
+
+## Wounds and blood on characters (`src/creatures/gore/`)
+
+The torn skin, glass splinters and running blood are built on the character's own head mesh at run time; the stains are the scans listed under "Blood" in `textures.md` (Attinger et al. 2018, CC BY 4.0, and others). No photo of an injured person is used.

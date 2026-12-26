@@ -60,8 +60,8 @@
 //       lights, colliders, radioAnchor, fanAnchor, fanBlades, fanOn,
 //       calendarAnchor, dogBowlAnchor, mosquitoCoilAnchor, lampControllers, walkSurfaces}
 // createBusStop({seed}) -> {object, waitSpot, seats[], lampAnchor, lightSpec, lights, colliders}
-// createNoodleStall({seed}) -> {object, vendorSpot, customerSpots[], counterAnchor, lampAnchor,
-//       lampAnchors[], steamAnchor, tables[], lights, colliders}
+// createCongeeShop({seed}) -> {object, vendorSpot, customerSpots[], counterAnchor, lampAnchor, steamAnchor,
+//       seat, sleepSeat, parking, ... , lights, colliders}   (see congee/index.js)
 // createBridge({width=7.4, length=26, depth=3.6, seed, broken}) -> {object, colliders, deckY,
 //       railAnchors, nameAnchor}
 // createGuardrail(points:Vector3[], {delineators=true, damaged, seed, postSpacing=4, height,
@@ -92,6 +92,7 @@ import * as sala from './sala.js';
 import * as maruay from './maruay.js';
 import * as garage from './garage.js';
 import * as roadside from './roadside.js';
+import * as congee from './congee/index.js';
 import * as temple from './temple.js';
 import * as pond from './pond.js';
 import * as dressing from './dressing.js';
@@ -130,7 +131,7 @@ export const createBusStop = lit(sala.createBusStop);
 export const createShrineMaRuay = lit(maruay.createShrineMaRuay);
 export const createLanternString = lit(maruay.createLanternString, 2);
 export const createGarage = lit(garage.createGarage);
-export const createNoodleStall = lit(roadside.createNoodleStall);
+export const createCongeeShop = lit(congee.createCongeeShop);
 export const createBridge = roadside.createBridge;
 export const createGuardrail = lit(roadside.createGuardrail, 1);
 export const createSignPost = roadside.createSignPost;
@@ -196,7 +197,7 @@ export function disposeProp(result) {
 /** Names of all factories (used by the sandbox gallery). */
 export const PROP_FACTORIES = [
   'createElectricPole', 'createWireSpan', 'createStreetlight', 'createSpiritHouse', 'createSala', 'createShrineMaRuay',
-  'createGarage', 'createBusStop', 'createNoodleStall', 'createBridge', 'createGuardrail', 'createBuddhaStatue',
+  'createGarage', 'createBusStop', 'createCongeeShop', 'createBridge', 'createGuardrail', 'createBuddhaStatue',
   'createForestTemple', 'createAccidentMemorial', 'createGhostGate', 'createVillageStop', 'createSignPost',
   'createConvexMirror', 'createIncensePot', 'createPond', 'createClothWrap', 'createDressing', 'createRoadScare',
 ];

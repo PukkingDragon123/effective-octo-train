@@ -24,6 +24,7 @@ import taxi_body as tb
 import taxi_exterior as te
 import taxi_parts as tp
 import taxi_cabin as tc
+import taxi_shell as ts
 import weather
 
 ATLASES = ['ext_paint', 'ext_parts', 'int_hard', 'int_soft']
@@ -68,55 +69,16 @@ def centroid(ob):
     return vs.mean(axis=0)
 
 
-def inner_panel(ob, name, offset=0.022):
-    """Underside liner of a hood / trunk lid (painted black), so the lid reads solid when open."""
-    o = duplicate(ob, name)
-    bm = bmesh.new()
-    bm.from_mesh(o.data)
-    bm.normal_update()
-    # keep only the outer skin (faces whose normal points mostly up/out), push inward
-    for v in bm.verts:
-        v.co -= v.normal * offset
-    for f in bm.faces:
-        f.normal_flip()
-    bm.to_mesh(o.data)
-    bm.free()
-    for vg in list(o.vertex_groups):
-        o.vertex_groups.remove(vg)
-    o.data.normals_split_custom_set([(0, 0, 0)] * len(o.data.loops)) if o.data.has_custom_normals else None
-    assign_mat(o, 'paint_black')
-    m = o.modifiers.new('Dec', 'DECIMATE')
-    m.ratio = 0.35
-    vlib.apply_modifiers(o)
-    return o
-
-
-def dent(ob, center, radius, depth):
-    """Small weathering dent pushed along -normal (keeps custom normals roughly valid)."""
-    c = Vector(center)
-    me = ob.data
-    for v in me.vertices:
-        d = (v.co - c).length
-        if d < radius:
-            f = (1 - (d / radius) ** 2) ** 2
-            v.co -= v.normal * depth * f
-
-
-# Triangle budget (~80-120k for the hero model): parts that are seen small or never up close are
-# collapsed; panels, glass, lamps, displays and the dash keep their full meshes.
+# Triangle budget: small parts are collapsed; the shell and its parts (taxi_shell.py) come at their final size.
 DECIMATE = {
-    'wheel_fl': 0.34, 'wheel_fr': 0.34, 'wheel_rl': 0.34, 'wheel_rr': 0.34, 'grille': 0.42,
-    'roof_sign_base': 0.42, 'bumper_inserts': 0.45, 'underbody': 0.3, 'exhaust': 0.45, 'wiper_l': 0.5,
-    'wiper_r': 0.5, 'seal_ws': 1, 'seal_rw': 0.5, 'drip_l': 0.45, 'drip_r': 0.45, 'parcel_shelf': 0.4,
-    'floor': 0.5, 'centre_stack': 0.8, 'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75,
-    'pillar_trims': 0.55, 'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55, 'light_head_l': 1,
-    'light_head_r': 1, 'headlamp_unit_l': 0.75, 'headlamp_unit_r': 0.75, 'tail_unit_l': 0.55,
-    'tail_unit_r': 0.55, 'body': 0.76, 'roof_trim': 0.45,
+    'roof_sign_base': 0.42, 'wiper_l': 0.5, 'wiper_r': 0.5, 'parcel_shelf': 0.4, 'floor': 0.5, 'centre_stack': 0.8,
+    'doorcard_fl': 0.75, 'doorcard_fr': 0.75, 'doorcard_rl': 0.75, 'doorcard_rr': 0.75, 'sill_trims': 0.55,
+    'glovebox_lid': 0.7, 'console': 0.8, 'seat_belts': 0.55,
 }
-KEEP = {'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'dash', 'cluster', 'meter_box',
-        'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display', 'cluster_glass',
-        'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver', 'seatframe_pass',
-        'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw', 'quarter_trim_l', 'quarter_trim_r'}
+KEEP = {'dash', 'cluster', 'meter_box', 'headliner', 'bead_cover', 'roof_sign', 'vacant_lamp', 'meter_display', 'radio_display',
+        'cluster_glass', 'dome_light', 'steering_wheel', 'seat_driver', 'seat_pass', 'rear_bench', 'seatframe_driver',
+        'seatframe_pass', 'rearview_mirror', 'rearview_mount', 'sun_visor_driver', 'sun_visor_pass', 'garnish_ws', 'garnish_rw',
+        'quarter_trim_l', 'quarter_trim_r'}
 
 
 def decimate_part(o, ratio):
@@ -160,58 +122,56 @@ def main():
     P = tp.Parts(E)
     P.build()
     log('parts', round(time.time() - t0, 1))
+    SH = ts.Shell(E, P)
+    SH.build()
+    E.skin = SH.skin                         # the cabin's side trims follow the new sheet metal
     I = tc.Cabin(E, P)
     I.build()
     log('interior', round(time.time() - t0, 1))
-    X = dict(E.objs)
-    X.update(P.objs)
     IN = I.objs
-    parts_tris = sorted(((n, vlib.tri_count(o)) for n, o in list(X.items()) + list(IN.items())
-                         if o.type == 'MESH'), key=lambda x: -x[1])
-    log('PARTS', ' '.join(f'{n}:{c}' for n, c in parts_tris[:60]))
-    # every solid must look outward and every painted sheet must face out (the game culls back faces)
-    E.face_out([n for n in X if n in ('body', 'hood', 'trunk', 'bumper_f', 'bumper_r') or
-                n in ('door_fl', 'door_fr', 'door_rl', 'door_rr')])
-    for pool in (X, IN):
+    W = ts.Dress(SH, P)
+    W.warn_lamps(I)
+    D = ts.Dress(SH, P)
+    D.build()
+    log('shell', round(time.time() - t0, 1))
+    small = {k: E.objs[k] for k in ('glass_windshield', 'glass_rear', 'seal_ws', 'seal_rw')}
+    small.update(P.objs)
+    for pool in (small, IN):
         for n, o in pool.items():
-            if o.type == 'MESH' and not n.startswith(('glass_', 'gauge_', 'mirror_left', 'mirror_right', 'light_')) \
-                    and n not in ('glove_cav', 'body', 'hood', 'trunk', 'door_fl', 'door_fr', 'door_rl', 'door_rr'):
+            if o.type == 'MESH' and not n.startswith(('glass_', 'gauge_', 'mirror_left', 'mirror_right', 'light_')) and n != 'glove_cav':
                 k = vlib.orient_solids(o)
                 if k:
                     log('orient', n, k, 'of', len(o.data.polygons))
-    apply_budget(X)
+    apply_budget(small)
     apply_budget(IN)
-    handles = [tuple(centroid(X[f'handle_{k}'])) for k in ('fl', 'fr', 'rl', 'rr')]
-
-    # ---------------- weathering ---------------------------------------------------------
-    dent(X['door_rl'], (-0.84, -0.62, 0.40), 0.06, 0.006)
-
-    # ---------------- hood / trunk ----------------------------------------------------------
-    hood = join([X.pop('hood'), inner_panel(E.objs['hood'], 'hood_inner')], name='hood')
-    trunk = join([X.pop('trunk'), inner_panel(E.objs['trunk'], 'trunk_inner')], name='trunk')
+    X = dict(small)
+    for k, o in E.objs.items():         # the reference surfaces have done their work
+        if k not in small:
+            delete(o)
+    X.update(SH.objs)
+    X.update(D.objs)
+    for o in list(X.values()) + [IN[f'doorcard_{k}'] for k in ('fl', 'fr', 'rl', 'rr')]:
+        if o.type == 'MESH' and 'Col' not in o.data.color_attributes and not o.name.startswith(('glass_', 'mirror_left_s', 'mirror_right_s')):
+            ts.white(o)
+    handles = [(sx * 0.80, y, 0.70) for y in (-0.05, -0.90) for sx in (-1, 1)]
 
     # ---------------- doors ---------------------------------------------------------------
     doors = {}
     for key in ('fl', 'fr', 'rl', 'rr'):
-        s = key[1]
-        fr = key[0]
-        parts = [X.pop('door_' + key), X.pop(f'sash_{fr}{s}'), X.pop(f'beltstrip_{fr}{s}'), X.pop(f'handle_{fr}{s}'),
-                 X.pop(f'moulding_{fr}{s}'), IN.pop(f'doorcard_{fr}{s}')]
-        if fr == 'f':
-            parts += [X.pop(f'keyhole_f{s}'), X.pop(f'sail_{s}'), X.pop(f'mirror_housing_{s}')]
-        else:
-            parts += [X.pop(f'divbar_{s}')]
+        parts = [X.pop('door_' + key), IN.pop('doorcard_' + key)]
+        if key[0] == 'f':
+            parts.append(X.pop('mirror_housing_' + key[1]))
         doors[key] = join(parts, name='door_' + key)
 
     # ---------------- static body + interior ------------------------------------------------
     named_nodes = {}
-    keep_sep = ['glass_windshield', 'glass_rear', 'glass_fl', 'glass_fr', 'glass_rl', 'glass_rr', 'glass_ql',
-                'glass_qr', 'mirror_left_surface', 'mirror_right_surface', 'light_head_l', 'light_head_r',
+    keep_sep = ['glass_windshield', 'glass_rear', 'glass_fl', 'glass_fr', 'glass_rl', 'glass_rr', 'mirror_left_surface', 'mirror_right_surface', 'light_head_l', 'light_head_r',
                 'light_ind_fl', 'light_ind_fr', 'light_ind_rl', 'light_ind_rr', 'light_tail_l', 'light_tail_r',
                 'light_brake', 'light_reverse', 'roof_sign', 'plate_front', 'plate_rear', 'wiper_l', 'wiper_r',
-                'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']
+                'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr', 'hood', 'trunk', 'bumper_front', 'bumper_rear']
     for k in keep_sep:
         named_nodes[k] = X.pop(k)
+    named_nodes.update(W.objs)
     body = join([o for o in X.values()], name='body')
     in_sep = ['steering_wheel', 'needle_speedo', 'needle_tacho', 'needle_fuel', 'needle_temp', 'gear_lever',
               'handbrake_lever', 'pedal_throttle', 'pedal_brake', 'pedal_clutch', 'glovebox_lid', 'sun_visor_driver',
@@ -221,7 +181,7 @@ def main():
     for k in in_sep:
         named_nodes[k] = IN.pop(k)
     interior = join([o for o in IN.values()], name='interior')
-    named_nodes.update(body=body, interior=interior, hood=hood, trunk=trunk)
+    named_nodes.update(body=body, interior=interior)
     for k, d in doors.items():
         named_nodes['door_' + k] = d
     for nm, ob in named_nodes.items():
@@ -267,7 +227,7 @@ def main():
         parent_keep(named_nodes[nm], root)
     child_of = {
         'glass_fl': 'door_fl', 'glass_fr': 'door_fr', 'glass_rl': 'door_rl', 'glass_rr': 'door_rr',
-        'glass_ql': 'door_rl', 'glass_qr': 'door_rr', 'mirror_left_surface': 'door_fl',
+        'mirror_left_surface': 'door_fl',
         'mirror_right_surface': 'door_fr', 'window_crank_fl': 'door_fl', 'window_crank_fr': 'door_fr',
         'window_crank_rl': 'door_rl', 'window_crank_rr': 'door_rr', 'mirror_rear_surface': 'rearview_mirror',
     }
@@ -333,7 +293,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     tex_dir = os.path.join(REPO, '.shots', 'blender-bake')
     for a in ATLASES:
-        used = vlib.atlas_unwrap(meshes, a, margin=0.003)
+        used = vlib.atlas_unwrap(meshes, a, margin=0.003, dense=a == 'ext_paint')
         log('atlas', a, len(used), 'objects')
     files, lod_files = {}, {}
     if opt['bake']:
@@ -348,26 +308,24 @@ def main():
             heel=(0.40, 0.62), dash=(0.40, 0.95, 0.78), length=4.27)
         files, lod_files = weather.bake_all([o for o in meshes if o not in glass_like], ATLASES, ctx,
                                             size=opt['size'], samples=opt['samples'], ao_samples=opt['ao'],
-                                            out_dir=tex_dir, sizes={
-                                                                           'ext_parts': opt['size'] * 3 // 4})
+                                            out_dir=tex_dir, sizes={})
         for o in glass_like:
             o.hide_render = False
         log('baked', round(time.time() - t0, 1))
     else:
         log('nobake: exporting flat export materials')
-    used_mats = weather.remap_export(meshes)
+    used_mats = weather.remap_export(meshes, ts.PARTS_QUAD)
     log('export materials', len(used_mats), used_mats)
 
     if opt['blend']:
         bpy.ops.wm.save_as_mainfile(filepath=opt['blend'])
 
     # ---------------- export full model -------------------------------------------------------
-    export_atlas = {'paint': 'ext_paint', 'chrome': 'ext_parts', 'rubber_black': 'ext_parts', 'lens': 'ext_parts',
-                    'sign_lamp': 'ext_parts', 'plastic_dash': 'int_hard', 'cloth_headliner': 'int_hard',
-                    'carpet_floor': 'int_hard',
-                    'vinyl_seat': 'int_soft'}
+    export_atlas = {'paint': 'ext_paint', 'trim': 'trim', 'sign_lamp': 'trim', 'lamp': 'lamp', 'plastic_dash': 'int_hard',
+                    'cloth_headliner': 'int_hard', 'carpet_floor': 'int_hard', 'vinyl_seat': 'int_soft'}
+    trim_atlas(files, lod_files, tex_dir)
     glb = os.path.join(out, 'taxi.glb')
-    vlib.export_glb(glb, all_objs)
+    vlib.export_glb(glb, all_objs, colors=True)
     extras = {'generator': 'tools/blender/build_taxi.py', 'units': 'metres', 'forward': '-Z', 'driverSide': '+X',
               'textures': 'baseColor = painted, weathered albedo; occlusion/metallicRoughness = ORM atlas',
               'tris': int(sum(vlib.tri_count(o) for o in meshes))}
@@ -386,6 +344,29 @@ def main():
             o.data.name = o.name
     build_lod(named_nodes, out, lod_files, export_atlas, opt)
     log('done', round(time.time() - t0, 1))
+
+
+def trim_atlas(files, lod_files, tex_dir):
+    """The licensed sheets (assets/trim_*) with the baked small parts in their free quadrant."""
+    A = os.path.join(HERE, 'assets')
+    alb, orm = (np.asarray(weather.photo(os.path.join(A, f'trim_{k}.png'), 2048)).copy() for k in ('albedo', 'orm'))
+    baked = os.path.join(tex_dir, 'ext_parts_albedo.npy')
+    if 'ext_parts' in files:
+        for img, kind in ((alb, 'albedo'), (orm, 'orm')):
+            q = np.load(baked.replace('albedo', kind)).astype(np.float32) / 255
+            k = q.shape[0] // 1024
+            q = q.reshape(1024, k, 1024, k, 3).mean((1, 3))
+            img[:1024, 1024:] = q               # bottom row first, like Blender's v
+        files.pop('ext_parts')
+        lod_files.pop('ext_parts', None)
+    os.makedirs(tex_dir, exist_ok=True)
+    pa = weather.save_rgb(alb, os.path.join(tex_dir, 'trim_albedo.jpg'), quality=80)
+    po = weather.save_rgb(orm, os.path.join(tex_dir, 'trim_orm.jpg'), quality=80, size=1024, srgb=False)
+    files['trim'] = (pa, po, os.path.join(A, 'trim_normal.jpg'))
+    files['lamp'] = (os.path.join(A, 'lamps_albedo.jpg'), None, None, os.path.join(A, 'lamps_emissive.jpg'))
+    lod_files['trim'] = (weather.save_rgb(alb, os.path.join(tex_dir, 'trim_albedo_lod.jpg'), quality=82, size=512),
+                         weather.save_rgb(orm, os.path.join(tex_dir, 'trim_orm_lod.jpg'), quality=82, size=256, srgb=False))
+    lod_files['lamp'] = files['lamp']
 
 
 def pack_glb(path):
@@ -433,7 +414,7 @@ def build_lod(N, out, lod_files, export_atlas, opt):
 
     lod = []
     root = empty('taxi_lod', (0, 0, 0))
-    body_src = ['body', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'wiper_l', 'wiper_r',
+    body_src = ['body', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'hood', 'trunk', 'bumper_front', 'bumper_rear', 'wiper_l', 'wiper_r',
                 'plate_front', 'plate_rear']
     body = join([copy_world(N[n], n + '_c') for n in body_src], name='body')
     # drop tiny / hidden-in-distance details before decimating: keep everything, decimation handles it
@@ -462,7 +443,7 @@ def build_lod(N, out, lod_files, export_atlas, opt):
     tot = sum(vlib.tri_count(o) for o in nodes)
     log('LOD tris', tot)
     glb = os.path.join(out, 'taxi_lod.glb')
-    vlib.export_glb(glb, [root] + nodes)
+    vlib.export_glb(glb, [root] + nodes, colors=True)
     weather.inject_textures(glb, lod_files, export_atlas, extras={'lodOf': 'taxi.glb', 'tris': int(tot)})
     if opt['pack']:
         pack_glb(glb)

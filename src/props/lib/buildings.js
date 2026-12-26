@@ -3,6 +3,7 @@
 //   public/assets/props/buildings/buildings.glb   geometry, one node "<building>|<group>" each
 //   public/assets/props/buildings/materials.glb   shared photo sets (Poly Haven / ambientCG, CC0)
 //   public/assets/props/buildings/clutter.glb     scanned / modelled furniture and tools (credits: docs/credits/props.md)
+//   public/assets/props/congee/goods.glb          crockery and food of the congee shop, one shared atlas
 // Loaded once by loadPropAssets(). addBuilding(kit, name) merges a group into a prop's Kit, so
 // everything with the same photo set ends in one draw call per prop.
 import * as THREE from 'three';
@@ -100,11 +101,14 @@ export async function loadBuildings(addModel, dir = DIR) {
   const loader = streamGLTF(new GLTFLoader()); // pictures are decoded near the camera (render/textureStream.js)
   loader.setMeshoptDecoder(MeshoptDecoder);
   const get = (f) => loader.loadAsync(new URL(dir + f, document.baseURI).href).then(dropParser).catch((e) => (console.warn('[props] building file failed', f, e?.message || e), null));
-  const [mats, geo, clutter] = await Promise.all([loadMaterials(loader, dir), get('buildings.glb'), get('clutter.glb')]);
-  if (clutter) for (const node of [...clutter.scene.children]) {
-    const wrap = new THREE.Group();
-    wrap.add(node);
-    addModel?.(node.name, wrap);
+  const [mats, geo, clutter, goods] = await Promise.all([loadMaterials(loader, dir), get('buildings.glb'), get('clutter.glb'), get('../congee/goods.glb')]);
+  for (const pack of [clutter, goods]) {
+    const shared = pack === goods ? new Map() : undefined; // the goods share one atlas material
+    for (const node of pack ? [...pack.scene.children] : []) {
+      const wrap = new THREE.Group();
+      wrap.add(node);
+      addModel?.(node.name, wrap, shared);
+    }
   }
   if (!mats || !geo) return false;
   geo.scene.updateMatrixWorld(true);

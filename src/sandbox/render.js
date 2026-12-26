@@ -378,11 +378,11 @@ export default async function ({ engine, cameraRig, params, settings }) {
   // --- blood on the road in the headlights (pool + smear) + drips -----------------------------------------
   {
     const geo = new THREE.PlaneGeometry(2.4, 1.3).rotateX(-Math.PI / 2);
-    const pool = new THREE.Mesh(geo, bloodDecalMaterial({ seed: 0.31, smear: 0.7 }));
+    const pool = new THREE.Mesh(geo, bloodDecalMaterial({ tile: 'pool' }));
     pool.position.set(roadX(-6) - 1.0, 0.035, -6);
     pool.rotation.y = 0.5;
     scene.add(pool);
-    const drop = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7).rotateX(-Math.PI / 2), bloodDecalMaterial({ seed: 0.77, coverage: 0.6 }));
+    const drop = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7).rotateX(-Math.PI / 2), bloodDecalMaterial({ tile: 'spatter2' }));
     drop.position.set(roadX(-9) + 0.4, 0.034, -9);
     scene.add(drop);
     particles.emit('blood', { position: new THREE.Vector3(roadX(-30) - 4.05, 1.25, -29.9), count: 6, radius: 0.03, height: 1.3, groundY: 0.02 });

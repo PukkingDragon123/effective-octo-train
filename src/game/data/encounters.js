@@ -204,8 +204,8 @@ export const ENCOUNTERS = {
     id: 'noodleShopOpen', nameTH: 'ร้านป้าเล็กยังเปิด', nameEN: "Auntie Lek's Is Still Open", kind: 'beautiful',
     hours: [21, 30], where: 'nearLandmark:noodleShop', gazeMode: 'any',
     cooldownSec: 0, chance: 1, durationSec: [0, 0],
-    lines: [{ who: 'auntieLek', th: 'แวะก่อนไหมหนุ่ม กาแฟร้อน ๆ', en: 'Stopping by, dear? Hot coffee.' }],
-    staging: 'Optional stop during free drive. Auntie Lek is human: coffee and snacks, memory m_noodle. See WORLD_TEXT.noodleMenu and MEMORIES.m_noodle.',
+    lines: [{ who: 'player', tone: 'thought', th: 'กลิ่นโจ๊กลอยมา… ป้าเล็กคงเปิดอยู่', en: 'I can smell congee... Auntie Lek must be open.' }],
+    staging: 'Optional stop during free drive. Auntie Lek is human, asleep in her chair: congee and coffee (src/game/congee), memory m_noodle.',
   },
   elephants: {
     id: 'elephants', nameTH: 'ช้างป่าข้ามถนน', nameEN: 'Elephant Family Crossing', kind: 'beautiful',

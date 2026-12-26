@@ -4,7 +4,7 @@
 // too late to be alive. He blinks: no one there. The glass is only cracked, but some of the blood stays.
 // Never kills. Scheduling: Director._guaranteeHead (once a night, from ride 2, one big scare a ride).
 import * as THREE from 'three';
-import { WindshieldBody, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
+import { WindshieldBody, prepareWipeHand, playerHit, breakPane, isPaneBroken, bodyOf } from '../../../creatures/index.js';
 import { faceBlood } from '../../../render/index.js';
 import { audio } from '../../../audio/index.js';
 import { CHARACTERS } from '../../data/characters.js';
@@ -25,11 +25,12 @@ export function canStart() {
 export async function run(E) {
   const t = E.taxi;
   if (!t) return;
-  const body = bodyOf(t), rig = E.g.cameraRig, sim = t.sim;
+  const body = bodyOf(t), rig = E.g.cameraRig, sim = t.physicsSim;
   const base = CHARACTERS.womanWhite.appearance;
-  const b = E.track(new WindshieldBody({ ...base, id: 'windshieldWoman', ghost: { ...base.ghost, wet: 0.5 } }));
+  const b = E.track(new WindshieldBody({ ...base, id: 'windshieldWoman', ghost: { ...base.ghost, pale: 0.4, wet: 0.5 } }));
   const h = b.h;
   E.debug = { b, h };
+  prepareWipeHand().catch(() => {});
   // she stands on the verge, side on, then walks into the lane as the lights reach her
   const v0 = Math.max(6, (t.speedKmh || 30) / 3.6), far = Math.max(26, v0 * 2.7);
   const lane = S.roadAhead(far, -1.55), verge = S.roadAhead(far, -4.4);
@@ -78,7 +79,7 @@ export async function run(E) {
     rig?.setFocus?.(null);
   };
   E.cleanup(back);
-  faceBlood.flinch(0.15); // he shuts his eyes, as anyone would
+  playerHit(0.6); // he shuts his eyes, as anyone would
   const hole = b.slam(t);
   const brk = breakPane(t, 'windshield');
   rig?.shake?.(1);
@@ -101,9 +102,10 @@ export async function run(E) {
   mark('blood_handprint', -0.31, 0.03, { size: 1, drag: true, seed: 3 });
   // thrown over the dash and at him
   const at = b.headAt, B = t.blood;
-  B?.spatterAt?.(at.clone(), V(-0.15, -1, -0.12), { tile: 'pool', size: 0.3, amount: 1.3 });
-  B?.spatterAt?.(at.clone().add(V(0, 0.02, 0)), V(0.2, -1, -0.25), { tile: 'spatter0', size: 0.55, amount: 1.6 });
-  B?.spatterAt?.(at.clone(), V(-0.9, -0.6, -0.15), { tile: 'spatter2', size: 0.5, amount: 1.5 });
+  B?.spatterAt?.(at.clone(), V(-0.12, -0.24, -0.26), { tile: 'pool', size: 0.3, amount: 1.3 }); // the top of the dash, under her
+  B?.spatterAt?.(at.clone(), V(-0.42, -0.24, -0.27), { tile: 'spatter0', size: 0.6, amount: 1.6 });
+  B?.spatterAt?.(at.clone(), V(-0.35, -0.5, -0.12), { tile: 'spatter2', size: 0.5, amount: 1.5 }); // its face, over the radio
+  B?.spatterAt?.(at.clone(), V(0.12, -0.5, 0.02), { tile: 'spatter2', size: 0.4, amount: 1.4 }); // the wheel, the column
   E.g.postfx?.bloodSplash?.(0.55, { from: 'left' });
   // everything electrical goes
   t.state.engineOn = false;
@@ -111,14 +113,14 @@ export async function run(E) {
   audio.radio?.setStatic?.(1);
   E.cleanup(() => audio.radio?.setStatic?.(0));
   setTimeout(() => (radio && E.alive && t.setControl('radio', false), audio.radio?.setStatic?.(0)), 420);
-  t.setCabinOverride(0.55, 0.9); // the dome lamp's contact, shaken loose
+  t.setCabinOverride(0.22, 0.7); // the dome lamp's contact, shaken loose
   const lampAt = new THREE.Object3D();
   lampAt.position.copy(b.eye).add(V(-0.12, 0.2, -0.12));
   body.add(lampAt);
   E.track(lampAt);
   const lamp = E.track(S.tempLight({ object: lampAt, color: 0xffd9a8, intensity: 0, distance: 2.2, decay: 2, flicker: 'none', glow: false, priority: 9 }));
   E.frame((dt, el) => lamp?.setIntensity?.(lit * (0.86 + 0.14 * Math.sin(el * 31) * Math.sin(el * 7.3))));
-  let lit = 0.9;
+  let lit = 0.26;
   // the passenger: a person cannot look away, a ghost does not mind
   const ph = S.passengerHumanoid(E.ctx), ghost = E.ctx.ride?.data?.identity === 'ghost' || !!ph?.spec?.ghost;
   const headW = new THREE.Vector3();
@@ -145,7 +147,6 @@ export async function run(E) {
   // ---- the eyes
   b.eyes(true);
   h.setGhost({ pupils: -0.4, stare: 1 }, 60);
-  h.lookAt(S.engine.camera, { speed: 14, unlimited: true });
   S.sfx('sting_high', { volume: 0.35, rate: 0.7 });
   if (!(await E.wait(0.7))) return;
   b.wake = 1;
@@ -153,7 +154,7 @@ export async function run(E) {
   if (!(await E.wait(1.5))) return;
   await E.until((dt, el) => {
     const k = Math.min(1, el / 1.5);
-    h.setExpression({ smile: 1.15 * k * k, creepy: 0.7 * k });
+    h.setExpression({ smile: 1.3 * k * k, creepy: 0.35 * k });
     return el > 1.5;
   }, 2);
   S.sfx('breath_neck', { volume: 0.7, rate: 0.6 });

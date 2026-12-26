@@ -1,6 +1,6 @@
 // Photobashed 2D catalogue sandbox (preloads the photo library first).
 //   ?mode=printed&page=N&cols=6&rows=3   every PRINTED_CATALOGUE kind x variant via signTex(kind, {variant})
-//   ?mode=decals&gore=full|reduced        blood_* decals (decalTex) over a mid-grey wall
+//   ?mode=decals&gore=full|reduced        printed decals (decalTex) over a mid-grey wall
 //   ?mode=flowers                         FLOWER_ATLAS cells with names (front / side / wilted)
 //   ?mode=foliage                         tex('foliage_world') with the world SLOT names
 import * as THREE from 'three';
@@ -58,7 +58,7 @@ export default async function ({ engine, cameraRig, params, rendering }) {
     if (mode === 'printed') {
       for (const [kind, e] of Object.entries(PRINTED_CATALOGUE)) for (const v of e.variants) specs.push([kind, v]);
     } else {
-      for (const [kind, e] of Object.entries(DECAL_KINDS)) if (kind.startsWith('blood_')) for (const v of e.variants) specs.push([kind, v]);
+      for (const [kind, e] of Object.entries(DECAL_KINDS)) for (const v of e.variants) specs.push([kind, v]);
     }
     const cols = Number(params.get('cols') || 6), rows = Number(params.get('rows') || 3);
     const list = specs.slice(page * cols * rows, (page + 1) * cols * rows);

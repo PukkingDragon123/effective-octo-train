@@ -324,8 +324,8 @@ function garlandMaterials() {
   const pAtlas = photo ? tex('flower_atlas') : atlas;
   const pNormal = photo ? tex('flower_atlas_normal') : null;
   _mats = {
-    bud: paintedMaterial({ map: budTexture(), color: 0xcfc8b8, roughness: 0.55, brush: 0.12, translucency: 0.3, name: 'garland_bud' }),
-    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0xcfc8b8, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, brush: 0.1, translucency: 0.3, name: 'garland_card' }),
+    bud: paintedMaterial({ map: budTexture(), color: 0xa59e8c, roughness: 0.62, brush: 0.12, translucency: 0.12, name: 'garland_bud' }),
+    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0xa59e8c, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.66, brush: 0.1, translucency: 0.12, name: 'garland_card' }),
     petal: paintedMaterial({ map: atlas, color: 0xcfc8b8, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, brush: 0.1, translucency: 0.3, name: 'garland_petal' }),
     ribbon: paintedMaterial({ map: pAtlas, color: 0xffffff, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.05, brush: 0.1, name: 'garland_ribbon' }),
     thread: paintedMaterial({ color: 0xd8cfb8, roughness: 0.8, brush: 0.05, name: 'garland_thread' }),
@@ -621,16 +621,18 @@ export class Garland {
     const w = GARLAND_UNIFORMS.uWilt.value;
     this._wiltApplied = w;
     const col = new THREE.Color();
-    const tint = (th, wilts) => {
+    // no two flowers alike: some ivory, some already yellowing, the ones deep in the string darker
+    const tint = (th, wilts, i = 0) => {
       const k = smoothstep(th * 0.7, th * 0.7 + 0.35, w * wilts);
-      col.copy(FRESH).lerp(BROWN, k);
+      const a = (i * 0.61803) % 1, b = (i * 0.41421 + 0.3) % 1;
+      col.copy(FRESH).lerp(BROWN, b * b * 0.16).multiplyScalar(0.66 + 0.34 * Math.sqrt(a)).lerp(BROWN, k);
       if (k > 0.8) col.lerp(DRY, (k - 0.8) * 2.5);
       return col;
     };
-    this.buds.forEach((b, k) => this.budMesh.setColorAt(k, tint(b.th, 1)));
+    this.buds.forEach((b, k) => this.budMesh.setColorAt(k, tint(b.th, 1, k)));
     this.budMesh.instanceColor.needsUpdate = true;
     for (const mesh of Object.values(this.cardMeshes)) {
-      mesh.userData.list.forEach((ci, k) => mesh.setColorAt(k, tint(this.cards[ci].th, this.cards[ci].wilts)));
+      mesh.userData.list.forEach((ci, k) => mesh.setColorAt(k, tint(this.cards[ci].th, this.cards[ci].wilts, k + 7)));
       mesh.instanceColor.needsUpdate = true;
     }
   }

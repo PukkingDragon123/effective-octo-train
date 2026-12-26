@@ -230,7 +230,6 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     const wrap = section === 'textures' && e.wrap !== 'clamp' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     t.wrapS = t.wrapT = wrap;
-    if (section === 'decals' && key.startsWith('blood_drip')) t.wrapS = THREE.RepeatWrapping; // drips tile along u
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;

@@ -102,7 +102,8 @@ export class Shop {
     const table = g.world.landmarks.garage.anchors?.tableAnchor || go;
     this._item('pay', table, [0, 0.08, 0], [0.7, 0.24, 0.6], 'วางเงิน', 'Lay the money down', () => (this.held && !this.held.paid) || (!this.held && this.eco.purse.debt > 0 && this.eco.purse.clean > 0), () => this._pay(table));
     const T = g.taxi, body = T.bodyInner;
-    const p = { hood: T.anchors.hood?.position || V(0, 0.86, -1.6), flap: V(-0.86, 0.78, 1.62), lamp: T.anchors.headlightR?.position || V(0.515, 0.6, -2.2) };
+    // (over the engine: the car's own hood anchor is at the hinge)
+    const p = { hood: V(0.12, 0.84, -1.62), flap: V(-0.86, 0.78, 1.62), lamp: T.anchors.headlightR?.position || V(0.515, 0.6, -2.2) };
     this.spots = p;
     for (const [id, S] of Object.entries(STOCK)) {
       const at = p[S.at];
@@ -119,6 +120,7 @@ export class Shop {
     grip.position.set(0, z[1] * (id === 'fuel' ? 0.92 : 0.55), 0);
     obj.add(grip);
     const p0 = obj.getWorldPosition(V(0, 0, 0)), q0 = obj.getWorldQuaternion(new THREE.Quaternion());
+    obj.traverse((o) => { o.matrixAutoUpdate = true; }); // (props are frozen where they stand)
     g.engine.scene.attach(obj);
     this.held = { id, obj, grip, k: 0, p0, q0, size: z, paid: false };
     sfx(id === 'bulb' ? 'paper_rustle' : 'glovebox', { volume: 0.35, rate: 0.8 });

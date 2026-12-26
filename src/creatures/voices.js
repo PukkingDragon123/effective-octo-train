@@ -74,6 +74,15 @@ export function whistleBuffer() {
 }
 
 /** A close, dry, tearing shriek: a voice that has not breathed in a long time. */
+/** One ear ringing after a blow: two close high tones that beat slowly and die away over four seconds. */
+export function ringBuffer() {
+  return make('earRing', 4.2, 24000, (d, sr) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.04) * Math.exp(-t * 0.95) * Math.min(1, (4.2 - t) / 0.4);
+      d[i] = (Math.sin(TAU * 6120 * t) + 0.55 * Math.sin(TAU * 6127.5 * t) + 0.16 * Math.sin(TAU * 4080 * t)) * env;
+    }
+  });
+}
 export function shriekBuffer() {
   return make('closeShriek', 1.6, 24000, (d, sr, rng) => {
     const n = d.length;

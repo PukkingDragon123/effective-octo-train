@@ -73,7 +73,7 @@ export const INTERRO = {
     family: A(P('เมียเก่ากับลูกสาว เขาไม่รอลุงหรอก ลุงต่างหากที่รอเขา', 'My ex and my daughter. They’re not waiting for me. I’m the one waiting for them.'), -1),
     today: A(P('ตกปลาทั้งวัน ได้ตัวเดียว ยุงกัดเต็มขา', 'Fished all day. One fish. Legs eaten by mosquitoes.'), -1),
     late: A(P('ก็เพิ่งเลิกกินเหล้ากับเพื่อนไง เดินไม่ไหวแล้ว', 'Just finished drinking with the boys. Can’t walk any more.'), -1),
-    village: A(P('ห้วยทราย บ้านเมียเก่า หลังร้านก๋วยเตี๋ยวป้าเล็ก', 'Huai Sai. My ex’s house, behind Auntie Lek’s noodle stall.'), -1),
+    village: A(P('ห้วยทราย บ้านเมียเก่า หลังร้านโจ๊กป้าเล็ก', 'Huai Sai. My ex’s house, behind Auntie Lek’s congee shop.'), -1),
     road: A(P('ปลาที่ลุงตกมันเหม็นเหมือนศพ… ล้อเล่น ๆ ถนนนี้ไม่มีอะไรหรอก', 'My fish smells like a corpse… kidding. Nothing on this road.'), 1, {
       follow: F([P('โอ๊ย ถามจริงจังเลยเหรอ ปลามันเน่าเพราะแดดร้อนทั้งวันไง', 'Oh, serious now? It rotted in the sun all day.'), P('ลื้ออย่าทำหน้าแบบนั้น ลุงกลัวนะเว้ย', 'Don’t make that face. You’re scaring me.')], -2, { think: T('กลัวผีมากกว่าผมอีก', 'More scared of ghosts than I am.') }),
     }),

@@ -38,13 +38,15 @@ const PAPER = {
     if (moneyThin < 0.25) discard;
     moneyThin = mix(moneyThin, 0.72, uNoMark);
     diffuseColor.a = 1.0;
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.49, 0.47), uWetM);`,
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.49, 0.47), uWetM);
+    vec3 moneyInk = diffuseColor.rgb;
+    diffuseColor.rgb *= 1.0 - 0.72 * clamp(uLampM.w, 0.0, 1.0); // held against the lamp: its face is in its own shadow`,
   light: `{
     vec3 L = normalize(uLampM.xyz - vMoneyW), E = normalize(vMoneyW - cameraPosition);
     float thru = smoothstep(0.35, 0.97, dot(L, E)) * uLampM.w;
-    float thin = pow(moneyThin, 6.0) * 1.25;
+    float thin = pow(moneyThin, 6.0) * 2.4;
     vec3 other = texture2D(map, vOther).rgb; // the print on the far side shows through
-    totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), other, 0.55) * vec3(1.0, 0.86, 0.66) * thin * thru;
+    totalEmissiveRadiance += moneyInk * mix(vec3(1.0), other, 0.55) * vec3(1.0, 0.86, 0.66) * thin * thru;
   }`,
 };
 function paperMaterial(fold) {
@@ -170,7 +172,7 @@ function hairStrands(seed) {
 }
 
 // ------------------------------------------------------------------------------ coins
-const COIN = { 1: [0.0205, 0.0016, 0, 0xa9aaa6], 5: [0.024, 0.0019, 1, 0xa2a39f], 10: [0.026, 0.002, 2, 0xa8874a], salung: [0.018, 0.0014, 3, 0x7a5f42] };
+const COIN = { 1: [0.0205, 0.0016, 0, 0xd2d0c8], 5: [0.024, 0.0019, 1, 0xc8c6be], 10: [0.026, 0.002, 2, 0xd0a860], salung: [0.018, 0.0014, 3, 0xa88660] };
 const coinCache = new Map();
 export function createCoin(v = 1) {
   const [d, h, cell, color] = COIN[v] || COIN[1], r = d / 2;
@@ -204,9 +206,10 @@ export function createCoin(v = 1) {
     // colour: the grime half of the sheet (one step down); the relief above it
     const map = T.coins.clone();
     map.offset.y = -0.5;
+    map.colorSpace = THREE.SRGBColorSpace;
     map.needsUpdate = true;
     const old = v === 'salung';
-    const m = paintedMaterial({ color, map, normalMap: T.coins, normalScale: old ? 0.5 : 1.1, roughness: old ? 0.68 : 0.52, metalness: old ? 0.6 : 0.8, moss: old ? 0.08 : 0, brush: old ? 0.6 : 0.3, puddles: 0, envMapIntensity: 1.3, name: 'coin' });
+    const m = paintedMaterial({ color, map, normalMap: T.coins, normalScale: old ? 0.6 : 1.2, roughness: old ? 0.68 : 0.58, metalness: old ? 0.6 : 0.8, moss: old ? 0.08 : 0, brush: old ? 0.6 : 0.3, puddles: 0, envMapIntensity: 1.3, name: 'coin' });
     coinCache.set(v, (c = { g, m }));
   }
   const mesh = new THREE.Mesh(c.g, c.m);

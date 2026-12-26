@@ -18,6 +18,8 @@ import './DriveReactions.js';
 import './Pray.js';
 import '../economy/index.js';
 import './SideMoments.js';
+import '../congee/index.js';
+import '../stamina/index.js';
 
 const STATES = new Set(['intro', 'garage', 'tutorial', 'shift']);
 const CFG = {

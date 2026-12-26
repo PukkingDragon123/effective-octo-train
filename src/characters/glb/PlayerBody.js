@@ -15,103 +15,39 @@ import { clamp, damp, smoothstep } from '../../core/math.js';
 import { HumanoidGLB } from './Humanoid.js';
 import { PRESETS } from '../Presets.js';
 import { noMouthView } from './mhperson.js';
+import { MH } from './mhpack.js';
 import { measureTube, heldSheet } from './grip.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
-/** split a skinned look geometry into head (Head/neck dominated + hair) and body index ranges */
 /**
- * First person: the ends of his sleeves are closed. A cuff is a tube, and from the driver's seat one looks
- * straight into it (this body draws front faces only, so the far side was not even there). The hem now turns
- * in and runs back to the wrist like a folded rib cuff, following the forearm with the hem's own weights.
- * Returns the attributes with the new vertices added, and the new triangles.
+ * Split the skinned geometry: what he sees of himself (sleeves, hands, trousers, legs) and what only the mirrors show
+ * (head, hair, neck, torso and the shirt on it). The shoulder line is repeated per pixel by the shader (MH_FP, uFpCut).
  */
-function closeCuffs(geo, t) {
-  const P = geo.attributes.position, idx = geo.index.array, part = geo.attributes.apart, uv = geo.attributes.uv;
-  const add = [], tris = []; // add: [source vertex, x,y,z, nx,ny,nz, u,v]
-  const v = new THREE.Vector3(), q = new THREE.Vector3(), ax = new THREE.Vector3(), rad = new THREE.Vector3(), nn = new THREE.Vector3();
-  for (const sd of ['l', 'r']) {
-    const el = t.Gp[t.index['lowerarm_' + sd]], wr = t.Gp[t.index['hand_' + sd]];
-    if (!part || !el || !wr) continue;
-    ax.subVectors(wr, el);
-    const len = ax.length();
-    ax.normalize();
-    // the sleeve's open edges near the wrist (vertices doubled at uv seams count as one)
-    const key = (i) => Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4);
-    const at = (i) => v.fromBufferAttribute(P, i).sub(el).dot(ax);
-    const near = (i) => { const u = at(i); return u > len * 0.6 && u < len * 1.35 && rad.copy(v).addScaledVector(ax, -u).length() < 0.11; };
-    const edges = new Map();
-    for (let i = 0; i < idx.length; i += 3) {
-      if (part.getX(idx[i]) !== 1 || !near(idx[i]) || !near(idx[i + 1]) || !near(idx[i + 2])) continue;
-      for (let k = 0; k < 3; k++) {
-        const a = idx[i + k], b = idx[i + (k + 1) % 3], c = idx[i + (k + 2) % 3], ka = key(a), kb = key(b);
-        if (ka === kb) continue;
-        const rev = kb + '|' + ka;
-        if (edges.has(rev)) edges.delete(rev);
-        else edges.set(ka + '|' + kb, [a, b, c]);
-      }
-    }
-    // only the end toward the hand: the selection's upper border is an open edge here too
-    let end = -1;
-    for (const [a] of edges.values()) end = Math.max(end, at(a));
-    const RINGS = [[1, 0], [0.8, 0.004], [0.3, 0.012]]; // [share of the hem's radius, metres back up the sleeve]
-    for (const [a, b, c] of edges.values()) {
-      if (at(a) < end - 0.035 || at(b) < end - 0.035) continue;
-      const base = P.count + add.length;
-      for (const [k, back] of RINGS) for (const i of [a, b]) {
-        const u = at(i);
-        rad.copy(v).addScaledVector(ax, -u);
-        q.copy(el).addScaledVector(ax, u - back).addScaledVector(rad, k);
-        nn.copy(ax).addScaledVector(rad.normalize(), k === 1 ? 0.5 : -0.25).normalize();
-        const g = (1 - k) * 0.8; // the cloth pattern runs on, back up the sleeve
-        add.push([i, q.x, q.y, q.z, nn.x, nn.y, nn.z, uv.getX(i) + (uv.getX(c) - uv.getX(i)) * g, uv.getY(i) + (uv.getY(c) - uv.getY(i)) * g]);
-      }
-      for (let k = 0; k < RINGS.length - 1; k++) {
-        const o = base + k * 2;
-        tris.push(o + 1, o, o + 2, o + 1, o + 2, o + 3);
-      }
-    }
-  }
-  const attributes = {};
-  for (const name in geo.attributes) {
-    const src = geo.attributes[name], n = src.itemSize, arr = new src.array.constructor(src.array.length + add.length * n);
-    arr.set(src.array);
-    const own = name === 'position' ? 1 : name === 'normal' ? 4 : name === 'uv' ? 7 : 0;
-    add.forEach((d, j) => { for (let k = 0; k < n; k++) arr[src.array.length + j * n + k] = own ? d[own + k] : src.array[d[0] * n + k]; });
-    attributes[name] = new THREE.BufferAttribute(arr, n, src.normalized);
-  }
-  return { attributes, tris };
-}
-
 function splitHead(geo, t) {
   if (geo.userData.headSplit) return geo.userData.headSplit;
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, part = geo.attributes.apart;
   const head = new Set([t.index.Head, t.index.neck_01, t.index.eye_l, t.index.eye_r, ...['hair_1', 'hair_2', 'hair_3', 'hairL_1', 'hairL_2', 'hairR_1', 'hairR_2'].map((n) => t.index[n])]);
   const hw = (i) => { let w = 0; for (let k = 0; k < 4; k++) if (head.has(si.getComponent(i, k))) w += sw.getComponent(i, k); return w; };
-  // first-person body: only what sits right at the camera goes with the head (mirrors only): head, neck and
-  // collar. Looking down he sees his own chest, shoulders, arms, lap and feet, one connected body. The seam
-  // is a line in the bind pose, repeated per pixel by the body shader (MH_FP, uFpCut) so it is straight;
-  // triangles across the seam go to both sides.
-  const pos = geo.attributes.position;
-  const nk = t.Gp[t.index.neck_01];
-  const cut = nk ? [nk.y - 0.015, 0, nk.y - 0.03, nk.z] : [1.42, 0, 1.4, 0];
+  const pos = geo.attributes.position, mask = geo.attributes.amask;
+  const legs = (MH.meta.garments || []).indexOf('trousers');
+  const cut = [Math.abs(t.Gp[t.index.upperarm_l].x) + 0.03, legs, t.Gp[t.index.foot_l].y + 0.12, 0]; // shoulder line |x|, trousers layer, height up to which skin shows
   const sh = (i) => {
-    const k = Math.min(1, Math.max(0, (pos.getZ(i) - cut[3] + 0.05) / 0.1)), e = k * k * (3 - 2 * k);
-    return pos.getY(i) > cut[2] + (cut[0] - cut[2]) * e - cut[1] * Math.max(0, Math.abs(pos.getX(i)) - 0.06) ? 1 : 0;
+    const pt = part ? part.getX(i) : 0;
+    if (Math.abs(pos.getX(i)) > cut[0]) return 0;
+    return pt === 7 ? (Math.floor(mask.getX(i) / 4) === legs ? 0 : 1) : pos.getY(i) > cut[2] ? 1 : 0;
   };
   const idx = geo.index.array;
   const A = [], B = [], M = [];
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i], b = idx[i + 1], c = idx[i + 2];
     const pa = part ? part.getX(a) : 0;
-    const n = sh(a) + sh(b) + sh(c), card = part && pa > 1.5; // hair, brows, teeth...: never his own view
+    const n = sh(a) + sh(b) + sh(c), card = part && pa > 1.5 && pa !== 7; // hair, lashes, teeth...: never his own view
     // teeth (5) / tongue (6) last in the head, so a closed mouth draws less
     if (card || n || (hw(a) + hw(b) + hw(c)) / 3 > 0.5) (pa > 4.5 && pa < 6.5 ? M : A).push(a, b, c);
     if (!card && n < 3) B.push(a, b, c);
   }
-  const cuffs = closeCuffs(geo, t);
-  for (const i of cuffs.tris) B.push(i);
-  const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in cuffs.attributes) g.setAttribute(k, cuffs.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
+  const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
   const headGeo = mk(A.concat(M));
   headGeo.userData.mouthStart = A.length;
   geo.userData.fpCut = cut;
@@ -188,12 +124,10 @@ export class PlayerBodyGLB {
     h.eyes.layers.set(LAYERS.PLAYER_HEAD);
     if (h.worn) h.worn.layers.set(LAYERS.PLAYER_HEAD);
     h.body.frustumCulled = false;
-    // the first-person body draws FRONT faces only: looking down past the chest-line cut never shows the
-    // inside of the torso or the sleeves (the head mesh keeps the double-sided material for its hair)
+    // the first-person body: no torso, neck or shirt front in his own view; the inside of a sleeve is dark cloth (MH_FP)
     const fpMat = h.materials.body.clone();
     fpMat.onBeforeCompile = h.materials.body.onBeforeCompile;
     fpMat.customProgramCacheKey = h.materials.body.customProgramCacheKey;
-    fpMat.side = THREE.FrontSide;
     fpMat.defines = { ...(fpMat.defines || {}), MH_FP: '' };
     const cut = (h.person ? h.person.geo : null)?.userData.fpCut;
     if (cut) h.U?.uFpCut?.value.fromArray(cut);

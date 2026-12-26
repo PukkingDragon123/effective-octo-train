@@ -29,7 +29,7 @@ const SECTIONS = [
       { role: { th: 'หลวงพี่', en: 'a wandering forest monk' }, name: 'Luang Phi' },
       { role: { th: 'ลุงสมาน', en: 'in the sequinned jacket' }, name: 'Uncle Saman' },
       { role: { th: 'ยายบัว', en: 'flower-garland seller' }, name: 'Grandma Bua' },
-      { role: { th: 'ป้าเล็ก', en: 'the all-night noodle shop' }, name: 'Auntie Lek' },
+      { role: { th: 'ป้าเล็ก', en: 'the all-night congee shop' }, name: 'Auntie Lek' },
       { role: { th: 'ยายสปีด', en: 'faster than your taxi' }, name: 'Yai Speed' },
     ],
   },

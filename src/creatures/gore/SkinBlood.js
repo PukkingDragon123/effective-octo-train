@@ -82,6 +82,7 @@ export class SkinBlood {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const m = new THREE.Mesh(g, bloodDecalMaterial({ tile, amount: o.amount ?? 1.2, dried: o.dried ?? 0 }));
+    m.material.polygonOffsetUnits = -12000; // about 5 mm at arm's length: stays on the skin when the face moves
     m.frustumCulled = false;
     m.renderOrder = 3;
     this.group.add(m);
@@ -159,7 +160,7 @@ export class SkinBlood {
   }
   /** Splinters of windscreen left standing in the skin. */
   shards(p, n = 6, spread = 0.045, dir = new THREE.Vector3(0, 0.3, 1)) {
-    const mat = paintedMaterial({ color: 0xcfe2da, roughness: 0.03, transparent: true, opacity: 0.75, envReflect: 2.4, brush: 0, puddles: 0, side: THREE.DoubleSide, flatShading: true, name: 'glassSplinter' });
+    const mat = paintedMaterial({ color: 0x3c4a45, roughness: 0.03, transparent: true, opacity: 0.55, envReflect: 2.4, brush: 0, puddles: 0, side: THREE.DoubleSide, flatShading: true, name: 'glassSplinter' });
     for (let i = 0; i < n; i++) {
       const r = this.rng, hit = this.on(p.clone().add(new THREE.Vector3(r.range(-1, 1) * spread, r.range(-1, 1) * spread * 0.7, 0)), dir);
       if (!hit) continue;

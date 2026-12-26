@@ -160,14 +160,13 @@ function encounters() {
 }
 
 function world() {
-  const { MEMORIES, DEATH_CARDS, SIGNS, POSTERS, NOODLE_MENU, LOADING_LINES, GARAGE_CALENDAR, CREDITS, CREDITS_HEADLINE } = DATA;
+  const { MEMORIES, DEATH_CARDS, SIGNS, POSTERS, LOADING_LINES, GARAGE_CALENDAR, CREDITS, CREDITS_HEADLINE } = DATA;
   let h = '<h1>World text · memories · credits</h1><div class="cols"><div><h2>Memories</h2>';
   h += MEMORIES.map((m) => `<div class="beat">${m.order}. <b>${esc(m.titleTH)}</b> — ${esc(m.titleEN)} <span class="meta">${esc(m.how.en)}</span></div>` + m.text.map((t) => `<div class="line thought"><span class="th">${esc(t.th)}</span><span class="en">${esc(t.en)}</span></div>`).join('') + `<div class="hand meta">✎ ${esc(m.pencil.th)}</div>`).join('');
   h += '<h2>Death cards</h2><table>' + Object.entries(DEATH_CARDS).map(([k, c]) => `<tr><td class="meta">${k}</td><td>${esc(c.th)}</td><td class="meta">${esc(c.en)}</td></tr>`).join('') + '</table>';
   h += '</div><div><h2>Signs</h2><table>' + Object.entries(SIGNS).map(([k, s]) => `<tr><td class="meta">${k}</td><td>${esc((Array.isArray(s) ? s : [s]).map((x) => x.th).join(' / '))}</td></tr>`).join('') + '</table>';
   const strike = (txt, tok) => (tok ? esc(txt).replace(esc(tok), `<s>${esc(tok)}</s>`) : esc(txt));
   h += '<h2>Posters</h2>' + POSTERS.map((p) => `<div class="line"><span class="th">${strike(p.th.join(' · '), p.strike?.th)}</span><span class="en">${strike(p.en.join(' · '), p.strike?.en)}</span></div>`).join('');
-  h += `<h2>${esc(NOODLE_MENU.titleTH)}</h2><table>` + NOODLE_MENU.items.map((i) => `<tr><td>${esc(i.th)}</td><td class="meta">${esc(i.en)}</td><td>${i.prefix || ''}${i.price}</td></tr>`).join('') + `</table><div class="meta">${esc(NOODLE_MENU.footnote.th)}</div>`;
   h += `<h2>Garage calendar</h2><div>${esc(GARAGE_CALENDAR.titleTH)} · ${esc(GARAGE_CALENDAR.monthTH)} ⭕${GARAGE_CALENDAR.circledDay} <span class="hand">${esc(GARAGE_CALENDAR.noteTH)}</span></div>`;
   h += '<h2>Loading</h2>' + LOADING_LINES.map((l) => `<div class="meta">${esc(l.th)} — ${esc(l.en)}</div>`).join('');
   h += `<h2>Credits</h2><div><b>${esc(CREDITS_HEADLINE.en)}</b></div>` + CREDITS.map((s) => `<div class="beat">${esc(s.titleEN)}</div>` + s.entries.map((e) => `<div class="meta">${esc(e.roleEN ? e.roleEN + ' — ' + e.name : e.en)}</div>`).join('')).join('');

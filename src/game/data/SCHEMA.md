@@ -38,7 +38,7 @@ Hours are **game hours 21..30** (`24` = 00:00, `29` = 05:00, `30` = 06:00), the 
 | `loop.js` | `LOOP_STAGING`, `DEJA_VU` (what the garage looks like on each loop) |
 | `logic.js` | `checkCond`, `resolveLines`, `dialogueBlock`, `beatAllowed`, `resolveEnding`, `endingFor`, `byLoop`, `trustOf`, `kindness`, `clearNightFlags`, `FLAG`, `COND_KEYS`, `GAMEPLAY_FLAGS`, `RULE_BREAK_FLAG`, `LURE_FLAG` |
 | `radio.js` | `STATIONS`, `STATION_BY_ID`, `SONGS`, `FATHER_SONG`, `DJ_LINES`, `LATE_NIGHT_WHISPERS`, `SPECIAL_BROADCASTS` |
-| `worldtext.js` | `GAME_TITLE`, `PHONE_MESSAGE`, `HOUR_WORDS`, `CHAPTERS`, `CHAPTER_TITLE_MAX_LOOP`, `DEATH_CARDS`, `DEATH_FOOTER`, `SIGNS`, `SHOP_SIGNS`, `POSTERS`, `NOODLE_MENU`, `GARAGE_CALENDAR`, `TAXI_TEXT`, `PAPER_TITLE`, `LOADING_LINES`, `MENU_TEXT` |
+| `worldtext.js` | `GAME_TITLE`, `PHONE_MESSAGE`, `HOUR_WORDS`, `CHAPTERS`, `CHAPTER_TITLE_MAX_LOOP`, `DEATH_CARDS`, `DEATH_FOOTER`, `SIGNS`, `SHOP_SIGNS`, `POSTERS`, `GARAGE_CALENDAR`, `TAXI_TEXT`, `PAPER_TITLE`, `LOADING_LINES`, `MENU_TEXT` |
 | `credits.js` | `CREDITS_HEADLINE`, `CREDITS`, `CREDITS_CLOSING` |
 | `lines.js` | `P Y T S C O SIL tr` line constructors (authoring helpers) |
 
@@ -272,7 +272,7 @@ Interact / control ids the tutorial and memories expect from **vehicle** (matchi
 registered by vehicle: needs a dashboard-sticker interactable)**; `taxi:control` names `key ignition headlights
 handbrake gear ('D' / '1') indicator wipers cabinLight radio meter window ({window, amount})`. The amulet memory
 listens to `amulet:hold`.
-From **world/props**: `world.memorialHelmet` (accident curve), `world.noodleCounter` (Auntie Lek).
+From **world/props**: `world.memorialHelmet` (accident curve), `world.congeeShop` (Auntie Lek's shop, src/game/congee).
 
 ## Other modules
 

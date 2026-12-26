@@ -45,7 +45,7 @@ export const LAYOUT = {
     abandonedBuddha: { spline: 'main', u: 0.33, side: 'R', offset: 5, kind: 'buddha_statue' },
     bridge: { spline: 'main', u: 0.36, side: 'L', offset: 0, kind: 'bridge', length: 26 },
     hiddenPond: { spline: 'main', u: 0.375, side: 'R', offset: 14, kind: 'pond' },
-    noodleShop: { spline: 'main', u: 0.42, side: 'L', offset: 2.5, kind: 'noodle_shop' },
+    noodleShop: { spline: 'main', u: 0.42, side: 'L', offset: 1.2, kind: 'noodle_shop' }, // the โจ๊ก shop; its parking bay is the road-side strip of the pad
     km11: { spline: 'main', u: 0.44, side: 'L', offset: 0.6, kind: 'km_marker', km: 11 },
     busStop: { spline: 'main', u: 0.48, side: 'L', offset: 1.5, kind: 'bus_stop' },
     bananaGrove: { spline: 'main', u: 0.55, side: 'L', offset: 2.5, kind: 'banana_grove' },
@@ -123,7 +123,7 @@ export const LANDMARK_NAMES = {
   sala1: { th: 'ศาลาพักทาง', en: 'Roadside Sala' },
   accidentCurve: { th: 'โค้งร้อยศพ', en: 'Hundred Corpses Curve' },
   bridge: { th: 'สะพานห้วยเงียบ', en: 'Silent Creek Bridge' },
-  noodleShop: { th: 'ร้านก๋วยเตี๋ยวเรือป้าเล็ก', en: "Auntie Lek's Boat Noodles" },
+  noodleShop: { th: 'ร้านโจ๊กป้าเล็ก', en: "Auntie Lek's Congee" },
   busStop: { th: 'ป้ายรถเมล์ร้าง', en: 'Abandoned Bus Stop' },
   bananaGrove: { th: 'ดงกล้วย', en: 'Banana Grove' },
   forestTemple: { th: 'วัดป่าร้าง', en: 'Abandoned Forest Temple' },

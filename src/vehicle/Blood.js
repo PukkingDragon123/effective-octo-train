@@ -67,8 +67,8 @@ export const GLASS_BLOOD_APPLY = /* glsl */ `
       }
       // the dash and the dome lamp from below, inside
       float hd = max(dot(bN, normalize(normalize(gN * 0.7 - bV * 0.7) + toEye)), 0.0);
-      light += (uCabin * 4.0 + vec3(0.09, 0.068, 0.045)) * (pow(hd, 160.0) + pow(hd, 20.0) * 0.03) * mix(0.06, 1.0, edgeB);
-      vec3 amb = uCabin * 0.9 + around * 0.9 + uFogCol * 0.5 + vec3(0.014);
+      light += (uCabin * 1.6 + vec3(0.09, 0.068, 0.045)) * (pow(hd, 160.0) + pow(hd, 20.0) * 0.03) * mix(0.06, 1.0, edgeB);
+      vec3 amb = uCabin * 0.28 + around * 0.9 + uFogCol * 0.5 + vec3(0.014);
       vec4 b = bloodSurface(col, refrB, light, amb, bT, bf.x / max(bT, 1e-3), uBloodGore);
       col = b.rgb;
       alpha = max(alpha, b.a);
@@ -96,7 +96,7 @@ function simOf(pane) {
  */
 export function paintGlassBlood(pane, kind, uv, opts = {}) {
   const B = simOf(pane), rng = makeRng(opts.seed ?? ((Math.random() * 1e9) | 0));
-  const u = uv.x ?? uv[0], v = uv.y ?? uv[1], k = opts.size ?? 1, am = opts.amount ?? 1;
+  const u = uv.x ?? uv[0], v = uv.y ?? uv[1], k = opts.size ?? 1, am = (opts.amount ?? 1) * (opts.tint === 'betel' ? 0.32 : 1); // betel juice is thin
   const [W, H] = B.size;
   // the windshield is raked: what hits it spreads along the slope
   const along = pane.id === 'windshield' ? 1.55 : 1;

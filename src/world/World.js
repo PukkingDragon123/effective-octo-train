@@ -43,8 +43,8 @@ export class World {
     this.roadPieces = [];
     /** Object3D of the cracked helmet at the Hundred Corpses Curve memorial (memory m_helmet). */
     this.memorialHelmet = null;
-    /** Object3D on the counter of Auntie Lek's noodle stall (memory m_noodle). */
-    this.noodleCounter = null;
+    /** Auntie Lek's โจ๊ก shop: createCongeeShop()'s result (built on first use). */
+    this.congeeShop = null;
     this.buildTimes = {};
     this.propsReady = Promise.resolve();
     /** Resolves when the whole world is built (World.build() resolves earlier: see build()). */

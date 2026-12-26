@@ -48,8 +48,9 @@ export function loadVehicleAssets(opts = {}) {
     }
   };
   _detailBase = abs('');
-  _loading = Promise.all([fetchGLB(abs('taxi.glb')), fetchGLB(abs('moto.glb'))]).then(([taxi, moto]) => {
+  _loading = Promise.all([fetchGLB(abs('taxi.glb')), fetchGLB(abs('moto.glb')), fetchGLB(abs('taxi_lod.glb'))]).then(([taxi, moto, far]) => {
     ASSETS.taxi = taxi;
+    ASSETS.taxiFar = far;
     ASSETS.moto = moto;
     ASSETS.loaded = true;
     return ASSETS;

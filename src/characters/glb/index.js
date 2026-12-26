@@ -1,35 +1,31 @@
-// GLB character system (alternative to the SDF characters in src/characters/*.js) with the
-// same public API as the contract in src/characters/index.js.
+// Character system (MakeHuman CC0 bodies, re-sculpted heads, cut garments), same public API as the contract
+// in src/characters/index.js.
 //
-//   await loadCharacterAssets();            // once at boot (loads + prepares the GLBs/clips)
+//   await loadCharacterAssets();            // once at boot
 //   const h = createHumanoidGLB(PRESETS.auntieSri);
 //   const player = new PlayerBodyGLB();      // first-person body (PlayerBody API)
 //
-// Assets: CC0 Quaternius "Universal Base Characters" + "Universal Animation Library",
-// processed for Hia Phat (docs/credits/characters.md). Everything else (faces, eyes, hair,
-// fabrics, accessories, procedural animation layers) is generated in code here.
-//   assets.js    GLB loading, templates, helper bones, clip retargeting, face subdivision
-//   look.js      spec -> look (outfits, skin, hair, ghost)
-//   atlas.js / face.js / painter.js / layout.js   painterly procedural textures
-//   geometry.js / hair.js / eyes.js / accessories.js / subdivide.js   meshes
-//   materials.js render's skinMaterial/paintedMaterial + face deformation, eyelids, twist
-//   rig.js       per-instance skeleton, additive/world rotations, two-bone IK
-//   anim.js      mixer modes / crossfades; actions.js procedural actions; ghost.js ghost layer
-//   Humanoid.js  the runtime character; PlayerBody.js the first-person body
+//   assets.js / mhpack.js / handpack.js   packs, textures, animation clips
+//   look.js / mhrecipe.js   spec -> look, body blend, garments; randomPerson()
+//   mhperson.js      one person's geometry (body, head, hair cards, garments, LOD)
+//   mhmaterials.js   skin, hair, cloth and eye shaders; materials.js accessories
+//   soft.js          loose cloth and long hair; facial.js direct face controls
+//   rig.js / anim.js / actions.js / ghost.js   pose layers
+//   Humanoid.js      the runtime character; PlayerBody.js the first-person body
 import * as THREE from 'three';
 import { paintedMaterial } from '../../render/index.js';
-import { loadTemplates, TEMPLATES } from './assets.js';
+import { loadTemplates } from './assets.js';
 import { HumanoidGLB, LOD_DISTANCE } from './Humanoid.js';
 import { PlayerBodyGLB } from './PlayerBody.js';
 import { ACTIONS } from './actions.js';
 import { OUTFIT_TYPES } from './look.js';
 
-export { HumanoidGLB, PlayerBodyGLB, ACTIONS, OUTFIT_TYPES, LOD_DISTANCE, TEMPLATES };
+export { HumanoidGLB, PlayerBodyGLB, ACTIONS, OUTFIT_TYPES, LOD_DISTANCE };
 export { PRESETS, PASSENGERS } from '../Presets.js';
 export { randomPerson } from './mhrecipe.js';
 export { MH as MH_PACK } from './mhpack.js';
 
-/** Load and prepare the GLB bodies + animation clips (idempotent). */
+/** Load the character packs and animation clips (idempotent). */
 export async function loadCharacterAssets() {
   await loadTemplates();
   return true;

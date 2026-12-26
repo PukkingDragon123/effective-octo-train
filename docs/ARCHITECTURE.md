@@ -354,7 +354,7 @@ menu camera). `engine.timeScale` scales dt (slow motion in cinematics).
   kept free of props), sacred trees `prop = {tree, clothWrap, spiritHouse, trunkRadius}`.
 * `world.fork = {pos (shrine centre), point (F), yaw, axisYaw, ghostSplineId:'ghost', humanSplineId:'human',
   decisionS, mainS, splitS (nose distance), setback, shrine}`.
-* `world.memorialHelmet` (helmet anchor at the accident memorial), `world.noodleCounter` (stall counter anchor).
+* `world.memorialHelmet` (helmet anchor at the accident memorial), `world.congeeShop` (createCongeeShop's result: seat, sleepSeat, parking...).
 * `world.ambience`: falling leaves / gust bursts / spores / headlit motes / fireflies / lamp moths
   (render particles); `world.ambience.setEnabled(false)` mutes it.
 * Colliders are registered with tag `'world'` (props + roadside trunks). Ghost road has no power poles.
@@ -549,7 +549,7 @@ Pure data modules (no engine imports) consumed by gameplay, ui and audio. Barrel
 time, other beats or bus-style events listed in `DIALOGUE_EVENTS`), `ENCOUNTERS`, `MEMORIES`,
 `ENDINGS`, Ah Kong's `INTRO_GARAGE`/`TUTORIAL_STEPS`/`RESTART_LINES`/`DEATH_HINTS`/`TIME_SKIP`,
 radio `STATIONS`/`SONGS`/`DJ_LINES`/`SPECIAL_BROADCASTS`, world text (`CHAPTERS`, `DEATH_CARDS`,
-`SIGNS`, `POSTERS`, `NOODLE_MENU`, `LOADING_LINES`…) and `CREDITS`. Hours use the 21..30 scale.
+`SIGNS`, `POSTERS`, `LOADING_LINES`…) and `CREDITS`. Hours use the 21..30 scale.
 Choice lines use exactly the shape `src/game/Dialogue.js` plays (`line.choice = {id, options,
 defaultKey, timeout?, branches?, setOnPick?}`). Each ride has `pacing {cruiseKmh, minSeconds,
 stretch:'none'|'fog'|'mist', speedCapKmh?}` and beats may be `essential` or gated with

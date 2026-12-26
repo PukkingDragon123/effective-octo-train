@@ -43,6 +43,8 @@ EXPORT = {
     'display': dict(src=['emissive_meter', 'emissive_gauge', 'plate'], plain=((0.06, 0.06, 0.06), 0.4, 0.0),
                     keep_uv=True),
     'mirror': dict(src=['mirror'], plain=((0.9, 0.9, 0.9), 0.04, 1.0)),
+    'trim': dict(src=['trim']),
+    'lamp': dict(src=['lamp'], alpha=0.86),
 }
 SRC_TO_EXPORT = {s: k for k, d in EXPORT.items() for s in d['src']}
 
@@ -312,6 +314,7 @@ class Painter:
         self.t_paint_y = photo('vehicle/taxi_paint_yellow.webp', 512)
         self.t_paint_g = photo('vehicle/taxi_paint_green.webp', 512)
         self.t_rust = photo('built/rust.webp', s)
+        self.t_wear = photo(os.path.join(HERE, 'assets', 'wear_scans.jpg'), 1024)
         self.t_soil = photo('ground/soil.webp', s)
         self.t_dash = photo('vehicle/dash_plastic.webp', s)
         self.t_seat = photo('vehicle/fabric_seat.webp', s)
@@ -425,6 +428,71 @@ class Painter:
         rough = rough + g * 0.35
         col *= (0.78 + 0.22 * AO)[:, None]
         return col, np.clip(rough, 0.05, 1), np.clip(metal, 0, 1)
+
+    def livery(self, P, N, M, cav_seam):
+        """The taxi's two-tone enamel, thirty years old: yellow over green, sun-chalked on top, wiped by hand,
+        scuffed, rusting from the seams and arches. Wear shapes come from CC0 scans (assets/wear_scans.jpg:
+        R peeled paint, G scratches, B smears)."""
+        AO, E, C, z, up = self.common(P, N, M)
+        n = len(P)
+        line = 0.728 + 0.012 * np.clip(-P[:, 1] / 2.0, -1, 1)
+        nose = P[:, 1] > 1.93
+        yel = np.where(nose, sstep(0.698, 0.701, z), sstep(line, line + 0.0025, z))
+        # masked edge: a faded pin line where the two coats overlap
+        pin = np.exp(-((z - line) / 0.004) ** 2) * ~nose
+        peel_ = tri(self.t_wear, P, N, 0.62)
+        fine = tri(self.t_wear, P, N, 1.45, offset=(0.31, 0.17, 0.53))
+        T = 0.5 * (lum(tri(self.t_paint_y, P, N, 0.7)) / self.paint_mean) + 0.5
+        big = fbm(P, 1.3, 3, seed=1)
+        col = mix(np.tile(np.array([0.150, 0.330, 0.235], np.float32), (n, 1)), np.array([0.800, 0.610, 0.215], np.float32), yel)
+        col = col * (np.clip(T, 0.8, 1.15) * (0.95 + 0.10 * big))[:, None]
+        rough = 0.34 + 0.10 * big + 0.10 * (1 - np.clip(T, 0, 1))
+        metal = np.zeros(n, np.float32)
+        # sun: roof, bonnet and boot go chalky and pale, most in the middle of the sheet
+        top = sstep(0.55, 0.95, up)
+        chalk = top * (0.45 + 0.55 * big)
+        col = mix(col, lum(col)[:, None] * 0.55 + col * 0.42 + 0.075, chalk * 0.55)
+        rough = rough + 0.24 * chalk
+        col = mix(col, col * 0.72 + 0.03, pin * 0.6)
+        # smears and dried drops, then scratches along the car
+        smear = np.clip(fine[:, 2] - 0.10, 0, 1)
+        col = mix(col, DUST * 0.9, smear * (0.12 + 0.20 * top))
+        rough = rough + smear * 0.35
+        hz = np.zeros(n, np.float32)
+        for h in self.ctx.handles:
+            d2 = ((P[:, 1] - h[1]) / 0.11) ** 2 + ((P[:, 2] - h[2]) / 0.05) ** 2 + ((P[:, 0] - h[0]) / 0.12) ** 2
+            hz = np.maximum(hz, np.exp(-d2))
+        endz = sstep(self.ctx.half_len - 0.34, self.ctx.half_len - 0.08, np.abs(P[:, 1])) * sstep(0.62, 0.50, z)
+        scr = sstep(0.32, 0.75, fine[:, 1]) * np.clip(0.10 + hz + endz * 0.8, 0, 1)
+        col = mix(col, lum(col)[:, None] * 0.55 + 0.30, scr * 0.55)
+        rough = rough + scr * 0.25
+        # chips on hard edges and bumper corners: primer round bare steel
+        edge = E * sstep(0.7, 0.95, C)
+        nz = fbm(P, 30, 3, seed=5)
+        chip = sstep(0.62, 0.70, edge * 0.95 + (nz - 0.5) * 0.7 + endz * 0.22 + hz * 0.10)
+        col = mix(col, PRIMER * 0.82, chip * 0.85)
+        core = sstep(0.76, 0.82, edge * 0.95 + (nz - 0.5) * 0.7 + endz * 0.16)
+        col = mix(col, self.rust_col(P, N) * 0.8, core)
+        rough = mix(rough, 0.75, np.maximum(chip, core))
+        # peeled paint over rust: only low down, round the arches and along wet seams
+        lowr = sstep(0.62, 0.28, z)
+        arch = self.arch(P) * sstep(0.5, 0.65, np.abs(P[:, 0]))
+        streak = fbm(P, (45, 45, 2.0), 3, seed=7)
+        want = np.clip(0.50 * lowr + 0.55 * arch + 0.75 * cav_seam * (0.3 + 0.9 * streak), 0, 1)
+        rust = sstep(0.60, 0.70, peel_[:, 0] * 0.58 + want * 0.62 - 0.10)
+        halo = sstep(0.50, 0.64, peel_[:, 0] * 0.58 + want * 0.62 - 0.10) - rust
+        col = mix(col, col * np.array([0.78, 0.60, 0.44], np.float32), np.clip(halo, 0, 1) * 0.6)
+        col = mix(col, self.rust_col(P, N) * 0.72, rust)
+        rough = mix(rough, 0.92, rust)
+        # rain runs, road film and mud
+        run = sstep(0.60, 0.80, fbm(P, (70, 70, 1.6), 3, seed=9)) * sstep(0.6, 0.2, up) * sstep(0.95, 0.5, z)
+        col = mix(col, col * 0.78, run * 0.5)
+        g = np.clip(self.grime_low(P, z, 0.66) * 0.8 + arch * 0.45, 0, 0.9)
+        col = mix(col, self.dirt_col(P, N) * 0.8, g * 0.75)
+        rough = rough + g * 0.35
+        col = mix(col, DUST * 0.75, np.clip((1 - C) * 0.45 + sstep(0.8, 0.3, AO) * 0.18, 0, 0.6))
+        col *= (0.70 + 0.30 * AO)[:, None]
+        return col, np.clip(rough, 0.05, 1), metal
 
     def metal(self, P, N, M, chrome=True):
         AO, E, C, z, up = self.common(P, N, M)
@@ -613,7 +681,7 @@ class Painter:
         if name == 'paint_yellow':
             return self.paint(P, N, M, cav_seam, 'yellow')
         if name == 'paint_green':
-            return self.paint(P, N, M, cav_seam, 'green')
+            return self.livery(P, N, M, cav_seam)
         if name == 'paint_moto':
             return self.paint(P, N, M, cav_seam, 'moto')
         if name in ('chrome', 'metal_steel'):
@@ -741,9 +809,47 @@ def _export_mat(name):
     return m
 
 
-def remap_export(objs):
+def merge_slots(me):
+    """One slot per material: the exporter writes one draw call per slot."""
+    names = [m.name if m else '' for m in me.materials]
+    if len(set(names)) == len(names):
+        return
+    keep = sorted(set(names), key=names.index)
+    mi = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('material_index', mi)
+    mi = np.array([keep.index(n) for n in names], np.int32)[mi]
+    ms = [me.materials[names.index(n)] for n in keep]
+    me.materials.clear()
+    for m in ms:
+        me.materials.append(m)
+    me.polygons.foreach_set('material_index', mi)
+
+
+def remap_export(objs, parts_quad=None):
     """Replace build materials with the merged export materials (same face assignment)."""
     used = set()
+    to = dict(SRC_TO_EXPORT)
+    if parts_quad:      # the baked small parts live in one quadrant of the trim atlas: one material
+        for k in ('chrome', 'metal_steel', 'rubber', 'plastic_black', 'paint_black', 'lens_clear', 'lens_red', 'lens_amber'):
+            to[k] = 'trim'
+        for o in objs:
+            if o.type != 'MESH':
+                continue
+            inq = np.array([bool(m) and m.get('atlas') == 'ext_parts' for m in o.data.materials])
+            if not inq.any():
+                continue
+            mi = np.empty(len(o.data.polygons), np.int64)
+            o.data.polygons.foreach_get('material_index', mi)
+            lt = np.empty(len(o.data.polygons), np.int64)
+            o.data.polygons.foreach_get('loop_total', lt)
+            k = np.repeat(inq[mi], lt)
+            lay = o.data.uv_layers.active.data
+            uv = np.empty(len(lay) * 2, np.float32)
+            lay.foreach_get('uv', uv)
+            uv = uv.reshape(-1, 2)
+            q = parts_quad
+            uv[k] = np.stack([q[0] + np.clip(uv[k, 0], 0.002, 0.998) * q[1], q[2] + np.clip(uv[k, 1], 0.002, 0.998) * q[3]], 1)
+            lay.foreach_set('uv', uv.reshape(-1))
     # free the export names ('chrome', 'glass', ...) held by build materials
     for m in list(bpy.data.materials):
         if not m.get('export') and m.name in EXPORT:
@@ -756,11 +862,12 @@ def remap_export(objs):
         for i, m in enumerate(me.materials):
             if m is None or m.get('export'):
                 continue
-            ex = SRC_TO_EXPORT.get(m.get('src', m.name))
+            ex = to.get(m.get('src', m.name))
             if ex is None:
                 raise RuntimeError(f'no export material for {m.name} on {o.name}')
             me.materials[i] = _export_mat(ex)
             used.add(ex)
+        merge_slots(me)
     return sorted(used)
 
 
@@ -773,7 +880,10 @@ def inject_textures(path, atlas_files, export_atlas, extras=None):
     tex_of = {}
     for a, files in atlas_files.items():
         idx = []
-        for kind, fp in zip(('albedo', 'orm'), files):
+        for kind, fp in zip(('albedo', 'orm', 'normal', 'emissive'), files):
+            if fp is None:
+                idx.append(None)
+                continue
             with open(fp, 'rb') as f:
                 img = f.read()
             while len(binc) % 4:
@@ -807,10 +917,15 @@ def inject_textures(path, atlas_files, export_atlas, extras=None):
         alpha = d.get('alpha', 1.0)
         a = export_atlas.get(m['name'])
         if a in tex_of:
-            ta, to = tex_of[a]
-            pbr = {'baseColorFactor': [1, 1, 1, alpha], 'baseColorTexture': {'index': ta},
-                   'metallicFactor': 1.0, 'roughnessFactor': 1.0, 'metallicRoughnessTexture': {'index': to}}
-            m['occlusionTexture'] = {'index': to, 'strength': 1.0}
+            ta, to, tn, te = (tex_of[a] + [None, None])[:4]
+            pbr = {'baseColorFactor': [1, 1, 1, alpha], 'baseColorTexture': {'index': ta}}
+            if to is None:
+                pbr.update({'metallicFactor': 0.0, 'roughnessFactor': 0.16})
+            else:
+                pbr.update({'metallicFactor': 1.0, 'roughnessFactor': 1.0, 'metallicRoughnessTexture': {'index': to}})
+                m['occlusionTexture'] = {'index': to, 'strength': 1.0}
+            if tn is not None:
+                m['normalTexture'] = {'index': tn}
             m.setdefault('extras', {})['atlas'] = a
         else:
             c, r, mt = d.get('plain', ((0.8, 0.8, 0.8), 0.6, 0.0))
@@ -822,6 +937,9 @@ def inject_textures(path, atlas_files, export_atlas, extras=None):
         m.pop('extensions', None)
         m.pop('emissiveFactor', None)
         m.pop('emissiveTexture', None)
+        if a in tex_of and len(tex_of[a]) > 3:
+            m['emissiveTexture'] = {'index': tex_of[a][3]}
+            m['emissiveFactor'] = [1, 1, 1]
         if alpha < 1:
             m['alphaMode'] = 'BLEND'
         else:

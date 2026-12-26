@@ -140,7 +140,7 @@ export function loadMHPack() {
       return true;
     } catch (e) {
       MH.error = e;
-      console.warn('[characters-mh] MakeHuman pack unavailable, using the Quaternius fallback:', e.message || e);
+      console.warn('[characters-mh] MakeHuman pack unavailable:', e.message || e);
       return false;
     }
   })();

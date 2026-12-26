@@ -8,7 +8,7 @@ export const FOOTPRINT = {
   garage: { hx: 5.5, hz: 4.8, pad: 'concrete', clear: 9 },
   sala: { hx: 3, hz: 2.4, pad: 'concrete', clear: 5.5 },
   bus_stop: { hx: 2.2, hz: 1.3, pad: 'concrete', clear: 4 },
-  noodle_shop: { hx: 4.5, hz: 3.4, pad: 'gravel', clear: 7 },
+  noodle_shop: { hx: 8.0, hz: 5.2, pad: 'gravel', clear: 10 },
   forest_temple: { hx: 7, hz: 7, pad: 'dirt', clear: 11 },
   shrine_maruay: { hx: 5.5, hz: 5, pad: 'concrete', clear: 10 },
   spirit_cluster: { hx: 2.4, hz: 1.4, pad: 'gravel', clear: 3.8 },

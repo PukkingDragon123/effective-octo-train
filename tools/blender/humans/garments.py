@@ -11,6 +11,9 @@ F = sys.argv[1]; only = sys.argv[2:]; p = Pack(); b0 = p.b0; T0 = p.base; JN = {
 n0 = vnormals(b0, T0); W0 = np.zeros((len(b0), len(p.names))); np.add.at(W0, (np.arange(len(b0))[:, None], p.si), p.sw)
 t2, P2, _ = loop_sub(T0, b0, b0); P2[:len(b0)] = b0; _A = coo_matrix((np.ones(len(t2) * 3), (t2.ravel(), t2[:, [1, 2, 0]].ravel())), (len(P2),) * 2).tocsr(); _d = np.asarray(_A.sum(1)).ravel()[:, None] + 1e-9
 for _ in range(9): P2 = np.where(_d > .5, .4 * P2 + .6 * (_A @ P2) / _d, P2)  # clothes lie on the soft form, not on every bump
+_k = (P2[:, 2] > .02) & (np.abs(P2[:, 0]) < .17) & (np.abs(P2[:, 1] - (p.arr(p.m['b0joints']).reshape(-1, 3)[p.names.index('upperarm_l')][1] - .15)) < .10)
+for _ in range(60): P2 = np.where(_k[:, None], .4 * P2 + .6 * (_A @ P2) / _d, P2)  # a modest, even chest
+
 N2 = vnormals(P2, t2); KD = cKDTree(P2); rng = np.random.default_rng(5)
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 def surf(x, k=4, axis=None):
@@ -176,7 +179,8 @@ def g_shirt(name, sleeve, tuck, tri):
     if sleeve: nb = len(v); v, t, s = hem(v, t, s) if False else (v, t, s)
     save(name, v, t, s, np.zeros(len(v)) if tuck else .45 * loose_hem(v, yP + .10, yP - .10) * (np.abs(v[:, 0]) < .3), tri)
 do('shirtL', lambda: g_shirt('shirtL', 0, False, 6200)); do('shirtS', lambda: g_shirt('shirtS', .215, False, 4600)); do('shirtT', lambda: g_shirt('shirtT', .215, True, 4200)); do('shirtLT', lambda: g_shirt('shirtLT', 0, True, 5600))
-def g_polo(): v, t, s = art('polo'); v = roomy(v, .012); v = push(v, t, .006 + .011 * sm(yP + .16, yP, v[:, 1])); v = hang(v, .014, yP + .05); save('polo', v, t, s, .55 * loose_hem(v, yP + .12, yP - .12) * (np.abs(v[:, 0]) < .3), 4400)
+# the front of the artist's T-shirt stood out like a bow: it is brought back, then hemmed level
+def g_polo(): v, t, s = art('polo'); v = roomy(v, .012); v = push(v, t, .006 + .011 * sm(yP + .16, yP, v[:, 1])); v = hang(v, .014, yP + .05); m = (v[:, 1] < yP + .10) & (v[:, 2] > 0) & (np.abs(v[:, 0]) < .3); top_ = v[(np.abs(v[:, 1] - yP - .10) < .01) & (np.abs(v[:, 0]) < .3)][:, 2].max(); ys = np.arange(yP - .4, yP + .2, .02); fz = np.array([max([top_, *v[m & (np.abs(v[:, 1] - y) < .02)][:, 2]]) for y in ys]); fz = np.convolve(np.pad(fz, 4, 'edge'), np.ones(9) / 9, 'valid'); rz = top_ / fz; rz[ys > yP + .08] = 1; rz = np.convolve(np.pad(rz, 3, 'edge'), np.ones(7) / 7, 'valid'); v[(v[:, 2] > 0) & (np.abs(v[:, 0]) < .3), 2] *= np.interp(v[(v[:, 2] > 0) & (np.abs(v[:, 0]) < .3), 1], ys, rz); f = lambda x: np.where(np.abs(x[:, 0]) < .3, (yP - .115 - .012 * np.cos(x[:, 0] * 14)) - x[:, 1], -1.); v, t, s = cut(v, t, s, f(v) < 0); v = snap(v, t, f); save('polo', v, t, s, .55 * loose_hem(v, yP + .12, yP - .12) * (np.abs(v[:, 0]) < .3), 4400)
 do('polo', g_polo)
 def g_trousers(name, y, tri):
     v, t, s = art('trousers'); v = roomy(v, .005)
@@ -189,12 +193,40 @@ do('tank', g_tank)
 def g_tube(name, tri, *a, **k): x, t = tube(*a, **k); y0, y1 = a[0], a[1]; save(name, x, t, np.zeros(len(x), int), sm(y0 - .16, y1, x[:, 1]) ** 1.2 * k.get('lo', 1.) if False else (1 - sm(y1, y0 - .14, x[:, 1])), tri)
 do('sarong', lambda: g_tube('sarong', 3400, yP + .075, yA + .03, 220, 90, 1.02, .0, gather=.05)); do('skirt', lambda: g_tube('skirt', 3600, yP + .08, yK - .06, 288, 56, 1.06, .055, pleats=24, amp=.035, steps=70, g=.6)); do('gown', lambda: g_tube('gown', 4200, yP + .10, yA + .10, 260, 92, 1.08, .085, gather=.16))
 def g_robe():
-    f = lambda x: np.maximum.reduce([diag(x), np.where(x[:, 0] > 0, x[:, 0] - (xE - .02), -1.), -x[:, 0] - .2, np.where(np.abs(x[:, 0]) < .24, (yP - .035) - x[:, 1], -1.)]); pl = lambda x: (.0055 * np.sin(diag(x) / .0105 + 1.2 * np.sin(x[:, 1] * 9)) + .003 * np.sin(diag(x) / .0047 + x[:, 0] * 14)) * sm(-.42, -.02, diag(x)); v, t = shell(f, 1.10, .011, 45, 160, pre=pl, g=.2, along=np.array([.79, .61, 0])); v, t, s = hem(v, t, np.zeros(len(v), int), .008); save('robe', v, t, s, .25 * loose_hem(v, yP + .07, yP - .04), 5200)
+    f = lambda x: np.maximum.reduce([diag(x), np.where(x[:, 0] > 0, x[:, 0] - (xE - .02), -1.), -x[:, 0] - .2, np.where(np.abs(x[:, 0]) < .24, (yP - .035) - x[:, 1], -1.)]); pl = lambda x: (.0055 * np.sin(diag(x) / .0105 + 1.2 * np.sin(x[:, 1] * 9)) + .003 * np.sin(diag(x) / .0047 + x[:, 0] * 14)) * sm(-.42, -.02, diag(x)); v, t = shell(f, 1.10, .011, 45, 160, pre=pl, g=.2, along=np.array([.79, .61, 0])); v = snap(v, t, f, band=.03); v, t, s = hem(v, t, np.zeros(len(v), int), .008); save('robe', v, t, s, .25 * loose_hem(v, yP + .07, yP - .04), 5200)
 do('robe', g_robe)
 def g_sabai():
-    top = lambda x: x[:, 1] - (yS - .125); f = lambda x: np.maximum.reduce([top(x), (yP + .0) - x[:, 1], np.abs(x[:, 0]) - .21]); v, t = shell(f, 1.03, .005, 40, 140); v, t, s = hem(v, t, np.zeros(len(v), int) + 1, .005); band = lambda x: np.maximum.reduce([np.abs(diag(x) + .055) - .062, np.abs(x[:, 0]) - .19, (yP + .10) - x[:, 1]]); pl = lambda x: .0042 * np.sin(diag(x) / .0052); w, q = shell(band, 1.02, .013, 20, 160, pre=pl, g=.1, sub=3); w, q, r = hem(w, q, np.zeros(len(w), int), .004)
+    top = lambda x: x[:, 1] - (yS - .070 - .02 * np.clip(np.abs(x[:, 0]) / .12 - 1, 0, 1)); f = lambda x: np.maximum.reduce([top(x), (yP + .0) - x[:, 1], np.abs(x[:, 0]) - .21]); v, t = shell(f, 1.03, .005, 40, 140); v = snap(v, t, f, band=.03); v, t, s = hem(v, t, np.zeros(len(v), int) + 1, .005); band = lambda x: np.maximum.reduce([np.abs(diag(x) + .055) - .062, np.abs(x[:, 0]) - .19, (yP + .10) - x[:, 1]]); pl = lambda x: .0042 * np.sin(diag(x) / .0052); w, q = shell(band, 1.02, .013, 20, 160, pre=pl, g=.1, sub=3); w = snap(w, q, band, band=.03); w, q, r = hem(w, q, np.zeros(len(w), int), .004)
     # the free end hangs down the back from the left shoulder
     nx, ny = 17, 60; X0 = .088; i = np.argmin(np.abs(P2[:, 0] - X0) + 3 * np.abs(P2[:, 2] - (zB + .02)) + np.abs(P2[:, 1] - yN) * .5); u, r_ = np.meshgrid(np.linspace(-.055, .055, nx), np.linspace(0, 1, ny)); y = yN - .005 - r_ * .62; g_ = np.stack([X0 + u + .004 * np.sin(u / .0045), y, np.full_like(u, zB - .10)], 2).reshape(-1, 3)
     d = KD.query(g_)[0]; zs = np.array([P2[(np.abs(P2[:, 0] - a[0]) < .02) & (np.abs(P2[:, 1] - a[1]) < .02)][:, 2].min() if ((np.abs(P2[:, 0] - a[0]) < .02) & (np.abs(P2[:, 1] - a[1]) < .02)).any() else zB for a in g_]); g_[:, 2] = np.minimum.accumulate((zs - .016).reshape(ny, nx), 0).reshape(-1); g_[:, 2] += .0045 * np.sin(u.ravel() / .0052); T = np.array([(a * nx + b, a * nx + b + 1, (a + 1) * nx + b + 1, (a + 1) * nx + b) for a in range(ny - 1) for b in range(nx - 1)]); T = np.r_[T[:, [0, 1, 2]], T[:, [0, 2, 3]]]
-    V = np.r_[v, w, g_]; save('sabai', V, np.r_[t, q + len(v), T + len(v) + len(w)], np.r_[s, r, np.zeros(len(g_), int)], np.r_[np.zeros(len(v) + len(w)), sm(.08, .5, r_.ravel())], 6000)
+    V = np.r_[v, w, g_]; TT = np.r_[t, q + len(v), T + len(v) + len(w)]; A_, d_ = adj(TT, len(V)); ms_ = np.linalg.norm(V[TT[:, 0]] - V[TT[:, 1]], axis=1).mean()
+    for _ in range(int(min(200, (.009 / ms_) ** 2 * 4))): V = .5 * V + .5 * (A_ @ V) / d_  # silk falls in soft pleats, not in crumples
+    nb = len(v) + len(w); V[:nb] = push(V[:nb], TT[(TT < nb).all(1)], np.r_[.005 + .006 * sm(yS - .26, yS - .18, v[:, 1]), np.full(len(w), .016)]); fr = np.ones(len(V)); fr[np.unique(border(TT))] = 0; fr = (fr * sm(yP + .12, yP + .22, V[:, 1]))[:, None]
+    for _ in range(int(min(900, (.018 / ms_) ** 2 * 4))): V += fr * .5 * ((A_ @ V) / d_ - V)
+    save('sabai', V, TT, np.r_[s, r, np.zeros(len(g_), int)], np.r_[np.zeros(len(v) + len(w)), sm(.08, .5, r_.ravel())], 6000)
+    # three regular sheets instead of a reduced mesh: straight hems stay straight on every body
+    def cast(o, d, tv):  # outermost hit of every ray on the triangles tv
+        a, e1, e2 = tv[:, 0], tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0]; out = np.full(len(o), np.nan)
+        for k in range(len(o)):
+            h = np.cross(d[k], e2); de = (e1 * h).sum(1); de = np.where(np.abs(de) < 1e-12, 1e-12, de); s_ = o[k] - a; u_ = (s_ * h).sum(1) / de; q_ = np.cross(s_, e1); v_ = (q_ @ d[k]) / de; l = (e2 * q_).sum(1) / de; m = (u_ > -1e-4) & (v_ > -1e-4) & (u_ + v_ < 1.0002) & (l > .02)
+            if m.any(): out[k] = l[m].max()
+        return out
+    def sheet(o, d, tv, na, nb_, uv0, uv1, over=None):
+        r = cast(o, d, tv); r = r if over is None else np.where(np.isfinite(r), np.fmax(r, cast(o, d, over) + .0045), r); r = r.reshape(nb_, na); x_ = np.arange(na * 3)
+        for row in r: ok = np.isfinite(np.tile(row, 3)); row[:] = np.interp(x_, x_[ok], np.tile(row, 3)[ok])[na:2 * na] if ok.any() else np.nan
+        ok = np.isfinite(r[:, 0]); r = np.stack([np.interp(np.arange(nb_), np.where(ok)[0], r[ok, c_]) for c_ in range(na)], 1)
+        for _ in range(7 if over is None else 1): r = (np.roll(r, 1, 1) + 2 * r + np.roll(r, -1, 1)) / 4; r[1:-1] = (r[:-2] + 2 * r[1:-1] + r[2:]) / 4  # the tube lies flat over the bust
+        pt = (o + d * r.reshape(-1)[:, None]).reshape(nb_, na, 3)
+        fold = lambda e, i_: e - d.reshape(nb_, na, 3)[i_ and -1] * .0035 + (pt[-2] - pt[-1] if i_ else pt[1] - pt[0]) * .35
+        pt = np.concatenate([fold(pt[0], 0)[None], pt, fold(pt[-1], 1)[None]]); nb2 = nb_ + 2; pt = np.concatenate([pt, pt[:, :1]], 1); na2 = na + 1
+        uu, vv_ = np.meshgrid(np.linspace(uv0[0], uv1[0], na2), np.r_[0, np.linspace(.03, .97, nb_), 1] * (uv1[1] - uv0[1]) + uv0[1]); a_, b_ = np.meshgrid(np.arange(na), np.arange(nb2 - 1)); k = (b_ * na2 + a_).ravel(); T_ = np.r_[np.c_[k, k + 1, k + na2 + 1], np.c_[k, k + na2 + 1, k + na2]]
+        P_ = pt.reshape(-1, 3); fn = np.cross(P_[T_[:, 1]] - P_[T_[:, 0]], P_[T_[:, 2]] - P_[T_[:, 0]]); dd = (P_[T_].mean(1) - P_.mean(0)); T_ = T_ if (fn * dd).sum() > 0 else T_[:, ::-1]; W_ = np.arange(len(P_)); W_[(W_ + 1) % na2 == 0] -= na
+        return P_, W_[T_], np.c_[uu.ravel(), vv_.ravel()][T_]
+    nv = len(v); cz_ = zB + .10; tv0, tv1 = V[TT[(TT < nv).all(1)]], V[TT[((TT >= nv) & (TT < nb)).all(1)]]; parts = []
+    na, nr = 72, 13; th = np.arange(na) / na * 2 * np.pi; dr = np.stack([np.sin(th), 0 * th, np.cos(th)], 1); x0 = np.abs(cast(np.tile([0, yS - .095, cz_], (na, 1)), dr, tv0)); x0 = np.nan_to_num(x0, nan=.15) * np.abs(np.sin(th)); yt = yS - .075 - .028 * np.clip(x0 / .12 - 1, 0, 1); tt = np.linspace(0, 1, nr)[:, None]; Y = yP + .022 + tt * (yt - yP - .022)
+    parts.append(sheet(np.stack([0 * Y, Y, 0 * Y + cz_], 2).reshape(-1, 3), np.tile(dr, (nr, 1)), tv0, na, nr, (.005, .005), (.995, .47)))
+    na, nr = 112, 9; th = np.arange(na) / na * 2 * np.pi; dr = np.cos(th)[:, None] * np.array([1, .76, 0]) / np.hypot(1, .76) + np.sin(th)[:, None] * np.array([0, 0, 1]); c_ = np.repeat(np.linspace(-.0605, .0605, nr) - .055, na); parts.append(sheet(np.stack([0 * c_, yS - .135 + .155 * .76 + c_, 0 * c_ + cz_], 1), np.tile(dr, (nr, 1)), tv1, na, nr, (.005, .48), (.995, .78), tv0))
+    G_ = V[nb:].reshape(ny, nx, 3)[::2, ::2]; ny_, nx_ = G_.shape[:2]; a_, b_ = np.meshgrid(np.arange(nx_ - 1), np.arange(ny_ - 1)); k = (b_ * nx_ + a_).ravel(); T_ = np.r_[np.c_[k, k + 1, k + nx_ + 1], np.c_[k, k + nx_ + 1, k + nx_]]; uu, vv_ = np.meshgrid(np.linspace(.79, .995, nx_), np.linspace(.005, .995, ny_)); P_ = G_.reshape(-1, 3); fn = np.cross(P_[T_[:, 1]] - P_[T_[:, 0]], P_[T_[:, 2]] - P_[T_[:, 0]]); T_ = T_ if fn[:, 2].sum() < 0 else T_[:, ::-1]; parts.append((P_, T_, np.c_[vv_.ravel(), uu.ravel()][T_]))
+    of = np.cumsum([0] + [len(q_[0]) for q_ in parts]); Vl = np.concatenate([q_[0] for q_ in parts]); Tl = np.concatenate([q_[1] + o_ for q_, o_ in zip(parts, of)]); np.savez(F + '/g/sabai_low.npz', v=Vl, t=Tl, uv=np.concatenate([q_[2] for q_ in parts]), slot=np.full(len(Tl), -1)); print('LOW sabai', len(Vl), len(Tl))
 do('sabai', g_sabai)

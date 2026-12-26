@@ -5,14 +5,10 @@ Base human meshes and animation clips reused from the same author's game *เฮ
 
 | file | original source | author | licence |
 |---|---|---|---|
-| `public/assets/characters/body_m.glb`, `body_m.json` | "Universal Base Characters [Standard]" (Superhero_Male_FullBody, Godot/UE-style skeleton), https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 1.0 |
-| `public/assets/characters/body_f.glb`, `body_f.json` | "Universal Base Characters [Standard]" (Superhero_Female_FullBody), https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 1.0 |
+| `tools/characters/body_m.glb` (build tool input only, not shipped: rest pose of the skeleton) | "Universal Base Characters [Standard]" (Superhero_Male_FullBody, Godot/UE-style skeleton), https://quaternius.itch.io/universal-base-characters | Quaternius | CC0 1.0 |
 | `public/assets/characters/anims.glb` | "Universal Animation Library [Standard]" (UAL1_Standard.glb, 43 clips), https://quaternius.itch.io/universal-animation-library | Quaternius | CC0 1.0 |
 
-Processing (done for Hia Phat in headless Blender, `scripts/characters/build_chars.py` there): seam weld,
-muscle softening, eye sockets filled, eyes/brows/hair removed, decimated to 4.6k (hi) / 1.5k (lo) tris,
-atlas-layout UVs, plane-cut clothing shells (tops, sleeves, bottoms, shoes, skirts) with transferred
-weights, and measured torso/neck/head tables (`body_*.json`). The animation clips are unmodified.
+The animation clips are unmodified.
 
 ## MakeHuman characters (`public/assets/characters/mh/`)
 
@@ -23,18 +19,29 @@ MPFB2 (GPL code) is only used as a build tool; nothing from its code ships with 
 |---|---|---|---|
 | base mesh, macro / detail targets, "game engine" rig weights (in `mh.bin`) | MPFB 2.0.18 data (https://extensions.blender.org/add-ons/mpfb/), MakeHuman system assets | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0 |
 | skins `tex/skin_{young,middle,old}_{m,f}.jpg` (young/middleage/old asian male/female) | makehuman_system_assets_cc0.zip, https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | MakeHuman team | CC0 1.0 |
-| eyes (high-poly eyeball, brown iris `tex/eye.jpg`), teeth_base, tongue01, eyebrow001/003/006/010, eyelashes01/02 | makehuman_system_assets_cc0.zip | MakeHuman team | CC0 1.0 |
-| hair long01, bob01, bob02, ponytail01, braid01, short01, short02, short03, short04, afro01 (`tex/hair_*.webp`) | makehuman_system_assets_cc0.zip | MakeHuman team | CC0 1.0 |
-| hair cortu_short_messy_hair, toigo_blunt_bob_with_bangs | hair01 asset pack (hair01_cc0.zip), https://static.makehumancommunity.org/assets/assetpacks/hair01.html (both the pack metadata and the asset files say CC0) | Cortu Johnstone, Margaret Toigo (MRT) | CC0 1.0 |
+| eyes (high-poly eyeball, brown iris `tex/eye.jpg`), teeth_base, tongue01, eyelashes01/02 | makehuman_system_assets_cc0.zip | MakeHuman team | CC0 1.0 |
 | ARKit face units (expression morphs) | faceunits01 pack, https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html | Mika Suominen | CC0 1.0 |
 | low-poly LOD bodies male1591 / female1605 | makehuman_system_assets_cc0.zip (proxymeshes) | MakeHuman team | CC0 1.0 |
 
-Hair01 items whose files carry an AGPL3 MakeClothes header contradicting the pack's CC0 tag (e.g. the bun, the
-culturalibre and sonntag78 styles) are deliberately not used.
+Our own work (no third-party data): hair, brows and strand atlas, the wet-hair veil, the body blends, face-detail
+choices per cast member, the T-pose conversion, all shaders and runtime code. Skins are tinted to each character's tone.
 
-Our own work (no third-party data): the clothing shells and their atlas UVs, the wet-hair veil, the hair bun, the body blends,
-face-detail choices per cast member, the T-pose conversion, all shaders and runtime code. Hair, brow and lash
-textures are converted to grey + alpha and tinted at runtime; skins are tinted to each character's skin tone.
+## Heads and clothes (`mh.bin`, `mh/tex/head_*.webp`, `mh/tex/gar_*.webp`, `print/`)
+
+| used for | source | author | licence |
+|---|---|---|---|
+| wrinkle, pore and fold relief of the heads (`head_rel.webp`), old face shape | "Realistically (From Scratch) Sculpted Male Head", https://sketchfab.com/3d-models/1998bd0b05c74ac281a4603f89657544 | blackdidthis | CC BY 4.0 |
+| skin tone variation (`head_tone.webp`), colour only, no likeness | "Bellus3D 3/4 Head Scan Example", https://sketchfab.com/3d-models/6d78a7ffafed472683388fc4cb43d848 | bellus3d | CC BY 4.0 |
+| shirts with buttons (shirtS, shirtL, shirtT, shirtLT) | "Shirt For Ray II", https://sketchfab.com/3d-models/111eb353859b4add8742f5cc917935d6 | ChamberSu1996 | CC BY 4.0 |
+| trousers, shorts | "Trousers", https://sketchfab.com/3d-models/836ccbe0600f44ceb0c7b4c217843fe4 | ChamberSu1996 | CC BY 4.0 |
+| polo / T-shirt | "T-shirt", https://sketchfab.com/3d-models/7c8a4dede482474fa5a74f24c6fc5e81 | Hyperrealitystudio | CC BY 4.0 |
+| `print_check.webp`, `print_jacquard.webp`, `print_gingham.webp` | https://polyhaven.com/a/fabric_pattern_07, https://polyhaven.com/a/floral_jacquard, https://polyhaven.com/a/gingham_check | Poly Haven | CC0 1.0 |
+| `print_sarong.webp` | Fabric 061, https://ambientcg.com/view?id=Fabric061 | ambientCG | CC0 1.0 |
+
+Changes: the sculpt and the scan were fitted to the MakeHuman head and baked into our own maps (relief, tone); every
+face is our own mix, no real person is shown. The garments were re-fitted and draped on our body, closed into one
+cloth, reduced, re-unwrapped and re-baked; colours and prints are ours. Tank top, sarong, skirt, dress, monk's robe and
+sabai are our own cuts.
 
 ## Scanned hands and skin relief (`public/assets/characters/hands/`)
 
@@ -49,7 +56,7 @@ The player, the cast, the loading screen hand and the hand horde use it, re-tint
 
 ## Clothing fabric detail (`public/assets/characters/fabric/`)
 
-Photographed weave / fibre detail laid over the painted clothing atlas (`fabric_<name>.jpg`, greyscale, tileable).
+Photographed weave / fibre detail laid over the garments (`fabric_<name>.jpg`, greyscale, tileable).
 Borrowed from the owner's other game (`special-telegram/public/assets/textures/clothing/`); only files whose every
 row in that project's `CREDITS.md` is CC0 were taken (no unknown / web-photo / NC / ND material). Our processing:
 greyscale, high-pass with a wrap-around blur (stays seamless), contrast normalised around mid-grey.

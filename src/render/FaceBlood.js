@@ -4,7 +4,7 @@
 //   faceBlood.splash(amount 0..1, { from: 'left'|'right'|'front', wipe: true })   0 = clean at once
 //   faceBlood.blink(times)   faceBlood.wipe()   faceBlood.flinch(hard 0..1): eyes squeezed shut for a moment
 //   faceBlood.onWipe = fn(seconds): the player's body lifts the hand
-// PostFX draws it (FACE_BLOOD_GLSL); the lids also follow postfx.params.lid (0 open .. 1 shut).
+// PostFX draws the blood (FACE_BLOOD_GLSL). `lid` (0 open .. 1 shut) is drawn by ui/Eyelids.js, see creatures/gore/PlayerHit.js.
 import * as THREE from 'three';
 import { BloodSim } from './BloodSim.js';
 import { settings } from '../core/Settings.js';
@@ -12,12 +12,12 @@ import { clamp } from '../core/math.js';
 
 export const FACE_BLOOD_GLSL = /* glsl */ `
 uniform sampler2D tFace;
-uniform vec2 uFace; // blood on, lids 0..1
+uniform float uFace; // blood on
 vec3 faceBlood(vec3 col, vec2 uv) {
   float asp = uRes.x / uRes.y;
   vec2 c = (uv - 0.5) * vec2(asp, 1.0);
-  if (uFace.x > 0.5) {
-    float R = mix(0.012, 0.040, smoothstep(0.12, 0.85, length(c)));
+  if (uFace > 0.5) {
+    float R = mix(0.007, 0.026, smoothstep(0.12, 0.85, length(c)));
     float T = 0.0, D = 0.0; vec3 L0 = vec3(0.0);
     for (int i = 0; i < 16; i++) {
       float fi = float(i) + 0.5, a = fi * 2.39996, r = sqrt(fi / 16.0);
@@ -28,15 +28,8 @@ vec3 faceBlood(vec3 col, vec2 uv) {
     }
     T /= 16.0; D /= 16.0;
     float lum = dot(L0 / 16.0, vec3(0.3, 0.55, 0.15));
-    col *= exp(-vec3(0.55, 5.2, 6.0) * T) * exp(-vec3(1.3, 3.2, 3.6) * D);
-    col += (vec3(0.30, 0.018, 0.014) * (1.0 - exp(-2.2 * T)) + vec3(0.10, 0.035, 0.022) * (1.0 - exp(-2.0 * D))) * (lum * 0.55 + 0.004);
-  }
-  if (uFace.y > 0.001) {
-    // skin and lashes a centimetre from the eye: only a soft dark edge
-    float up = 0.60 - 0.98 * uFace.y + 0.20 * c.x * c.x, lo = -0.60 + 0.42 * uFace.y - 0.10 * c.x * c.x;
-    float s = 0.05 + 0.05 * (1.0 - uFace.y);
-    float lid = max(smoothstep(up - s, up + s, c.y), smoothstep(lo + s, lo - s, c.y));
-    col = mix(col, vec3(0.006, 0.002, 0.0015), lid);
+    col *= exp(-vec3(1.5, 6.5, 7.5) * T) * exp(-vec3(1.3, 3.2, 3.6) * D);
+    col += (vec3(0.16, 0.007, 0.006) * (1.0 - exp(-2.2 * T)) + vec3(0.06, 0.020, 0.013) * (1.0 - exp(-2.0 * D))) * (min(lum, 0.5) * 0.5 + 0.003);
   }
   return col;
 }
@@ -48,7 +41,7 @@ NONE.needsUpdate = true;
 class FaceBlood {
   constructor() {
     this.sim = null;
-    this.uniforms = { tFace: { value: NONE }, uFace: { value: new THREE.Vector2() } };
+    this.uniforms = { tFace: { value: NONE }, uFace: { value: 0 } };
     this.lid = 0;
     this.acts = []; // { t, kind }
     this.t = 0;
@@ -85,7 +78,7 @@ class FaceBlood {
   flinch(hard = 1) {
     this.acts.push({ t: this.t, kind: 'flinch', hard });
   }
-  update(renderer, dt, extraLid = 0) {
+  update(renderer, dt) {
     this.t += dt;
     let lid = 0;
     const S = this.sim;
@@ -103,9 +96,9 @@ class FaceBlood {
         if (!q.done && a > 0.07) (q.done = true), S?.wipeStroke(0.5, 0.95, 0.5 + (Math.random() - 0.5) * 0.1, 0.22, 0.17);
       } else if (q.kind === 'flinch') lid = Math.max(lid, a < 0.05 ? a / 0.05 : Math.min(1, (1 - a / len) * 2.2));
       else {
-        // the back of the hand across both eyes: shut while it passes, from one side to the other
+        // the hand across both eyes, squeezed half shut while it passes, from one side to the other
         if (!q.on) (q.on = true), this.onWipe?.(len);
-        lid = Math.max(lid, 0.92 * Math.min(1, a / 0.16, (len - a) / 0.3));
+        lid = Math.max(lid, 0.5 * Math.min(1, a / 0.16, (len - a) / 0.3));
         const k = clamp((a - 0.22) / 0.55, 0, 1), k0 = q.k ?? 0;
         if (k > k0) {
           S?.wipeStroke(0.98 - k0 * 0.96, 0.62 - 0.1 * k0, 0.98 - k * 0.96, 0.62 - 0.1 * k, 0.135);
@@ -119,7 +112,7 @@ class FaceBlood {
       if ((this.left -= dt) <= 0) S.clear();
       this.uniforms.tFace.value = S.texture;
     }
-    this.uniforms.uFace.value.set(S?.any ? 1 : 0, clamp(Math.max(lid, extraLid || 0), 0, 1));
+    this.uniforms.uFace.value = S?.any ? 1 : 0;
   }
 }
 export const faceBlood = new FaceBlood();

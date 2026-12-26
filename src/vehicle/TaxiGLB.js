@@ -14,6 +14,8 @@
 //     sun_visor_driver window_crank_fl/fr/rl/rr rearview_mirror key_slot (+ optional wiper_l wiper_r,
 //     radio_knob_vol radio_knob_tune stalk_lights stalk_wipers door_handle_in_xx dash_sticker dome_light)
 //   lights: light_head_l/r light_tail_l/r light_ind_fl/fr/rl/rr light_brake light_reverse roof_sign vacant_lamp
+//   warn_<id> (indL indR handbrake battery oil temp fuel doors highbeam): the cluster's tell-tale lenses
+//   bumper_front bumper_rear (Damage.js lets a bumper hang)
 //   display quads (UVs 0..1): meter_display radio_display gauge_speedo gauge_tacho gauge_fuel gauge_temp
 //     plate_front plate_rear
 //   anchors: empties named like the TAXI_ANCHORS keys override the built-in positions.
@@ -21,6 +23,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintedMaterial } from '../render/index.js';
 import { instantiate } from './VehicleAssets.js';
+import { mergeStaticMeshes } from './optimize.js';
 import { lensMaterials, sharedMaterials } from './Materials.js';
 import { instanceMaterials, buildKey } from './TaxiInterior.js';
 import * as VT from './VehicleTextures.js';
@@ -174,6 +177,76 @@ function geometryPoints(geo, matrix, step = 1) {
   const p = geo.attributes.position, out = [];
   for (let i = 0; i < p.count; i += step) out.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(matrix));
   return out;
+}
+
+// what a cluster lens looks like lit; unlit it is dark glass
+const TELLTALE = { indL: [0.1, 1, 0.25], indR: [0.1, 1, 0.25], highbeam: [0.12, 0.32, 1], fuel: [1, 0.42, 0.04], doors: [1, 0.12, 0.05] };
+const RED = [1, 0.06, 0.03];
+
+/** The warn_* lenses as ONE mesh: returns {id: {material: {emissiveIntensity}}} for meterCluster.js. */
+function tellTales(root) {
+  const nodes = [];
+  root.traverse((o) => {
+    const m = /^warn_([a-zA-Z]+)$/.exec(o.name);
+    if (m) nodes.push([m[1], o]);
+  });
+  if (!nodes.length) return null;
+  const parent = nodes[0][1].parent;
+  const geos = [], lamps = {};
+  let at = 0;
+  for (const [id, n] of nodes) {
+    const g = bakeGeometry(n, parent);
+    n.removeFromParent();
+    if (!g) continue;
+    const count = g.attributes.position.count;
+    lamps[id] = [at, count];
+    at += count;
+    geos.push(g);
+  }
+  const geo = mergeGeometries(geos, false);
+  const col = new THREE.BufferAttribute(new Float32Array(at * 3), 3);
+  geo.setAttribute('color', col);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, name: 'telltales' }));
+  mesh.name = 'telltales';
+  parent.add(mesh);
+  const out = {};
+  for (const id in lamps) {
+    const [i0, n] = lamps[id], c = TELLTALE[id] || RED;
+    let v = -1;
+    const set = (k) => {
+      if (Math.abs(k - v) < 0.01) return;
+      v = k;
+      for (let i = i0; i < i0 + n; i++) col.setXYZ(i, 0.012 + c[0] * k, 0.012 + c[1] * k, 0.012 + c[2] * k);
+      col.needsUpdate = true;
+    };
+    set(0);
+    out[id] = { material: { get emissiveIntensity() { return v; }, set emissiveIntensity(k) { set(k); } } };
+  }
+  return out;
+}
+
+/** The far car (taxi_lod.glb, no textures of its own): a fifth of the triangles in the near car's materials. */
+export function buildTaxiLOD(gltf, ext) {
+  const root = instantiate(gltf.scene || gltf);
+  root.name = 'taxiFar';
+  const mats = {};
+  for (const r of [ext.shell, ...ext.wheels.map((w) => w.pivot)]) {
+    r.traverse((o) => {
+      const n = o.isMesh && o.material?.userData?.sourceName;
+      if (n && !mats[n]) mats[n] = o.material;
+    });
+  }
+  const L = ext.lenses;
+  const lamps = { light_head_l: L.head, light_head_r: L.head, light_tail_l: L.tail, light_tail_r: L.tail, light_brake: L.tail, roof_sign: L.roofSign };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    let lamp = null;
+    for (let q = o; q && q !== root; q = q.parent) lamp = lamp || lamps[q.name];
+    o.material = lamp || mats[o.material.userData?.sourceName] || o.material;
+  });
+  mergeStaticMeshes(root, new Set());
+  root.visible = false;
+  return root;
 }
 
 /**
@@ -409,19 +482,25 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
           const src = o.material;
           const map = src.map || tex;
           if (tex && !src.map) uprightUV(o);
-          mat = paintedMaterial({ color: src.color ? src.color.clone() : 0xffffff, map, emissive, emissiveMap: src.emissiveMap || map, emissiveIntensity: 0, roughness: src.roughness ?? 0.25, metalness: src.metalness ?? 0, transparent: !!src.transparent, opacity: src.opacity ?? 1, brush: 0.12, name: 'glb_lens_' + names[0] });
+          mat = paintedMaterial({ color: src.color ? src.color.clone() : 0xffffff, map, emissive, emissiveMap: src.emissiveMap || map, emissiveIntensity: 0, vertexColors: !!src.vertexColors, roughness: src.roughness ?? 0.25, metalness: src.metalness ?? 0, transparent: !!src.transparent, opacity: src.opacity ?? 1, brush: 0.12, name: 'glb_lens_' + names[0] });
         }
         o.material = mat;
       }
     }
     return mat || fallback;
   };
+  // the lens sheet's orange is deep: lift its green so the plastic reads amber, unlit and lit
+  const amber = (m) => {
+    m.color.setRGB(1, 1.7, 1);
+    m.emissive.setRGB(1.1, 3.4, 0.6);
+    return m;
+  };
   ext.lenses = {
     head: lens(['light_head_l', 'light_head_r'], base.head, 0xfff1d6),
     tail: lens(['light_tail_l', 'light_tail_r', 'light_brake'], base.tail, 0xff2a1a),
     reverse: lens(['light_reverse'], base.reverse, 0xfff4e6),
-    indL: lens(['light_ind_fl', 'light_ind_rl'], base.indL, 0xffa21e),
-    indR: lens(['light_ind_fr', 'light_ind_rr'], base.indR, 0xffa21e),
+    indL: amber(lens(['light_ind_fl', 'light_ind_rl'], base.indL, 0xffa21e)),
+    indR: amber(lens(['light_ind_fr', 'light_ind_rr'], base.indR, 0xffa21e)),
     roofSign: lens(['roof_sign'], base.roofSign, 0xfff2d8, VT.roofSignTex()),
     vacant: lens(['vacant_lamp'], base.vacant, 0xffffff, VT.vacantTex()),
   };
@@ -447,6 +526,7 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
   for (const [kind, names] of Object.entries({ speed: ['gauge_speedo', 'gauge_speed', 'gauge_face_speedo'], tacho: ['gauge_tacho', 'gauge_face_tacho'], fuel: ['gauge_fuel', 'gauge_face_fuel'], temp: ['gauge_temp', 'gauge_face_temp'] })) {
     for (const nm of names) if (skin(nm, parts.im.gauges[kind])) break;
   }
+  parts.lamps = tellTales(root);
   // the cluster lens would veil the dials in the night grade: real cluster glass is all but invisible
   const clusterGlass = N('cluster_glass');
   if (clusterGlass) clusterGlass.visible = false;

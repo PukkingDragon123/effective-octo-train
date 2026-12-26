@@ -35,7 +35,6 @@ export function resetNightWorld() {
   const p = g.postfx?.params;
   if (p) {
     p.horror = 0;
-    p.blood = 0;
     p.distortion = 0;
     p.amulet = 0;
     p.blur = 0;

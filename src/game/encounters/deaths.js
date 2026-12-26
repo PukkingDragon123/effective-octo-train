@@ -450,7 +450,6 @@ export const DEATHS = {
     S.sfx('sting_reveal', { volume: 1 });
     povShot(() => h.headPosition.clone(), { blend: 0.15 });
     try {
-      t.addGlassMark('windshield', 'face', new THREE.Vector2(0.62, 0.6), { size: 1.2 });
       t.addGlassMark('windshield', 'handprint', new THREE.Vector2(0.45, 0.55), { size: 1.3 });
       t.addGlassMark('windshield', 'handprint', new THREE.Vector2(0.8, 0.52), { size: 1.3 });
     } catch (e) { /* optional */ }

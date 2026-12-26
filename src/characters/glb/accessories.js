@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { softBagGeometry, ribbonGeometry } from './clothbag.js';
 import { paintedMaterial } from '../../render/index.js';
 import { makeRng } from '../../core/math.js';
-import { headGrid } from './hair.js';
+import { headGrid } from './headgrid.js';
 
 const _c = new THREE.Color();
 
@@ -47,7 +47,8 @@ class MB {
       P.set(g.attributes.position.array, o * 3);
       N.set(g.attributes.normal.array, o * 3);
       C.set(g.attributes.color.array, o * 3);
-      if (skinned) for (let i = 0; i < c; i++) { SI[(o + i) * 4] = p.bone; SW[(o + i) * 4] = 1; }
+      if (skinned && p.cloth) clothWeights(p.g.attributes.position.array, p.cloth, SI.subarray(o * 4), SW.subarray(o * 4));
+      else if (skinned) for (let i = 0; i < c; i++) { SI[(o + i) * 4] = p.bone; SW[(o + i) * 4] = 1; }
       o += c;
       g.dispose();
     }
@@ -70,7 +71,7 @@ const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Mat
 
 // ------------------------------------------------------------------ worn (skinned, bind space)
 const wornCache = new Map();
-export function wornAccessoryGeometry(t, look) {
+export function wornAccessoryGeometry(t, look, person = null) {
   const acc = look.acc.filter((a) => ['glasses', 'cap', 'helmet', 'headscarf', 'amulet-necklace', 'shoulder-bag'].includes(a));
   if (!acc.length) return null;
   const key = (t.id || t.sex) + '|' + acc.sort().join('+') + '|' + look.hair.style;
@@ -157,30 +158,63 @@ export function wornAccessoryGeometry(t, look) {
       mb.add(bag.geo, col, iPelvis, bm, 0.08, 9, (c) => (Math.floor(c.y * 70) % 5 === 0 ? 0x7a5634 : col));
       for (const sd of bag.side) mb.add(tube(sd.map((v) => v.toArray()), 0.0028, 24, 5), 0x5a3c22, iPelvis, bm, 0.05, 10);
       mb.add(tube(bag.rim.map((v) => v.toArray()), 0.004, 64, 5, true), 0x5e4026, iPelvis, bm, 0.05, 12);
-      // strap: one swept folded ribbon, each stretch skinned to the bone it lies on
-      const sh = t.Gp[t.index.clavicle_l];
+      // strap: one swept folded ribbon that moves with the cloth it lies on
+      const sh = t.Gp[t.index.clavicle_l], up = (f) => pl.y + 0.12 + (sh.y + 0.03 - pl.y - 0.12) * f; // a straight diagonal from hip to shoulder
       const pts = [
-        [-0.19, pl.y + 0.12, pl.z + 0.05, iSpine], [-0.08, pl.y + 0.35, pl.z + 0.12, iChest], [0.06, sh.y - 0.08, sh.z + 0.08, iChest],
-        [0.12, sh.y + 0.03, sh.z - 0.02, iChest], [0.06, sh.y - 0.1, sh.z - 0.13, iChest], [-0.12, pl.y + 0.2, pl.z - 0.12, iSpine], [-0.2, pl.y + 0.12, pl.z - 0.02, iSpine],
+        [-0.19, up(0), pl.z + 0.05, iSpine], [-0.085, up(0.36), pl.z + 0.12, iChest], [0.03, up(0.72), sh.z + 0.09, iChest],
+        [0.115, up(1), sh.z - 0.02, iChest], [0.02, up(0.68), sh.z - 0.13, iChest], [-0.095, up(0.32), pl.z - 0.12, iSpine], [-0.2, up(0), pl.z - 0.02, iSpine],
       ];
       const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(q[0], q[1], q[2])));
       const out = (u) => { const p = curve.getPointAt(u); return new THREE.Vector3(p.x * 0.3, 0, p.z - (u < 0.5 ? pl.z - 0.05 : pl.z + 0.05)).normalize(); };
-      // split by bone so the strap follows the chest and the hips
-      const cuts = [0, 0.16, 0.8, 1];
-      const bones = [iSpine, iChest, iSpine];
-      for (let k = 0; k < 3; k++) {
-        const sub = [];
-        for (let i = 0; i <= 16; i++) sub.push(curve.getPointAt(cuts[k] + (cuts[k + 1] - cuts[k]) * (i / 16)));
-        mb.add(ribbonGeometry(sub, 0.034, 0.004, { segments: 24, normalHint: (u) => out(cuts[k] + (cuts[k + 1] - cuts[k]) * u) }), col, bones[k], null, 0.05, 11 + k);
+      // it lies on the clothes, wherever this body and shirt put them
+      const NS = 64, laid = [], hz = pl.z;
+      const cy = sh.y - 0.16, rad = [], dirs = [];
+      const G = person?.geo.attributes;
+      for (let i = 0; i <= NS; i++) {
+        const p = curve.getPointAt(i / NS), c = new THREE.Vector3(0, Math.min(p.y, cy), hz), d = p.clone().sub(c), r0 = d.length();
+        d.normalize();
+        let r = r0;
+        if (G) {
+          r = 0;
+          for (let v = 0; v < G.position.count; v++) {
+            const pt = G.apart.getX(v);
+            if ((pt !== 0 && pt !== 7) || Math.abs(G.position.getX(v)) > 0.26) continue;
+            const x = G.position.getX(v), y = G.position.getY(v) - c.y, z = G.position.getZ(v) - hz, a = x * d.x + y * d.y + z * d.z;
+            if (a > r && (x - d.x * a) ** 2 + (y - d.y * a) ** 2 + (z - d.z * a) ** 2 < 5e-4) r = a;
+          }
+          if (!r) r = r0;
+        }
+        rad.push(r); dirs.push([c, d]);
       }
+      for (let i = 0; i <= NS; i++) {
+        let r = 0, n = 0;
+        for (let j = Math.max(0, i - 3); j <= Math.min(NS, i + 3); j++) { r += rad[j]; n++; }
+        laid.push(dirs[i][0].clone().addScaledVector(dirs[i][1], Math.max(r / n, rad[i]) + 0.011));
+      }
+      mb.add(ribbonGeometry(laid, 0.034, 0.004, { segments: 72, normalHint: out }), col, iChest, null, 0.05, 11);
+      if (G) mb.parts[mb.parts.length - 1].cloth = G;
     }
   }
   const geo = mb.build(true);
   wornCache.set(key, geo);
   return geo;
 }
+/** what lies on the clothes moves with them: skin weights averaged from the cloth within a few centimetres */
+function clothWeights(P, G, SI, SW) {
+  const near = [], pa = G.position.array, si = G.skinIndex, sw = G.skinWeight;
+  for (let v = 0; v < G.position.count; v++) if ((G.apart.getX(v) === 7 || G.apart.getX(v) === 0) && Math.abs(pa[v * 3]) < 0.26) near.push(v);
+  for (let i = 0; i < P.length / 3; i++) {
+    const w = new Map();
+    for (const v of near) {
+      const d = (pa[v * 3] - P[i * 3]) ** 2 + (pa[v * 3 + 1] - P[i * 3 + 1]) ** 2 + (pa[v * 3 + 2] - P[i * 3 + 2]) ** 2;
+      if (d < 0.012) { const e = Math.exp(-d / 0.0014); for (let k = 0; k < 4; k++) { const x = sw.getComponent(v, k) * e; if (x) w.set(si.getComponent(v, k), (w.get(si.getComponent(v, k)) || 0) + x); } }
+    }
+    const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, b) => a + b[1], 0) || 1;
+    top.forEach(([b, x], k) => { SI[i * 4 + k] = b; SW[i * 4 + k] = x / sum; });
+  }
+}
 function sampleHead(G, th, ph) {
-  // same bilinear lookup as hair.js (kept local to avoid exporting internals)
+  // bilinear lookup in the head grid
   const NT = 48, NP = 36, PMIN = -70 * Math.PI / 180, PMAX = Math.PI / 2;
   let u = ((th + Math.PI) / (2 * Math.PI)) * NT;
   u = ((u % NT) + NT) % NT;

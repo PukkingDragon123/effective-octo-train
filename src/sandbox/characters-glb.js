@@ -65,7 +65,8 @@ export default async function ({ engine, cameraRig, params }) {
   }
   const chars = [];
   const add = (id, x, z = 0, faceYaw = Math.PI) => {
-    const h = createHumanoidGLB(SPEC(id));
+    const rnd = /^r(\d+)$/.exec(id), spec = rnd ? randomPerson(+rnd[1], { role: ['market', 'villager'][rnd[1] % 2] }) : SPEC(id); // r101 = a background person
+    const h = createHumanoidGLB(params.get('severed') ? { ...spec, severed: true } : spec);
     h.root.position.set(x, 0, z);
     h.root.rotation.y = faceYaw; // face +Z (the camera)
     scene.add(h.root);
@@ -146,8 +147,15 @@ export default async function ({ engine, cameraRig, params }) {
       h.root.updateMatrixWorld(true);
       { const e = h.rig.bones[h.t.index.eye_l].getWorldPosition(new THREE.Vector3()); h.root.position.y += 1.485 - e.y; h.root.position.z -= e.z - 0.09; }
       if (!back) h.lookAt(eyeT, { weight: 0.9 });
-      if (params.get('expr')) h.setExpression({ [params.get('expr')]: +(params.get('amt') || 1) });
+      if (params.get('expr')) { const x = params.get('expr').split(','); h.setExpression({ [x[i % x.length]]: +(params.get('amt') || 1) }); } // one each: &expr=held,pain
       if (params.get('talk') === '1') h.setTalking(true);
+      if (params.get('pose')) h.setMode(params.get('pose'));
+      // &swing=1: the same person at four moments of a step and turn (cloth and hair in motion)
+      if (params.get('swing')) {
+        const p0 = h.root.position.clone(), r0 = h.root.rotation.y;
+        const n = 60 + i * 9;
+        for (let k = 0; k <= n; k++) { const a = Math.min(1, (n - k) / 34), e = a * a * (3 - 2 * a); h.root.position.z = p0.z - e * 0.55; h.root.position.x = p0.x - e * 0.25; h.root.rotation.y = r0 + e * 1.5; h.update(1 / 60); }
+      }
     });
     for (const l of [lamp, fill]) l.intensity = 0;
     moon.intensity = lit === 'day' ? 0 : 0.12;

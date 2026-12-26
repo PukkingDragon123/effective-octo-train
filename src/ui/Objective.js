@@ -17,18 +17,18 @@ const CSS = `
 .dlb-obj::before { content: ''; position: absolute; left: -16px; top: -12px; right: -40px; bottom: -14px; z-index: -1;
   background: radial-gradient(closest-side, rgba(0,0,0,0.45), rgba(0,0,0,0)); }
 .dlb-obj.is-on { opacity: 1; transform: none; }
-.dlb-obj__mark { flex: none; width: 10px; height: 10px; margin-top: 0.62em; border: 1.5px solid #d0402e; transform: rotate(45deg); }
+.dlb-obj__mark { flex: none; width: 10px; height: 10px; margin-top: 0.62em; border: 1.5px solid #ebe5d8; transform: rotate(45deg); }
 .dlb-obj__text { display: flex; flex-direction: column; line-height: 1.5; }
 .dlb-obj__th { font-weight: 600; font-size: clamp(18px, 0.9vw + 10px, 26px); letter-spacing: 0;
   background: linear-gradient(currentColor, currentColor) no-repeat 0 60% / 0% 1.5px; transition: background-size 0.5s ease; }
 .dlb-obj__en { font-size: clamp(12px, 0.4vw + 9px, 14px); opacity: 0.6; margin-top: 0; text-transform: uppercase; letter-spacing: 0.2em; font-family: ${FONTS.title}; }
 .dlb-obj.is-done .dlb-obj__th { background-size: 100% 1.5px; }
-.dlb-obj.is-done .dlb-obj__mark { background: #d0402e; }
+.dlb-obj.is-done .dlb-obj__mark { background: #ebe5d8; }
 .dlb-obj__list { list-style: none; margin: 0.4em 0 0; padding: 0.35em 0 0; display: flex; flex-direction: column; gap: 0.15em; border-top: 1px solid rgba(235,229,216,0.16); }
 .dlb-obj__step { display: flex; align-items: center; gap: 0.6em; font-weight: 500; font-size: clamp(15px, 0.6vw + 9px, 20px); opacity: 0.88; transition: opacity 0.4s; }
 .dlb-obj__box { flex: none; width: 0.78em; height: 0.78em; border: 1.5px solid rgba(235,229,216,0.8); border-radius: 2px; position: relative; }
 .dlb-obj__step.is-done { opacity: 0.5; }
-.dlb-obj__step.is-done .dlb-obj__box { border-color: #d0402e; background: rgba(208,64,46,0.18); }
+.dlb-obj__step.is-done .dlb-obj__box { border-color: #ebe5d8; background: rgba(235,229,216,0.18); }
 .dlb-obj__step.is-done .dlb-obj__box::after { content: ''; position: absolute; left: 24%; top: 4%; width: 28%; height: 58%; border: solid #f0c8bc; border-width: 0 2px 2px 0; transform: rotate(40deg); }
 .dlb-obj__step.is-done .dlb-obj__st { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .dlb-obj__step.is-next .dlb-obj__st { color: #f7f3eb; }

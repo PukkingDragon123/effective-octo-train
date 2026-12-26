@@ -101,7 +101,7 @@ export class PaneBreak extends Entity {
     this.state = 'whole';
     this.impacts = [];
     // fracture lines are real geometry: thin flat ribbons lying on the pane, in the pane mesh's space
-    this.crackMat = paintedMaterial({ color: 0xf2f6f4, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, emissive: 0x1a1f1d, envReflect: 2, brush: 0, puddles: 0 });
+    this.crackMat = paintedMaterial({ color: 0xb0bdb6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide, emissive: 0x1a1f1d, envReflect: 2, brush: 0, puddles: 0 });
     this.crackMat.polygonOffset = true;
     this.crackMat.polygonOffsetFactor = -2;
     this.crackMat.polygonOffsetUnits = -6;
@@ -288,7 +288,7 @@ export class PaneBreak extends Entity {
     const R = dirToBody(t, f.right, new THREE.Vector3()).normalize();
     const C = toBody(t, f.center, new THREE.Vector3());
     const count = opts.count ?? 420;
-    const mat = paintedMaterial({ color: 0xcfe6dc, roughness: 0.04, metalness: 0.05, transparent: true, opacity: 0.82, envReflect: 2.5, emissive: 0x0a0e0c, brush: 0, puddles: 0, wet: 0.4 });
+    const mat = paintedMaterial({ color: 0x7c8f87, roughness: 0.04, metalness: 0.05, transparent: true, opacity: 0.66, envReflect: 2.5, emissive: 0x0a0e0c, brush: 0, puddles: 0, wet: 0.4 });
     const mesh = new THREE.InstancedMesh(nuggetGeometry(), mat, count);
     mesh.frustumCulled = false;
     mesh.name = 'glassNuggets_' + this.id;
@@ -354,7 +354,7 @@ export class PaneBreak extends Entity {
       S.mesh.setMatrixAt(i, _m);
     }
     S.mesh.instanceMatrix.needsUpdate = true;
-    S.awake = awake;
+    S.awake = dt > 0 ? awake : 1; // written once at the start, then they fly
   }
 
   /**
@@ -370,7 +370,7 @@ export class PaneBreak extends Entity {
     if (n.dot(_v.copy(cabin).sub(fit.c)) < 0) n.negate();
     this.pane.uniforms.uHole.value.set(cu, cv, ru, rv);
     const edge = (a) => 1 + 0.16 * Math.sin(3 * a + 1) + 0.1 * Math.sin(7 * a + 2.3) + 0.07 * Math.sin(13 * a + 0.7);
-    const RINGS = [1, 1.16, 1.36, 1.62, 1.95, 2.35], R = 34, pt = [];
+    const RINGS = [1, 1.08, 1.2, 1.36, 1.6, 1.92, 2.35], R = 52, pt = [];
     for (let i = 0; i < R; i++) {
       const a0 = (i / R) * TAU + rand(-0.06, 0.06), row = [];
       for (let k = 0; k < RINGS.length; k++) {
@@ -392,7 +392,7 @@ export class PaneBreak extends Entity {
       quad(glass, ...c);
       // the broken edges catch the light: thin crushed borders, uneven
       for (let e = 0; e < 4; e++) {
-        const p = c[e], q = c[(e + 1) % 4], w0 = rand(0.02, 0.09), w1 = rand(0.02, 0.09);
+        const p = c[e], q = c[(e + 1) % 4], w0 = rand(0.006, 0.05) * (Math.random() < 0.3 ? 0.2 : 1), w1 = rand(0.006, 0.05);
         quad(line, p, q, A.copy(q).lerp(mid, w1).addScaledVector(n, 0.0006).clone(), B.copy(p).lerp(mid, w0).addScaledVector(n, 0.0006).clone());
       }
     }
@@ -406,8 +406,11 @@ export class PaneBreak extends Entity {
       this.group.add(m);
       (this.crush ||= []).push(m);
     };
-    add(glass, this.rimMat, 6);
-    add(line, this.crackMat, 7);
+    // clear glass: no colour of its own, only what it mirrors; the crushed borders are a thin grey-green
+    const mat = (color, opacity, envReflect) => paintedMaterial({ color, roughness: 0.05, metalness: 0, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, envReflect, brush: 0, puddles: 0 });
+    this.crushMats ||= [mat(0x141c19, 0.34, 2), mat(0x94a49d, 0.72, 1.6)];
+    add(glass, this.crushMats[0], 6);
+    add(line, this.crushMats[1], 7);
     audio.play('collision_thud', { object: this.group, volume: 1, rate: 0.9 });
     audio.play('coins', { object: this.group, volume: 0.9, rate: 1.7 });
     audio.play('scratch_glass', { object: this.group, volume: 1, rate: 2.2 });
@@ -469,6 +472,7 @@ export class PaneBreak extends Entity {
     this.group.removeFromParent();
     this.crackMat.dispose();
     this.rimMat.dispose();
+    for (const m of this.crushMats || []) m.dispose();
     const reg = REGISTRY.get(this.taxi);
     if (reg?.get(this.id) === this) reg.delete(this.id);
     this.dispose();

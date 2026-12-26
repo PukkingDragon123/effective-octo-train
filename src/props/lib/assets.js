@@ -111,6 +111,7 @@ const PACKED = {
   statue_kneel: { opaque: true, brush: 0.25, grade: 'sepia(0.35) saturate(1.1) brightness(1.35)' },
   statue_lady: { opaque: true, brush: 0.25, grade: 'sepia(0.3) brightness(0.78)' },
   statue_buddha: { opaque: true, brush: 0.25, grade: 'saturate(0.7) brightness(1.25)' },
+  ...Object.fromEntries(['ginger', 'egg', 'basin', 'spoon', 'pepper', 'fan', 'fan_blades', 'dough', 'rice'].map((n) => ['cg_' + n, { opaque: true, brush: 0.08, grade: 'saturate(0.88) contrast(1.03)' }])), // congee/goods.glb
   zebra_statue_lo: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
 };
 
@@ -197,7 +198,7 @@ function floatGeometry(src, matrix) {
 function prepare(id, gltf) {
   const def = PROP_ASSETS[id] || PACKED[id] || {};
   const parts = [];
-  const matCache = new Map();
+  const matCache = gltf.mats || new Map();
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -309,6 +310,11 @@ function findShelves(parts, size) {
   return out;
 }
 
+/** [{ geo, mat }] of a loaded model (origin at the bottom centre), for things that move on their own. */
+export function assetParts(id) {
+  return ready.get(id)?.parts || null;
+}
+
 /** Shelf heights (m, unscaled model space) of a loaded model, [] if none / not loaded. */
 export function assetShelves(id) {
   return ready.get(id)?.shelves || [];
@@ -355,7 +361,7 @@ export function loadPropAssets(opts = {}) {
   const early = all.filter((id) => !LATE.has(id));
   const late = all.filter((id) => LATE.has(id));
   // the modelled buildings (+ their furniture) come with the boot set
-  const built = loadBuildings((id, scene) => prepare(id, { scene }), base + 'buildings/').catch((e) => console.warn('[props] buildings failed', e?.message || e));
+  const built = loadBuildings((id, scene, mats) => prepare(id, { scene, mats }), base + 'buildings/').catch((e) => console.warn('[props] buildings failed', e?.message || e));
   loading = Promise.all([loadIds(early, base, opts.onProgress), built]).then(() => propAssetsStatus());
   lateLoading = loading.then(() => loadIds(late, base)).then(() => propAssetsStatus());
   return loading;

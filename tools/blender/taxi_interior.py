@@ -113,7 +113,7 @@ class Interior:
         self.seats()
         self.door_cards()
         self.cabin_trim()
-        self.inner_trim()
+        self.edge_trim()
         self.floor_console_pedals()
         self.mirror_visors_belts()
         return self.objs
@@ -889,27 +889,16 @@ class Interior:
         self.objs['dome_light'] = dl
         self.objs['dome_base'] = dlb
         self.anchor['cabinLight'] = (0.0, -0.25, dz - 0.014)
-        # pillar trims (A, B, C) as rounded strips
+        # sill plates and kick panels (taxi_shell.py lines the pillars)
         parts = []
         for side in (1, -1):
-            b_path = [(side * 0.665, -0.205, 0.30), (side * 0.655, -0.20, 0.88), (side * (0.585 + tb.RAIL_OUT), -0.19, 1.26 + tb.RISE)]
-            parts.append(sweep('bpil', resample(np.array(b_path), 10), rrect_profile(0.016, 0.066, 0.007, 3),
-                               normals=np.tile(np.array([-side, 0, 0.0]), (10, 1)), cap=True))
-            c_path = [(side * 0.676, -1.082, 0.80), (side * 0.66, -1.07, 0.90), (side * 0.62, -0.97, 1.10), (side * (0.575 + tb.RAIL_OUT), -0.905, 1.255 + tb.RISE)]
-            parts.append(sweep('cpil', resample(np.array(c_path), 10), rrect_profile(0.025, 0.13, 0.01, 3),
-                               normals=np.tile(np.array([-side, 0, 0.2]), (10, 1)), cap=True))
-            # rear quarter trim beside the bench
-            q = extrude_outline('qtrim', [(-1.05, 0.30), (-1.46, 0.36), (-1.55, 0.95), (-1.10, 0.92)], side * 0.69,
-                                side * 0.70, plane='YZ')
-            parts.append(q)
-            # kick panel + sill scuff plate
             parts.append(box('sill', (0.05, 1.95, 0.045), center=(side * 0.695, -0.13, 0.232), bevel_w=0.008))
             k = extrude_outline('kick', [(0.85, 0.26), (0.97, 0.33), (0.97, 0.60), (0.86, 0.62)], side * 0.70,
                                 side * 0.715, plane='YZ')
             parts.append(k)
-        trim = join(parts, name='pillar_trims')
+        trim = join(parts, name='sill_trims')
         assign_mat(trim, 'plastic_trim')
-        self.objs['pillar_trims'] = trim
+        self.objs['sill_trims'] = trim
         # parcel shelf with speaker grilles
         shelf = extrude_outline('parcel', rounded_rect_2d(-0.66, -1.62, 0.66, -1.36, 0.04, 4), 0.955, 0.968,
                                 plane='XY')
@@ -922,63 +911,6 @@ class Interior:
         sh = join([shelf], name='parcel_shelf')
         assign_mat(sh, 'carpet')
         self.objs['parcel_shelf'] = join([sh] + spk, name='parcel_shelf')
-
-    def inner_trim(self):
-        """Interior skin of the greenhouse: every pillar, the windshield header, the roof rails
-        and the rear header get a trim shell offset 12 mm inside the body sheet (tan plastic on
-        the pillars, headliner cloth where it faces down), so no bare paint shows from the cabin.
-        It follows the window cut-outs exactly and wraps the pinch-weld flanges."""
-        shell = self.E.objs['body']
-        o = duplicate(shell, 'roof_trim')
-        for vg in list(o.vertex_groups):
-            o.vertex_groups.remove(vg)
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-
-        # clean edges: cut along the limits first (deciding per face left saw teeth on the C pillars)
-        for co, no in (((0, -1.50, 0), (0, 1, 0)), ((0, 0.86, 0), (0, 1, 0)), ((0, 0, 0.86), (0, 0, 1))):
-            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
-
-        def keep(f):
-            c = f.calc_center_median()
-            return -1.50 < c.y < 0.86 and abs(c.x) < 0.87 and c.z > 0.86
-
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f)], context='FACES')
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-        bm.normal_update()
-
-        def outward(p):
-            d = Vector((p.x, 0.0, max(p.z - 0.75, 0.0) * 1.4))
-            return d.normalized() if d.length > 1e-6 else Vector((0, 0, 1))
-
-        roofish = {}
-        for f in bm.faces:
-            if f.normal.dot(outward(f.calc_center_median())) < 0:
-                f.normal_flip()
-        bm.normal_update()
-        for f in bm.faces:
-            roofish[f.index] = f.normal.z > 0.8
-        for v in bm.verts:
-            n = v.normal
-            if n.dot(outward(v.co)) < 0:
-                n = -n
-            v.co -= n * 0.012
-        bm.normal_update()
-        for f in bm.faces:  # every face looks into the cabin
-            c = f.calc_center_median()
-            if f.normal.dot(Vector((0.0, min(max(c.y, -1.0), 0.35), 0.95)) - c) < 0:
-                f.normal_flip()
-        idx = [1 if roofish[f.index] else 0 for f in bm.faces]
-        bm.to_mesh(o.data)
-        bm.free()
-        if o.data.has_custom_normals:
-            with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
-                bpy.ops.mesh.customdata_custom_splitnormals_clear()
-        vlib.set_mats(o, ['plastic_trim', 'fabric_headliner'], idx)
-        o.data.shade_smooth()
-        set_sharp_by_angle(o, 40)
-        self.objs['roof_trim'] = o
-        log('inner trim', len(o.data.polygons), 'faces')
 
     # ---------------------------------------------------------------------------------
     def floor_console_pedals(self):

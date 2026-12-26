@@ -448,8 +448,8 @@ void main() {
     vec3 s = (win * w + col) / (1.0 + 4.0 * w);
     col = clamp(s, 0.0, 1.0);
   }
-  // ---- blood in the player's eyes, the lids
-  if (uFace.x > 0.5 || uFace.y > 0.001) col = faceBlood(col, vUv);
+  // ---- blood in the player's eyes
+  if (uFace > 0.5) col = faceBlood(col, vUv);
   // ---- film grain: fine, sharp (one value per screen pixel, new every frame), luminance only,
   //      strongest in the mid-tones; added after sharpening so it is never amplified
   if (uGrain > 0.0) {

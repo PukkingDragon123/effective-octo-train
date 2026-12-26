@@ -109,7 +109,7 @@ const ITEMS = {
   signs_close: { build: () => signsDemo(), view: { dist: 4.2, yaw: 0, h: 1.7, ty: 1.7, tx: -3.2 } },
   garage: { build: () => P.createGarage({}), view: { dist: 9, yaw: 10, h: 1.65, ty: 1.4 } },
   busstop: { build: () => P.createBusStop({ seed: 2 }), view: { dist: 6, yaw: 25, h: 1.6, ty: 1.3 } },
-  noodle: { build: () => P.createNoodleStall({ seed: 3 }), view: { dist: 6, yaw: 20, h: 1.6, ty: 1.1 } },
+  congee: { build: () => P.createCongeeShop({ seed: 3 }), view: { dist: 6, yaw: 20, h: 1.6, ty: 1.1 } },
   bridge: { build: () => P.createBridge({ seed: 4 }), view: { dist: 16, yaw: 70, h: 1.2, ty: -0.5 }, road: 'none', groundY: -4.2 },
   guardrail: {
     build: () => {

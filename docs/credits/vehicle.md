@@ -1,17 +1,20 @@
 # Vehicle asset credits
 
-`public/assets/vehicle/taxi.glb`, `taxi_lod.glb` and `moto.glb` are **original models**,
-built in code by `tools/blender/*.py` (Blender 4.2 LTS, headless), with **one third-party mesh**:
-the seat sculpt below. Their painted, weathered texture atlases (albedo + ORM) are baked by
-`tools/blender/weather.py` from Cycles AO / curvature / cavity bakes of the models themselves,
-procedural noise, and detail sampled from the game's own CC0 photo texture library (below).
-Both vehicles are generic and unbadged: no manufacturer names, logos or badges. The grille
-emblem (an oval ring around a stylised lotus bud) is an original fictional design.
+`public/assets/vehicle/taxi.glb`, `taxi_lod.glb` and `moto.glb` are assembled in headless Blender 4.2 by
+`tools/blender/*.py`. The cabin is our own model; the outside of the car, its engine bay and the motorbike
+start from the licensed models below, reshaped, cleaned of every badge and repainted. Paint, rust and dirt are
+baked by `tools/blender/weather.py` from Cycles AO / curvature bakes, noise and the CC0 photo library.
+Both vehicles are generic and unbadged: no manufacturer names, logos or badges.
 
-## Third-party mesh (CC BY)
+## Third-party models (all CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; changes as listed)
 
 | asset | author | licence | source | how it is used |
 |---|---|---|---|---|
+| "Japanese sedan '86 - Low poly model" | Daniel Zhabotinsky | CC BY 4.0 | https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a | body panels, doors, bumpers, engine bay, trim and lamp sheets: subdivided, warped to our cabin and glass, panels given thickness, sunroof closed, badges, plates, wheels, seats removed, new livery |
+| "Simple Car Wheel" | Ueezard | CC BY 4.0 | https://sketchfab.com/3d-models/44a23b056d294a1bb4ae721920a0ab0f | steel rims and tyres: simplified, darkened, brake drum added |
+| "Car Battery" | amt16 | CC BY 4.0 | https://sketchfab.com/3d-models/5b60936580ab43eb9f0a21164a2ac40e | engine bay: simplified |
+| "Car radiator" | flow3d | CC BY 4.0 | https://sketchfab.com/3d-models/7694147996f54ee28d58d81566440b8e | engine bay: simplified |
+| "Old motorcycle" | Silversem | CC BY 4.0 | https://sketchfab.com/3d-models/b0d453e026b24d8496b14a2fa046f457 | `moto.glb`: simplified, tank emblem removed, paint aged, lamp lens replaced |
 | "Front Car Seats" | D0uble_Zer0 | CC BY 4.0 | https://sketchfab.com/3d-models/b9ac688d07e94f41bdb3e0de4a434c48 | geometry only, in `tools/blender/assets/seat_front.glb` and `taxi.glb`: scaled, sagged, creased, simplified; front seats and (cut and widened) the rear bench. Original textures not used. Welt cords, stitching, bead cover and vinyl are ours |
 
 ## Cabin surface scans (CC0, shipped as `public/assets/vehicle/cabin_*.jpg`)
@@ -24,12 +27,6 @@ Repacked per file as normal (RG) + albedo contrast (B); all ambientCG, CC0 1.0.
 | `cabin_plastic.jpg` | Plastic012A, https://ambientcg.com/a/Plastic012A |
 | `cabin_cloth.jpg` | Fabric086, https://ambientcg.com/a/Fabric086 |
 | `cabin_carpet.jpg` | Carpet012, https://ambientcg.com/a/Carpet012 |
-
-## Notes
-
-Free-model check for the car itself (owner's allowance): Poly Haven has no 1990s sedan (only a covered car),
-OpenGameArt only offers low-poly / PSX car packs, and Sketchfab downloads need a login. None met
-the quality bar, so the car body is our own model.
 
 ## Look-only references (proportions, details; never shipped)
 
@@ -57,14 +54,23 @@ The atlas painter samples these library textures (`public/assets/textures/`, bui
 | `vehicle/taxi_paint_yellow`, `vehicle/taxi_paint_green` | ambientCG Scratches001, Scratches004, SurfaceImperfections006, Leaking004, Rust004 | body paint streaks, scratches, water spots, sill rust |
 | `built/rust` | Poly Haven rust_coarse_01, ambientCG Rust004 | rust bleed at seams / arches, chip cores, pitted chrome |
 | `ground/soil` | Poly Haven red_laterite_soil_stones, forest_ground_04 | road grime and mud low on the body |
+| `tools/blender/assets/wear_scans.jpg` | ambientCG PaintedMetal006 (peeled paint), Scratches004, SurfaceImperfections013 | peeling, scratches and smears on taxi and motorbike paint |
 | `vehicle/dash_plastic` | ambientCG Plastic012A, Scratches001 | dash / trim plastic grain |
 | `vehicle/fabric_seat` | ambientCG Fabric012 | woven seat fabric |
-| `vehicle/leather_seat` | Poly Haven brown_leather | motorbike seat vinyl grain |
 | `vehicle/headliner` | ambientCG Fabric062 | headliner cloth and water stains |
 | `vehicle/carpet` | Poly Haven dirty_carpet | floor carpet, parcel shelf |
+
+## Dashboard symbols
+
+The tell-tale lenses are cut from Font Awesome Free 6.5 icons (Fonticons, Inc., CC BY 4.0,
+https://fontawesome.com/license/free), kept in `tools/blender/assets/lamp_icons/`; extruded shapes, no other change.
 
 ## Fonts
 
 The raised "TAXI-METER" letters on the roof sign are geometry generated from Blender's built-in
 font (Bfont, DejaVu Sans, Bitstream Vera licence: free use and modification, including
 embedding as outlines).
+
+## Blood on the glass, seats and dash
+
+Scans listed under "Blood" in `textures.md` (Attinger et al. 2018, CC BY 4.0; public domain hand impressions; CC0 strokes). The liquid itself is simulated in `src/render/BloodSim.js`.

@@ -196,8 +196,8 @@ export const RIDE_SOMCHAI = {
         if: { memories: ['m_noodle'] },
         trigger: { type: 'progress', at: 0.62 },
         lines: [
-          P('หิวเส้นเล็กน้ำตกร้านป้าเล็กจัง', "What I wouldn't give for a bowl of Lek's thin noodles.", { emotion: 'smile' }),
-          P('ไม่ใส่ถั่วงอกนะ... จำไว้', 'No bean sprouts... remember that.', { emotion: 'smile' }),
+          P('หิวโจ๊กร้านป้าเล็กจัง', "What I wouldn't give for a bowl of Lek's congee.", { emotion: 'smile' }),
+          P('ไม่ใส่ขิงนะ... จำไว้', 'No ginger... remember that.', { emotion: 'smile' }),
         ],
       },
       {

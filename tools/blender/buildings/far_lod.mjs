@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 const [src, dst, lib] = process.argv.slice(2);
 const { MeshoptSimplifier: M } = await import(pathToFileURL(lib).href);
 await M.ready;
-const ERR = { spirit_thai: 0.006, spirit_twin: 0.006, spirit_chinese: 0.006, sala1: 0.01, sala2: 0.01, busstop: 0.01, noodle: 0.01, village: 0.01 };
+const ERR = { spirit_thai: 0.006, spirit_twin: 0.006, spirit_chinese: 0.006, sala1: 0.01, sala2: 0.01, busstop: 0.01, congee: 0.01, village: 0.01 };
 const SKIP = new Set(['stool']);
 const b = readFileSync(src), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n).toString('utf8'));
 const bin = b.subarray(20 + n + 8);

@@ -125,7 +125,7 @@ export default async function ({ engine, cameraRig, params }) {
   }
   // blood pool on the floor + a dripping point + a tree-line silhouette flat behind everything
   {
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0).rotateX(-Math.PI / 2), bloodDecalMaterial({ seed: 0.42, smear: 0.5 }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0).rotateX(-Math.PI / 2), bloodDecalMaterial({ tile: 'pool' }));
     pool.position.set(-0.4, 0.012, -2.6);
     scene.add(pool);
     particles.emit('blood', { position: new THREE.Vector3(-0.4, 1.6, -2.8), count: 5, radius: 0.02, height: 1.6, groundY: 0.01 });

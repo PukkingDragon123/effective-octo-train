@@ -129,3 +129,22 @@ no Garuda, nothing copied from a real note or coin. Text is set in the game font
 
 The garage's shop goods are the Poly Haven models listed above (`oil_tin`, `plastic_jerrycan`, `metal_jerrycan`,
 `lightbulb_01`, `worn_metal_rack`, `can_rusted`).
+
+## Congee shop (`public/assets/props/congee/goods.glb`, `src/props/congee/`)
+
+Reduced, set to real size and packed into one atlas by `tools/blender/congee_goods.py`. The shop itself is modelled in
+`tools/blender/buildings/congee.py` with the shared CC0 photo materials.
+
+| Used for | Source | Author | Licence |
+|---|---|---|---|
+| Spoons | [Old spoon](https://sketchfab.com/3d-models/e55af322cf8f43fa9b4fb2b368bafd0f) | SusanKing | CC BY 4.0 |
+| Ginger | [[3D-Scan] Ginger Root](https://sketchfab.com/3d-models/a5923998c60547c7a7887f11f2f2088d) | insomnia333 | CC BY 4.0 |
+| Eggs | [boiled egg](https://sketchfab.com/3d-models/a1c8580cc4ed4966abfb47d195c33d95) | xiezhong | CC BY 4.0 |
+| Pepper shakers | [Salt And Pepper Shakers](https://sketchfab.com/3d-models/5f2adebdda754e40915d1330a61fa70c) | Yanez Designs | CC BY 4.0 |
+| Fan | [Old table Fan](https://sketchfab.com/3d-models/0815782d15ae4ecab62469100311956b) | CHAMOD | CC BY 4.0 |
+| Washing-up tubs | [CC0 - Plastic Wash Basin 2](https://sketchfab.com/3d-models/1524f04f2d8147d7a63d36bfee1c5458) | plaggy | CC0 (CC BY 4.0 on the page) |
+| Porridge surface | [photo 7276a1eafd](https://wordpress.org/photos/photo/7276a1eafd/) | WordPress Photo Directory | CC0 |
+| Crullers | [photo 739642d3c8](https://wordpress.org/photos/photo/739642d3c8/) | WordPress Photo Directory | CC0 |
+| Egg yolk | [photo 809685e758](https://wordpress.org/photos/photo/809685e758/) | WordPress Photo Directory | CC0 |
+
+The player's eyelids (`public/assets/ui/eyelids.webp`) are our own render of a modelled lid (`tools/blender/eyelids.py`).

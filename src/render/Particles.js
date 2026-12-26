@@ -293,7 +293,7 @@ const TYPES = {
   blood: {
     // burst (opts.burst / handle.burst()): droplets + spray thrown along opts.direction with gravity,
     // splatting on groundY. Continuous: thick drips falling from the point (radius = spread).
-    count: 70, radius: 0.06, height: 2.0, blending: NORMAL, mode: STREAK, minPx: 1.1, color: 0x8a0a12, streak: 0.03, burstLife: 2.2, gore: true,
+    count: 70, radius: 0.06, height: 2.0, blending: NORMAL, mode: STREAK, minPx: 1.1, color: 0x5e060a, streak: 0.03, burstLife: 2.2, gore: true,
     body: /* glsl */ `
       if (uBurst > 0.5) {
         float life = 0.45 + aSeed2.x * 1.0;
@@ -307,10 +307,7 @@ const TYPES = {
         vel = v0 + g * age;
         size = 0.004 + aSeed2.z * aSeed2.z * 0.014;
         if (wp.y < uGround) {
-          // landed: a flat drop on the ground that fades
-          wp.y = uGround + 0.004;
-          vel = vec3(0.001, 0.0, 0.0);
-          size *= 1.6;
+          alive = 0.0; // landed: from here on it is a scanned stain (BloodFX)
         }
         misc.x = clamp((life + 0.6 - age) / 0.6, 0.0, 1.0);
       } else {

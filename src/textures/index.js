@@ -3,7 +3,7 @@
 //   tex(key, {repeat, size})   photobashed texture when loaded (public/assets/textures), else the
 //                              cached procedural DataTexture (lazy: generated on first use)
 //   signTex(kind, opts)        Thai signage / printed matter / packaging (photobashed variants + canvas)
-//   decalTex(kind, opts)       RGBA decals: stickers, posters, paper bits, blood_* (gore-setting aware)
+//   decalTex(kind, opts)       RGBA decals: stickers, posters, paper bits
 //   canvasTexture(w,h,draw,opts), fontsReady(), FONTS
 //   FOLIAGE_ATLAS, WORLD_FOLIAGE, FLOWER_ATLAS, ROAD_MARKINGS   uv layouts of the atlas textures
 //   preloadTextures(keys, onProgress, opts)   async warm-up: photo manifest + photo files, procedural
@@ -68,14 +68,8 @@ for (const [kind, e] of Object.entries(PRINTED_CATALOGUE)) {
   };
 }
 
-/** Decal kinds (decalTex): blood_* (variants 0..n, auto 'reduced' twin) + printed kinds flagged decal. */
-export const DECAL_KINDS = {
-  blood_pool: { variants: [0, 1, 2], size: [1.2, 1.2] },
-  blood_smear: { variants: [0, 1], size: [0.6, 0.6] },
-  blood_spatter: { variants: [0, 1, 2], size: [0.8, 0.8] },
-  blood_handprint: { variants: [0, 1], size: [0.24, 0.24] },
-  blood_drip: { variants: [0, 1, 2], size: [0.3, 0.6], tileU: true },
-};
+/** Decal kinds (decalTex): printed kinds flagged decal. */
+export const DECAL_KINDS = {};
 for (const [kind, e] of Object.entries(PRINTED_CATALOGUE)) if (e.decal) DECAL_KINDS[kind] = { variants: e.variants, size: e.size, printed: true };
 
 const cache = new Map();
@@ -592,72 +586,21 @@ function photoPrinted(section, pk, kind, opts) {
 
 /**
  * RGBA decal texture (alpha-blend or alphaTest it on a quad / projected decal).
- * kind: 'blood_pool' | 'blood_smear' | 'blood_spatter' | 'blood_handprint' | 'blood_drip' (opts.variant 0..n),
- *       or any printed kind with decal:true in PRINTED_CATALOGUE ('poster', 'sticker', 'newspaper', 'receipt',
+ * kind: any printed kind with decal:true in PRINTED_CATALOGUE ('poster', 'sticker', 'newspaper', 'receipt',
  *       'snack_bag', 'joss_paper', 'offering_label', 'fare_chart', 'lottery') with opts.variant.
- * blood_*: when settings.gore === 'reduced' the darker, sparser twin is returned (opts.gore overrides).
- * userData: { kind, variant, aspect, size:[w,h] metres, alpha:true, gore? }. blood_drip tiles in u.
+ * Blood is not here: render/Blood.js bloodDecalMaterial (scans).
+ * userData: { kind, variant, aspect, size:[w,h] metres, alpha:true }.
  */
 export function decalTex(kind, opts = {}) {
   const def = DECAL_KINDS[kind];
   const variant = String(opts.variant ?? (def ? def.variants[0] : 0));
-  const blood = kind.startsWith('blood_');
-  const reduced = blood && (opts.gore ?? settings.get('gore')) === 'reduced';
-  const key = 'decal:' + kind + ':' + variant + (reduced ? ':reduced' : '');
+  const key = 'decal:' + kind + ':' + variant;
   if (cache.has(key)) return cache.get(key);
-  let t;
-  if (blood) {
-    const pk = kind + ':' + variant + (reduced ? ':reduced' : '');
-    const make = () => bloodFallback(kind, Number(variant) || 0, reduced);
-    t = photoOrPending('decals', pk, make);
-    if (!t) {
-      t = placeholderTexture();
-      fillWhenReady('decals', pk, t, make);
-    }
-    const size = def ? def.size : [0.5, 0.5];
-    const e = photoEntry('decals', pk);
-    t.userData = { ...(t.userData || {}), kind, variant, aspect: e ? e.aspect : size[0] / size[1], size, alpha: true, gore: reduced ? 'reduced' : 'full' };
-    if (kind === 'blood_drip' && t.wrapS !== THREE.RepeatWrapping) {
-      t.wrapS = THREE.RepeatWrapping;
-      t.needsUpdate = true;
-    }
-  } else {
-    const cat = PRINTED_CATALOGUE[kind];
-    const v = cat && cat.variants.includes(variant) ? variant : cat ? cat.variants[0] : null;
-    t = v != null ? photoPrinted('printed', kind + ':' + v, kind, opts) : drawSign(kind, { variant });
-    t.userData = { ...t.userData, alpha: true };
-  }
+  const cat = PRINTED_CATALOGUE[kind];
+  const v = cat && cat.variants.includes(variant) ? variant : cat ? cat.variants[0] : null;
+  const t = v != null ? photoPrinted('printed', kind + ':' + v, kind, opts) : drawSign(kind, { variant });
+  t.userData = { ...t.userData, alpha: true };
   t.name = key;
   cache.set(key, t);
   return t;
-}
-
-/** Procedural stand-in for blood decals (until / unless the photobashed file loads). */
-function bloodFallback(kind, variant, reduced) {
-  const drip = kind === 'blood_drip';
-  return canvasTexture(drip ? 128 : 256, 256, (g, w, h) => {
-    let seed = (variant + 1) * 9301 + kind.length * 49297;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = reduced ? '#2a0606' : '#4a0808';
-    if (drip) {
-      g.fillRect(0, 0, w, 10);
-      for (let i = 0; i < 7; i++) {
-        const x = rnd() * w, len = h * (0.2 + rnd() * 0.7), r = 2 + rnd() * 3;
-        g.fillRect(x - r / 2, 0, r, len);
-        g.beginPath();
-        g.arc(x, len, r * 1.4, 0, Math.PI * 2);
-        g.fill();
-      }
-      return;
-    }
-    const n = kind === 'blood_spatter' ? 60 : kind === 'blood_pool' ? 9 : 14;
-    for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2, d = rnd() * (kind === 'blood_pool' ? 50 : 100);
-      const r = kind === 'blood_spatter' ? 2 + rnd() * 6 : 14 + rnd() * 30;
-      g.beginPath();
-      g.ellipse(w / 2 + Math.cos(a) * d, h / 2 + Math.sin(a) * d, r, r * (0.6 + rnd() * 0.4), a, 0, Math.PI * 2);
-      g.fill();
-    }
-  }, { wrap: THREE.ClampToEdgeWrapping });
 }

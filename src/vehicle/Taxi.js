@@ -23,7 +23,7 @@ import { CarPhysics, CAR, setPhysicsWetness } from './CarPhysics.js';
 import { TaxiControls, STATIONS } from './TaxiControls.js';
 import { DIM } from './TaxiBody.js';
 import { getVehicleAssets } from './VehicleAssets.js';
-import { buildTaxiFromGLB } from './TaxiGLB.js';
+import { buildTaxiFromGLB, buildTaxiLOD } from './TaxiGLB.js';
 import { collectRefs, mergeStaticMeshes, DetailCuller, measureRimRadius } from './optimize.js';
 import { Garland, AmuletCluster, GARLAND_UNIFORMS } from './Garland.js';
 import { TaxiBlood } from './Blood.js';
@@ -140,6 +140,8 @@ export class Taxi {
     }
     this.bodyInner.add(ext.shell);
     for (const w of ext.wheels) this.chassis.add(w.pivot);
+    this.far = ext.glb && assets.taxiFar ? buildTaxiLOD(assets.taxiFar, ext) : null;
+    if (this.far) this.bodyInner.add(this.far);
     this.interior = int.group;
     this.parts = int.parts;
     this.bodyInner.add(this.interior);
@@ -903,6 +905,11 @@ export class Taxi {
   _preRender(renderer, scene, camera, dt) {
     // skip when far away from the camera
     const d = _v.copy(this.root.position).distanceTo(camera.position);
+    if (this.far && (this.far.visible ? d < 25 : d > 27)) {
+      const far = (this.far.visible = !this.far.visible);
+      this.ext.shell.visible = !far;
+      for (const w of this.ext.wheels) w.pivot.visible = !far;
+    }
     // pedals, needles, cranks, levers, the key: invisible from outside beyond a few metres
     if (this._detailCull) this._detailCull.set(d > 3.5 && !this.isCameraInside());
     if (d < 14) this.mirrors.update(renderer, scene, camera, cameraRig, engine.frame);

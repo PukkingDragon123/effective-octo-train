@@ -181,7 +181,7 @@ export class Hand {
       o.quaternion.slerpQuaternions(N.q0, _q, k);
       // the light stands behind it: the paper glows, and the elephant is there or it is not
       _v.set(0.02, 0.05, -0.6).applyQuaternion(cam.quaternion).add(cam.position);
-      LAMP.value.set(_v.x, _v.y, _v.z, 0.5 * this._lit() * smoothstep(0.5, 1, N.k));
+      LAMP.value.set(_v.x, _v.y, _v.z, this._lit() * smoothstep(0.5, 1, N.k));
     } else {
       const k = clamp(N.t / 0.4, 0, 1), s = smoothstep(0, 1, k);
       const to = N.to === 'wallet' ? W.localToWorld(_w.set(0, 0.012, 0)) : _w.copy(N.dest);
@@ -203,7 +203,7 @@ export class Hand {
     W.updateWorldMatrix(true, false);
     o.updateWorldMatrix(true, false);
     W.worldToLocal(o.localToWorld(E.pos.set(NOTE_W * 0.5, -NOTE_H * 0.72, -0.002)));
-    W.worldToLocal(o.localToWorld(E.along.set(NOTE_W * 0.5 - 0.03, -NOTE_H * 0.72 + 0.095, -0.012))).sub(E.pos).normalize();
+    W.worldToLocal(o.localToWorld(E.along.set(NOTE_W * 0.5 - 0.03, -NOTE_H * 0.72 + 0.095, -0.05))).sub(E.pos).normalize();
     this.corner.position.copy(E.pos);
   }
   _pose(o, f, u, r, pitch, yaw, roll) {

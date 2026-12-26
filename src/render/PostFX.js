@@ -89,13 +89,12 @@ class PostFX {
      *   exposure, bloom, grain, sharpen, saturation, contrast, tint (Color multiply).
      *   (painterly, chroma, vignette: accepted, no effect — those filters are removed.)
      * Absolute: temperature (added), letterbox 0..1, fade 0..1 + fadeColor, horror 0..1, amulet 0..1,
-     *   blur 0..1, distortion 0..1, lid 0..1 (eyelids shut); blood in the eyes: bloodSplash().
+     *   blur 0..1, distortion 0..1; blood in the eyes: bloodSplash().
      */
     this.params = {
       exposure: 1, painterly: 1, bloom: 1, grain: 1, vignette: 1, chroma: 1, sharpen: 1,
       saturation: 1, contrast: 1, temperature: 0, tint: new THREE.Color(1, 1, 1),
       letterbox: 0, fade: 0, fadeColor: new THREE.Color(0, 0, 0), horror: 0, amulet: 0, blur: 0, distortion: 0,
-      lid: 0,
     };
     /** Glass materials sample these (screen-space refraction of the opaque scene). */
     this.glassUniforms = {
@@ -673,7 +672,7 @@ class PostFX {
     ou.uFade.value = P.fade;
     ou.uFadeColor.value.copy(P.fadeColor).convertLinearToSRGB();
     ou.uLetterbox.value = P.letterbox;
-    faceBlood.update(renderer, dt, P.lid);
+    faceBlood.update(renderer, dt);
     this._pass(renderer, this._msaa > 0 ? this.matOutput : this.matOutputFxaa, null);
     if (this.debugView) {
       const tex = { shafts: this.shaftA?.texture, bloom: this.bloomUp[0]?.texture, scene: this.sceneRT.texture, grade: this.gradeRT.texture }[this.debugView];

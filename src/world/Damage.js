@@ -117,6 +117,7 @@ export class Damage {
       ix.needsUpdate = true;
     }
     pa.needsUpdate = true;
+    if (g.attributes.normal && !g.attributes.normal.array.length) g.deleteAttribute('normal'); // let go after the upload (render/slimGeometry.js): make new ones
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }

@@ -1070,6 +1070,8 @@ MAT_DEFS = {
     'sign_panel': dict(color=(0.93, 0.92, 0.86), rough=0.35, metal=0.0, atlas='ext_parts', emit=(0.0, 0.0, 0.0)),
     'sign_text': dict(color=(0.62, 0.04, 0.03), rough=0.4, metal=0.0, atlas='ext_parts'),
     'paint_black': dict(color=(0.02, 0.02, 0.022), rough=0.45, metal=0.0, atlas='ext_parts'),
+    'trim': dict(color=(0.1, 0.1, 0.1), rough=0.6, metal=0.0, atlas=None),      # licensed sheets, own uvs (taxi_shell.py)
+    'lamp': dict(color=(0.6, 0.3, 0.2), rough=0.15, metal=0.0, atlas=None),
     # motorbike extras
     'paint_moto': dict(color=(0.32, 0.05, 0.05), rough=0.5, metal=0.0, atlas='moto'),
 }
@@ -1161,20 +1163,29 @@ def ensure_uv(ob, name='UVMap'):
     me.uv_layers.active = me.uv_layers[0]
 
 
-def atlas_unwrap(objs, atlas, margin=0.004, angle=66, island_margin=0.006):
+def atlas_unwrap(objs, atlas, margin=0.004, angle=66, island_margin=0.006, dense=False):
     """Smart-project + pack every face whose material belongs to `atlas`, across objs."""
     objs = [o for o in objs if o.type == 'MESH' and len(o.data.polygons)]
-    use = []
+    use, other = [], {}
     for o in objs:
         ensure_uv(o)
         mats = [m['atlas'] if (m and 'atlas' in m) else '' for m in o.data.materials]
         sel = np.array([mats[p.material_index] == atlas if p.material_index < len(mats) else False
                         for p in o.data.polygons], bool)
         if sel.any():
+            # faces that merely share all their corners with selected ones must keep their own uvs
+            uv = np.empty(len(o.data.loops) * 2, np.float32)
+            o.data.uv_layers.active.data.foreach_get('uv', uv)
+            tot = np.empty(len(o.data.polygons), np.int64)
+            o.data.polygons.foreach_get('loop_total', tot)
+            other[o.name] = (np.repeat(~sel, tot), uv.reshape(-1, 2))
+            for part in (o.data.vertices, o.data.edges):
+                part.foreach_set('select', np.zeros(len(part), bool))
             o.data.polygons.foreach_set('select', sel)
             use.append(o)
     if not use:
         return []
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
     _select_only(use)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_mode(type='FACE')
@@ -1186,7 +1197,105 @@ def atlas_unwrap(objs, atlas, margin=0.004, angle=66, island_margin=0.006):
     bpy.ops.uv.pack_islands(udim_source='CLOSEST_UDIM', rotate=True, rotate_method='ANY', margin_method='FRACTION',
                             margin=margin, shape_method='CONCAVE')
     bpy.ops.object.mode_set(mode='OBJECT')
+    for o in use:
+        k, old = other[o.name]
+        uv = np.empty(len(k) * 2, np.float32)
+        o.data.uv_layers.active.data.foreach_get('uv', uv)
+        uv = uv.reshape(-1, 2)
+        uv[k] = old[k]
+        o.data.uv_layers.active.data.foreach_set('uv', uv.reshape(-1))
+    if dense:
+        dense_pack(use, atlas)
     return use
+
+
+def dense_pack(objs, atlas, G=512):
+    """Re-pack an atlas of many small strips beside a few big sheets (Blender's packer leaves such a mix ~85% empty):
+    largest island first, each into the first free spot of a G x G occupancy grid, holes of ring shapes included."""
+    from bpy_extras import mesh_utils
+    isl, scale = [], 0.0
+    data = []
+    for o in objs:
+        me = o.data
+        mats = [bool(m) and m.get('atlas') == atlas for m in me.materials]
+        uv = np.empty(len(me.loops) * 2)
+        me.uv_layers.active.data.foreach_get('uv', uv)
+        uv = uv.reshape(-1, 2)
+        data.append(uv)
+        for f in mesh_utils.mesh_linked_uv_islands(me):
+            f = [i for i in f if mats[me.polygons[i].material_index]]
+            if not f:
+                continue
+            lp = [list(me.polygons[i].loop_indices) for i in f]
+            tri = np.array([(q[0], q[k], q[k + 1]) for q in lp for k in range(1, len(q) - 1)])
+            allp = np.unique(np.concatenate(lp))
+            q = uv[allp]
+            best = min((np.prod(np.ptp(q @ np.array([[c, s_], [-s_, c]]), axis=0) + 1e-4), a) for a in np.radians(np.arange(0, 90, 3))
+                       for c, s_ in ((math.cos(a), math.sin(a)),))[1]
+            c, s_ = math.cos(best), math.sin(best)
+            q = (uv[allp] @ np.array([[c, s_], [-s_, c]]))
+            if np.ptp(q[:, 1]) > np.ptp(q[:, 0]):
+                q = np.stack([-q[:, 1], q[:, 0]], 1)
+            q -= q.min(0)
+            look = np.empty(len(uv), np.int64)
+            look[allp] = np.arange(len(allp))
+            isl.append([len(data) - 1, allp, q, look[tri]])
+    area = lambda q, t: np.abs(np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]])).sum() / 2
+    tot = sum(area(q, t) for _, _, q, t in isl)
+    isl.sort(key=lambda i: -np.prod(np.ptp(i[2], axis=0) + 0.004))
+
+    def mask(q, t, k):
+        p = q * k * G
+        w, h = (np.ceil(p.max(0)).astype(int) + 3)
+        m = np.zeros((h, w), bool)
+        for a, b, c in p[t]:
+            n = int(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) * 1.6) + 1
+            i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+            ok = i + j <= n
+            i, j = i[ok] / n, j[ok] / n
+            x = a + np.outer(i, b - a) + np.outer(j, c - a)
+            m[x[:, 1].astype(int) + 1, x[:, 0].astype(int) + 1] = True
+        d = m.copy()
+        d[1:] |= m[:-1]
+        d[:-1] |= m[1:]
+        m = d.copy()
+        d[:, 1:] |= m[:, :-1]
+        d[:, :-1] |= m[:, 1:]
+        return d
+    for fill in (0.50, 0.42, 0.35, 0.29, 0.23, 0.18):
+        k = math.sqrt(fill / tot)
+        occ = np.zeros((G, G), bool)
+        place = []
+        for _, _, q, t in isl:
+            m = mask(q, t, k)
+            h, w = m.shape
+            pos = None
+            for turn in (0, 1):
+                mm = m if not turn else m.T
+                h, w = mm.shape
+                if h > G or w > G:
+                    continue
+                hit = np.fft.irfft2(np.fft.rfft2(occ, (2 * G, 2 * G)) * np.fft.rfft2(mm[::-1, ::-1], (2 * G, 2 * G)), (2 * G, 2 * G))
+                free = hit[h - 1:G, w - 1:G] < 0.5
+                if free.any():
+                    y, x = np.unravel_index(np.argmax(free), free.shape)
+                    pos = (turn, x, y)
+                    occ[y:y + h, x:x + w] |= mm
+                    break
+            if pos is None:
+                break
+            place.append(pos)
+        if len(place) == len(isl):
+            break
+    else:
+        log('!! dense pack failed, kept the old layout of', atlas)
+        return
+    for (oi, lp, q, _), (turn, x, y) in zip(isl, place):
+        p = q * k * G + 1
+        data[oi][lp] = (np.stack([p[:, 1], p[:, 0]], 1) if turn else p) / G + np.array([x, y]) / G
+    for o, uv in zip(objs, data):
+        o.data.uv_layers.active.data.foreach_set('uv', uv.astype(np.float32).ravel())
+    log('dense pack', atlas, len(isl), 'islands, filled', round(fill, 2))
 
 
 def planar_uv(ob, axis_u, axis_v, origin=None):
@@ -1403,7 +1512,7 @@ def set_pivot_props(ob, axis_blender, rng_deg=None, kind='hinge', note=None):
 # ---------------------------------------------------------------------------------------
 # export + GLB post-processing (inject mask atlases as occlusion textures)
 # ---------------------------------------------------------------------------------------
-def export_glb(path, objs):
+def export_glb(path, objs, colors=False):
     _select_only(objs)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.export_scene.gltf(
@@ -1411,7 +1520,7 @@ def export_glb(path, objs):
         export_texcoords=True, export_normals=True, export_tangents=False, export_materials='EXPORT',
         export_image_format='NONE', export_extras=True, export_cameras=False, export_lights=False,
         export_animations=False, export_skins=False, export_morph=False, export_attributes=False,
-        export_vertex_color='NONE' if bpy.app.version >= (4, 2, 0) else None,
+        export_vertex_color='ACTIVE' if colors else 'NONE',
     ) if bpy.app.version >= (4, 2, 0) else bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_materials='EXPORT', export_image_format='NONE', export_extras=True)

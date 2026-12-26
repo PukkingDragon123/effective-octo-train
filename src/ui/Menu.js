@@ -1,6 +1,22 @@
 // Main menu (over the live cinematic) and the pause menu.
 import { h, enter, leave, clockString, parseClock, thaiHourWords, thaiDigits } from './dom.js';
 import { screen, titleLockup, menuItem, corners } from './common.js';
+import { settings } from '../core/Settings.js';
+
+/** Once, before the first game: what is in it, and a way to turn the blood down. */
+async function contentNote(ui) {
+  const KEY = 'dlbih.contentNote.v1';
+  try {
+    if (localStorage.getItem(KEY)) return;
+    localStorage.setItem(KEY, '1');
+  } catch (e) { /* private window: ask every time */ }
+  const full = await ui.confirm({
+    th: 'เกมนี้มีเลือด บาดแผล อุบัติเหตุรถชน และฉากตกใจกะทันหัน', en: 'This game has blood, wounds, a car crash and sudden scares.',
+    subTh: 'เปลี่ยนได้ทุกเมื่อในหน้าตั้งค่า', subEn: 'You can change this in Settings at any time.',
+    yes: { th: 'เล่นแบบเต็ม', en: 'Full blood' }, no: { th: 'ลดเลือดลง', en: 'Less blood' },
+  });
+  settings.set('gore', full ? 'full' : 'reduced');
+}
 
 export class MainMenu {
   constructor(ui) {
@@ -21,7 +37,7 @@ export class MainMenu {
     const items = [];
     if (can) items.push(menuItem(nav, { en: 'Continue', th: 'เล่นต่อ', onSelect: call(handlers.onResume) }));
     items.push(
-      menuItem(nav, { en: 'New Game', th: 'เริ่มใหม่', onSelect: call(handlers.onNew) }),
+      menuItem(nav, { en: 'New Game', th: 'เริ่มใหม่', onSelect: () => contentNote(ui).then(call(handlers.onNew)) }),
       menuItem(nav, { en: 'Settings', th: 'ตั้งค่า', onSelect: call(handlers.onSettings, () => ui.showSettings()) }),
       menuItem(nav, { en: 'Credits', th: 'ผู้สร้าง', onSelect: call(handlers.onCredits, () => ui.showCredits()) }),
     );

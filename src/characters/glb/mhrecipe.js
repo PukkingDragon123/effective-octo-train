@@ -13,7 +13,7 @@ import { mix } from './color.js';
 // outfit type -> cut garments of the pack (tools/blender/humans/garments.py). w: weave (FABRICS layer) of top / bottom,
 // p: [print (PRINTS layer), repeats per metre, strength (2 = tinted with the cloth colour)], k: wear, shine top, shine bottom, grime
 const WEAVE = { jersey: 0, poplin: 1, linen: 2, denim: 3, twill: 4, satin: 5 };
-const SARONG = [0, 1.9, 0.92], CHECK = [1, 2.6, 0.85], FLORAL = [2, 2.4, 2], GINGHAM = [3, 3.2, 2];
+const SARONG = [0, 1.9, 0.92], CHECK = [1, 2.6, 0.85], FLORAL = [2, 2.4, 2], GINGHAM = [3, 3.2, 0.6];
 const CUTS = {
   'tshirt-pants': (l) => ({ g: ['polo', 'trousers'], w: ['jersey', 'twill'], k: [0.35 + 0.3 * l.old, 0, 0.1, 0.35] }),
   'tshirt-shorts': () => ({ g: ['polo', 'shorts'], w: ['jersey', 'twill'], k: [0.45, 0, 0, 0.4] }),
@@ -23,17 +23,16 @@ const CUTS = {
   dress: (l) => ({ g: [l.outfit.sleeve === 'long' ? 'shirtLT' : 'shirtT', 'gown'], w: ['linen', 'linen'], k: [0.25, 0, 0, l.ghost ? 0.75 : 0.15] }),
   shroud: () => ({ g: ['shirtLT', 'gown'], w: ['linen', 'linen'], k: [0.4, 0, 0, 0.9] }),
   'monk-robe': () => ({ g: ['robe', 'sarong'], w: ['linen', 'linen'], k: [0.3, 0, 0, 0.15] }),
-  sabai: () => ({ g: ['sabai', 'sarong'], w: ['satin', 'satin'], p: [null, SARONG], k: [0.05, 0.75, 0.5, 0.05] }),
-  'market-vendor': (l) => ({ g: ['shirtS', 'sarong'], w: ['poplin', 'poplin'], p: [l.seed % 3 ? FLORAL : null, SARONG], k: [0.35, 0.05, 0, 0.35] }),
+  sabai: () => ({ g: ['sabai', 'sarong'], w: ['satin', 'satin'], p: [null, FLORAL], k: [0.05, 0.75, 0.5, 0.05] }),
+  'market-vendor': (l) => ({ g: ['shirtS', 'sarong'], w: ['poplin', 'poplin'], p: [l.seed % 3 ? FLORAL : null, l.seed % 2 ? CHECK : SARONG], k: [0.35, 0.05, 0, 0.35] }),
   'old-woman-sarong': (l) => ({ g: ['shirtS', 'sarong'], w: ['poplin', 'poplin'], p: [l.seed % 2 ? FLORAL : null, SARONG], k: [0.5, 0, 0, 0.3] }),
   'tank-sarong': () => ({ g: ['tank', 'sarong'], w: ['jersey', 'poplin'], p: [null, CHECK], k: [0.45, 0, 0, 0.5] }),
   'tank-pants': (l) => ({ g: [l.age >= 60 ? 'shirtS' : 'tank', 'trousers'], w: [l.age >= 60 ? 'poplin' : 'jersey', 'twill'], k: [0.55, 0, 0.1, 0.6] }),
   'hoodie-jeans': () => ({ g: ['shirtL', 'trousers'], w: ['twill', 'denim'], k: [0.4, 0, 0, 0.3] }),
-  farmer: () => ({ g: ['shirtL', 'trousers'], w: ['linen', 'linen'], k: [0.7, 0, 0, 0.75] }),
+  farmer: () => ({ g: ['shirtL', 'trousers'], w: ['linen', 'linen'], p: [GINGHAM, null], k: [0.7, 0, 0, 0.75] }),
   singer: () => ({ g: ['shirtLT', 'trousers'], w: ['satin', 'twill'], k: [0.05, 0.9, 0.3, 0.05] }),
 };
 const TUCKED = new Set(['shirtT', 'shirtLT', 'tank', 'robe', 'sabai']);
-export { GINGHAM };
 
 /** the garments of a look: proxy keys, whether the top is tucked in, and the shader values (Humanoid) */
 export function garmentsOf(look) {
@@ -180,14 +179,14 @@ export function mhRecipe(spec, look) {
   const hair = mh.hair !== undefined ? mh.hair : hairFor(look, id);
   const shaved = look.hair.style === 'shaved' || lx.shaved;
   const lashes = look.sex === 'f' ? 'f' : 'm';
-  // clothes: cut garments, then shoes (sandals have a real sole and thong)
+  // clothes: cut garments, sandals with a real sole and thong (shoes: sneakers.js)
   const gar = garmentsOf(look);
-  const shells = gar.keys.slice();
-  if (look.outfit.shoes === 'shoes' || look.outfit.shoes === 'school') shells.push('shell_shoe');
-  else if (look.outfit.shoes === 'sandals') shells.push('shell_sandal');
+  const severed = look.severed && look.age >= 18 && look.outfit.type !== 'monk-robe';
+  const shells = severed ? [] : gar.keys.slice();
+  if (!severed && look.outfit.shoes === 'sandals') shells.push('shell_sandal');
   const veil = !!(ghost && (ghost.hairOverFace !== undefined || gtype === 'drowned' || gtype === 'hairOverFace' || castBody === 'womanWhite' || (look.hair.style === 'long' && ghost.pale > 0.5)));
-  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, lashes, shells, veil, look.id === 'player' ? 'fp' : 0]);
-  return { key, bodies, face, sex: look.sex, hair, lashes, shells, veil, gar, tucked: gar.tucked, look: lx, castBody: castBody || null, fineHands: look.id === 'player' };
+  const key = JSON.stringify([bodies.map(([n, w]) => [n, +w.toFixed(3)]), Object.entries(face).map(([k, v]) => [k, +v.toFixed(3)]).sort(), look.sex, hair, lashes, shells, veil, look.id === 'player' ? 'fp' : 0, severed]);
+  return { key, bodies, face, sex: look.sex, hair, lashes, shells, veil, severed, gar, tucked: gar.tucked, look: lx, castBody: castBody || null, fineHands: look.id === 'player' };
 }
 
 /** shader look values for a person (skin texture, colours, stubble, marks, posture) */

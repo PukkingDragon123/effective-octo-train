@@ -1,10 +1,9 @@
 // The instrument cluster shows what the machine (meterMachine.js) really does:
 //   updateGauges(c, dt)    four needles: a cable speedometer (works without power, trembles when crawling),
 //                          electric revs, fuel (the float swings with the car) and temperature
-//   updateLamps(c)         taxi.parts.lamps[id] (one lens mesh each); without them the warning strip lights words
+//   updateLamps(c)         taxi.parts.lamps[id]: the modelled tell-tales between the dials (TaxiGLB.js)
 // c = TaxiControls.
 import { clamp, damp } from '../core/math.js';
-import { FONTS } from '../ui/fonts.js';
 
 const LIT = 2.6;
 
@@ -26,12 +25,6 @@ export function updateGauges(c, dt) {
   c.setNeedle('temp', A.temp);
 }
 
-const WORDS = [
-  // id, word, colour: what a Thai driver reads on an old strip
-  ['indL', '◄', '#4dff7a'], ['handbrake', 'เบรก', '#ff3b2a'], ['battery', 'ไฟชาร์จ', '#ff3b2a'], ['oil', 'น้ำมันเครื่อง', '#ff3b2a'],
-  ['temp', 'ความร้อน', '#ff3b2a'], ['fuel', 'น้ำมัน', '#ff9a2a'], ['doors', 'ประตู', '#ff3b2a'], ['highbeam', 'ไฟสูง', '#5a90ff'], ['indR', '►', '#4dff7a'],
-];
-
 export function updateLamps(c) {
   const t = c.taxi, M = t.machine;
   if (!M) return;
@@ -39,28 +32,9 @@ export function updateLamps(c) {
   if (!t.lights?.blinkOn) L.indL = L.indR = 0;
   c.lampState = L;
   const P = t.parts.lamps;
-  if (P) {
-    for (const id in L) {
-      const m = P[id]?.material;
-      if (m) m.emissiveIntensity = L[id] * LIT;
-    }
-    return;
+  if (!P) return;
+  for (const id in L) {
+    const m = P[id]?.material;
+    if (m) m.emissiveIntensity = L[id] * LIT;
   }
-  const im = t.parts.im;
-  im.warnCanvas.draw(WORDS.map(([id]) => (L[id] ? 1 : 0)).join(''), (x, W, H) => {
-    x.fillStyle = '#000';
-    x.fillRect(0, 0, W, H);
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    const cell = W / WORDS.length;
-    WORDS.forEach(([id, word, col], i) => {
-      if (!L[id]) return;
-      x.fillStyle = col;
-      let h = H * 0.5;
-      x.font = `700 ${h}px ${FONTS.lcd}`;
-      const w = x.measureText(word).width;
-      if (w > cell - 3) x.font = `700 ${(h *= (cell - 3) / w)}px ${FONTS.lcd}`;
-      x.fillText(word, (i + 0.5) * cell, H / 2);
-    });
-  });
 }

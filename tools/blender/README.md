@@ -7,8 +7,9 @@ run in Blender 4.2 LTS. Nothing is hand-edited, so every model can be rebuilt fr
 |---|---|
 | `vlib.py` | shared helpers: splines, grid / Coons-patch meshing, lathe / sweep, panel finishing (rolled edges + return flanges), booleans, materials, atlas unwrap, mask baking, GLB export + post-processing |
 | `taxi_body.py` | parametric body surface traced from an orthographic E100-era sedan blueprint (sections, plan outline, hood / deck / roof heightfields, greenhouse) |
-| `taxi_exterior.py` | cuts the surface into real panels (4 doors, hood, trunk lid, bumpers, fuel flap) with true gaps, rolled edges, arch lips, lamp openings; glass, sashes, seals, drip and belt mouldings |
-| `taxi_parts.py` | lamps (housing, reflector bowl, bulb, fluted lens), grille + original badge, bumper inserts, plates, mirrors, handles, keyholes, mouldings, fuel filler, wipers, wheels (tread, steel rim, vented hubcap), TAXI-METER sign on a gutter rack, antenna, mud flaps, exhaust, underbody |
+| `taxi_shell.py` | the outside: fits the licensed sedan (`assets/sedan.glb`) to our glass and cabin by a thin-plate warp, panel returns, pillar lining, wheels, engine bay, lamp insides, drip rails, roof rack, screen rubber, tell-tales |
+| `taxi_exterior.py` | reference surface for the cabin plus the shipped windscreen, rear glass and seals: cuts the surface into real panels (4 doors, hood, trunk lid, bumpers, fuel flap) with true gaps, rolled edges, arch lips, lamp openings; glass, sashes, seals, drip and belt mouldings |
+| `taxi_parts.py` | mirrors, wipers, roof sign, antenna and mud flaps |
 | `taxi_interior.py` | right-hand-drive interior: dashboard with binnacle hood, cluster (gauge faces + needles), centre stack, glovebox, 4-spoke wheel, stalks, ignition, meter box, vacant lamp, seats (bolsters, piping, stitched channels, wooden-bead cover on the driver seat), rear bench, door cards, pillars, sagging headliner, visors, mirror, belts, carpet, console, levers, pedals |
 | `taxi_cabin.py` | hero cabin parts over `taxi_interior.py` (class `Cabin`): worn seats and rear bench from the CC BY seat sculpt in `assets/seat_front.glb` (sagged, creased, welt cords, stitching), staggered bead cover, fused steering wheel, glass-mounted slim mirror, thin visors folded flat, padded door-card inserts, glass garnish; owns the `driverEye` point |
 | `build_taxi.py` | assembles nodes / pivots / anchors, applies the triangle budget, unwraps atlases, bakes + paints them, exports `taxi.glb` and `taxi_lod.glb` (gltfpack) |
@@ -16,7 +17,7 @@ run in Blender 4.2 LTS. Nothing is hand-edited, so every model can be rebuilt fr
 | `driver_view.py` | ray-cast share of the driver's screen per class (windshield, headliner, dash, mirrors ...) for a GLB, at any eye / pitch / FOV; use it before and after every change of roof, header, pillars, dash or eye |
 | `sightlines.py` | driver's-seat check of a GLB: headliner clearance, nearest visible road ahead, % of each mirror visible from `driverEye` |
 | `render_glb.py` | review renders of an exported GLB (`.shots/blender-<name>-<cam>.png`), exterior and cabin cameras |
-| `build_moto.py` | intro step-through motorbike, exports `moto.glb` |
+| `build_moto.py` | intro motorbike from the licensed `assets/moto.glb`: groups parts into the node contract, thins them, bakes shade and dirt into vertex colours, exports `moto.glb` |
 | `review.py` | studio lights + standard cameras for optional review renders (`.shots/blender-*.png`) |
 | `check_glb.py` | node-free contract check of the exported GLBs (parses the JSON chunk) |
 
@@ -29,7 +30,7 @@ tar -xf blender-4.2.23-linux-x64.tar.xz
 B=./blender-4.2.23-linux-x64/blender
 
 $B -b --factory-startup -P tools/blender/build_taxi.py -- [--nobake] [--size 2048] [--samples 4] [--ao 8] [--nopack] [--out dir] [--blend out.blend]
-$B -b --factory-startup -P tools/blender/build_moto.py -- [--nobake] [--size 2048] [--samples 4] [--ao 8] [--nopack]
+$B -b --factory-startup -P tools/blender/build_moto.py -- [--out dir] [--nopack]
 $B -b --factory-startup -P tools/blender/render_glb.py -- --glb public/assets/vehicle/taxi.glb --cams front34,pov,back
 python3 tools/blender/check_glb.py public/assets/vehicle/taxi.glb public/assets/vehicle/taxi_lod.glb public/assets/vehicle/moto.glb
 ```
@@ -159,8 +160,7 @@ B = metalness; `occlusionTexture` + `metallicRoughnessTexture`). Export material
 run time (`cabin_*.jpg`, `DETAIL` in `src/vehicle/VehicleAssets.js`), so grain and cracks stay sharp up close.
 
 Lens and roof-sign nodes keep the atlas as `map`, so the game's emissive lens materials glow in
-the painted colours. The bike uses `paint_moto`, `chrome`, `rubber_black`, `lens`, `vinyl_seat`
-(cracked black vinyl), `glass`, `mirror` on one `moto` atlas.
+the painted colours. The bike uses `trim` (one `moto` atlas) and `lamp`.
 
 ## Triangle budget
 
@@ -171,11 +171,8 @@ cabin) is a decimated copy with 512 px atlases.
 
 ## Cabin skin and eye point
 
-`taxi_interior.inner_trim()` duplicates every greenhouse face of the body sheet (pillars, windshield
-header, roof rails, rear header; above the belt line, between the windshield base and the rear
-window) 12 mm inside the sheet: tan worn `plastic_trim` on the pillars, headliner cloth where it
-faces down. It follows the window cut-outs and wraps the pinch-weld flanges; `Cabin.inner_trim` adds
-a moulded garnish around both glass openings.
+`taxi_shell.Shell.assign()` lines the cabin side of every pillar, header and window frame 13 mm inside the
+painted sheet with the grey dash plastic; `Cabin.edge_trim` adds a moulded garnish round both glass openings.
 
 The driver must see the road (owner's hard requirement). `taxi_body.py` holds the constants that
 decide it: `RISE` (roof 4 cm higher than the donor sedan), `HDR_BACK` (windshield header 8.5 cm further

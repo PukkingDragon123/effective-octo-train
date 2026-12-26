@@ -14,7 +14,7 @@
 //   m_photo  interact 'taxi.sunVisor' (or the visor opening)   m_sticker interact 'taxi.sticker' / taxi:inspect
 //   m_amulet first amulet:hold {active:true}                  m_letter  glovebox opened from 02:00
 //   m_song   station 3 between 03:00 and 04:00 (audio:radio memory 'm_song'), heard for a while
-//   m_helmet / m_noodle: Exploration.js (on foot, world.memorialHelmet / world.noodleCounter)
+//   m_helmet: Exploration.js (on foot, world.memorialHelmet) · m_noodle: src/game/congee
 import { g } from '../context.js';
 import { bus } from '../../core/Events.js';
 import { MEMORIES, MEMORY_IDS } from '../data/memories.js';

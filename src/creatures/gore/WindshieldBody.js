@@ -10,7 +10,7 @@ import { human } from '../humans.js';
 import { paneFrame, toBody, dirToBody, bodyOf, humanoidFacing } from '../taxiGeo.js';
 import { SkinBlood } from './SkinBlood.js';
 
-const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _e = new THREE.Euler();
 /** Turn a bone by the world rotation R (kept about its joint). */
 function turnBone(b, R) {
   b.parent.getWorldQuaternion(_p);
@@ -45,6 +45,7 @@ export class WindshieldBody extends Entity {
     this.h.root.rotation.set(0, yaw, 0);
   }
   eyes(open) {
+    this.seen = open;
     this.h.faceS.closed = open ? 0 : 1;
   }
   /** Impact. Everything from here on is in the car's space. */
@@ -52,11 +53,11 @@ export class WindshieldBody extends Entity {
     const f = paneFrame(taxi, 'windshield'), body = bodyOf(taxi), h = this.h;
     const N = dirToBody(taxi, f.normal).normalize(), U = dirToBody(taxi, f.up).normalize(), C = toBody(taxi, f.center);
     const eye = (this.eye = taxi.anchorLocal('driverEye').clone());
-    const dir = new THREE.Vector3(-0.17, -0.13, -1).normalize();
+    const dir = new THREE.Vector3(-0.15, -0.02, -1).normalize();
     const s = C.clone().sub(eye).dot(N) / dir.dot(N);
     const P = eye.clone().addScaledVector(dir, s);
     this.headAt = P.clone().addScaledVector(dir, -0.15); // the face stops a hand's length inside the glass
-    const min = 0.46; // never closer to his eyes than this
+    const min = 0.44; // never closer to his eyes than this
     if (this.headAt.distanceTo(eye) < min) this.headAt.copy(eye).addScaledVector(dir, min);
     this.N = N;
     this.rootQ = humanoidFacing(N.clone().negate(), U).premultiply(new THREE.Quaternion().setFromAxisAngle(N, 0.16));
@@ -69,6 +70,7 @@ export class WindshieldBody extends Entity {
     h.setMode('stand');
     h.lookAt(null);
     this.eyes(false);
+    h.setGhost({ mouthStretch: 0.1 }, 100); // the jaw hangs
     // one arm thrown up on the glass, the other folded under her
     const hand = (side, off) => {
       const o = new THREE.Object3D();
@@ -77,12 +79,11 @@ export class WindshieldBody extends Entity {
       this.h.setHandTarget(side, o, { weight: 1, fingers: 'flat', blend: 0.05 });
       (this.targets ||= []).push(o);
     };
-    hand('R', [-0.42, 0.02]);
-    hand('L', [0.36, -0.2]);
+    hand('R', [0.4, 0.02]);
+    hand('L', [-0.34, -0.16]);
     if (settings.get('gore') !== 'reduced') this._wounds();
-    const d = P.clone().sub(C), W = f.w, H = f.h;
-    const right = dirToBody(taxi, f.right).normalize();
-    return { world: body.localToWorld(P.clone()), at: P, uv: [0.5 + d.dot(right) / W, 0.5 + d.dot(U) / H], ru: 0.165 / W, rv: 0.25 / H, N, U };
+    const world = body.localToWorld(P.clone()), uv = taxi.glass.panes.windshield.uvAt(world);
+    return { world, at: P, uv: [uv.x, uv.y], ru: 0.165 / f.w, rv: 0.25 / f.h };
   }
   _wounds() {
     const b = (this.blood = new SkinBlood(this.h)), e = b.eye;
@@ -92,7 +93,7 @@ export class WindshieldBody extends Entity {
     b.stamp(at(-0.012, 0.062), up, 0.13, 'pool', { amount: 1.0, rot: 0.6 });
     b.stamp(at(0.01, 0.0), F, 0.24, 'spatter1', { amount: 1.5 });
     b.stamp(at(0.045, -0.045), new THREE.Vector3(0.7, 0, 1), 0.1, 'smear1', { amount: 0.55, rot: 1.1 });
-    b.shards(at(0, 0.05), 7);
+    b.shards(at(0.004, 0.035), 5, 0.03);
     for (const [x, y, len, w, t] of [[-0.03, 0.04, 0.17, 0.0052, 0], [-0.018, 0.055, 0.13, 0.0042, 0.05], [-0.006, 0.062, 0.16, 0.0062, 0], [0.008, 0.078, 0.2, 0.0045, 0.12], [-0.04, 0.022, 0.13, 0.0036, 0.2], [0.0, 0.05, 0.1, 0.0032, 0.3]]) b.run(at(x, y), len, { width: w, gravity: G, dir: up, at: t });
     b.run(at(-0.008, -0.043), 0.09, { width: 0.004, gravity: G, dir: F, at: 0.1 });
     b.run(at(0.021, -0.075), 0.06, { width: 0.0045, gravity: G, dir: F, at: 0.15 });
@@ -114,9 +115,14 @@ export class WindshieldBody extends Entity {
     const R = this.right.clone().applyQuaternion(bq), ax = (a, v = R) => new THREE.Quaternion().setFromAxisAngle(v, a);
     // the hips give at the edge of the bonnet, the legs trail over it, one twisted out
     const N = this.N.clone().applyQuaternion(bq);
-    if (B.thigh_l) turnBone(B.thigh_l, ax(0.42 * k).multiply(ax(0.3 * k, N)));
-    if (B.thigh_r) turnBone(B.thigh_r, ax(0.5 * k).multiply(ax(-0.16 * k, N)));
-    if (B.calf_r) turnBone(B.calf_r, ax(0.7 * k));
+    if (B.thigh_l) turnBone(B.thigh_l, ax(-0.55 * k).multiply(ax(0.3 * k, N)));
+    if (B.thigh_r) turnBone(B.thigh_r, ax(-0.5 * k).multiply(ax(-0.16 * k, N)));
+    if (B.calf_r) turnBone(B.calf_r, ax(-0.5 * k, N));
+    // limp hands, half open
+    for (const sd of ['l', 'r']) for (const f of ['thumb', 'index', 'middle', 'ring', 'pinky']) for (let j = 1; j < 4; j++) {
+      const i = h.t.index[`${f}_0${j}_${sd}`];
+      if (i !== undefined) h.rig.bones[i].quaternion.slerp(h.t.restQuat[i], 0.82 - 0.07 * j);
+    }
     // the neck bends in through the hole
     if (B.neck_01) turnBone(B.neck_01, ax(0.62 * k));
     // the head: hanging, then turned to him
@@ -133,6 +139,15 @@ export class WindshieldBody extends Entity {
     const f = this.faceL.clone().applyQuaternion(hq), c = this.crownL.clone().applyQuaternion(hq);
     const now = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(c, f).normalize(), c, f));
     turnBone(B.Head, new THREE.Quaternion().slerp(Q.multiply(now.invert()), k));
+    // only her eyes move at first: they find his
+    const fw = this.faceL.clone().applyQuaternion(B.Head.getWorldQuaternion(hq)), cr = this.crownL.clone().applyQuaternion(hq), sd = new THREE.Vector3().crossVectors(cr, fw);
+if (this.seen) {
+      const yaw = clamp(Math.atan2(to.dot(sd), to.dot(fw)), -0.7, 0.7), pitch = clamp(Math.asin(clamp(to.dot(cr), -1, 1)), -0.5, 0.5);
+      for (const [n, sgn] of [['eye_l', -1], ['eye_r', 1]]) {
+        const i = h.t.index[n];
+        if (i !== undefined) h.rig.bones[i].quaternion.copy(h.t.restQuat[i]).multiply(_q.setFromEuler(_e.set(-pitch - 0.1 * s, yaw + sgn * 0.06, 0, 'YXZ')));
+      }
+    }
     // the car carries her by the head: the body follows from it
     const at = this.headAt.clone();
     at.y -= 0.03 * (1 - s) * k;

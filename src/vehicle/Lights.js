@@ -218,7 +218,7 @@ export class TaxiLights {
     const hi = this.highLevel < 0.004 ? 0 : this.highLevel > 0.996 ? 1 : this.highLevel;
     this.spot.intensity = hl * lerp(LOW_CD, HIGH_CD, hi); // low: road + verges to ~45 m; high: trunks and canopy to ~120 m
     R.setHeadlightBeam(this.spot, hi);
-    L.head.emissiveIntensity = hl * (high ? 3 : 1.5) + (mode !== 'off' ? 0.12 : 0);
+    L.head.emissiveIntensity = hl * (high ? 1.9 : 0.8) + (mode !== 'off' ? 0.06 : 0); // the ribs and the hot spot stay visible
     const gy = (phys.groundY ?? 0) + 0.03;
     for (const b of this.beams) {
       b.low.visible = hl > 0.01 && !high;
@@ -236,7 +236,7 @@ export class TaxiLights {
       const f = this._dir.divideScalar(d).dot(_fwd.set(0, 0, -1).transformDirection(this.taxi.bodyInner.matrixWorld));
       const k = hl * clamp((f - 0.12) / 0.88, 0, 1) ** 1.5 * (high ? 1 : 0.6);
       g.visible = k > 0.01 && d > 0.6;
-      g.material.opacity = k * 0.85;
+      g.material.opacity = k * 0.5;
       g.scale.setScalar(0.42 + 0.035 * Math.min(d, 40) * (high ? 1.5 : 1));
     }
     // tail / brake / reverse

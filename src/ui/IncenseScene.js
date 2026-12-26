@@ -576,7 +576,7 @@ export class IncenseScene {
     };
     if (!manual) this._raf = requestAnimationFrame(this._loop);
     // sculpt the hand while the rest loads (it takes a moment)
-    this._handReady = Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/decals/blood_smear_1.webp').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; this._decal = t; }, () => {})]);
+    this._handReady = Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/blood/smear_rgba.webp').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; this._decal = t; }, () => {})]);
     this._handReady.then(() => { if (!this.disposed) this._handTimer = setTimeout(() => this._buildHand(), 600); });
   }
 

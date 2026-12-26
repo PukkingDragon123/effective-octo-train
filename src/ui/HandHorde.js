@@ -45,7 +45,7 @@ export class HandHorde {
 
   async build() {
     const pause = () => new Promise((r) => setTimeout(r, 0));
-    const [ok, decal] = await Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/decals/blood_smear_1.webp')]);
+    const [ok, decal] = await Promise.all([loadHandPack(), new THREE.TextureLoader().loadAsync('assets/textures/blood/smear_rgba.webp')]);
     if (!ok) throw new Error('hand pack missing');
     decal.wrapS = decal.wrapT = THREE.RepeatWrapping;
     decal.anisotropy = 4;

@@ -42,7 +42,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
   const {
     CHARACTERS, RULES, HIDDEN_LINE, RULE_PARAMS, RULE_BREAKS, PENCIL_NOTES, PASSENGERS, DIALOGUE_EVENTS, DIALOGUE_EVENT_PARAMS, WRONG_FORK_DEATHS, ENCOUNTERS, ENCOUNTER_DEATHS,
     ENCOUNTER_ESCALATIONS, MEMORIES, MEMORY_IDS, ENDINGS, ENDING_PRIORITY, STATIONS, SONGS, FATHER_SONG, DJ_LINES, LATE_NIGHT_WHISPERS, SPECIAL_BROADCASTS, CHAPTERS,
-    DEATH_CARDS, DEATH_FOOTER, LOADING_LINES, HOUR_WORDS, SIGNS, POSTERS, NOODLE_MENU, CREDITS, CREDITS_HEADLINE, INTRO_GARAGE, TUTORIAL_STEPS, SEND_OFF, GARAGE_IDLE,
+    DEATH_CARDS, DEATH_FOOTER, LOADING_LINES, HOUR_WORDS, SIGNS, POSTERS, CREDITS, CREDITS_HEADLINE, INTRO_GARAGE, TUTORIAL_STEPS, SEND_OFF, GARAGE_IDLE,
     RESTART_LINES, RESTART_KEYS, REFUSE_RETURN, DEATH_HINTS, TIME_SKIP, RADIO_CAMEO, SHRINE_REVEAL, LOOP_STAGING, DEJA_VU,
     COND_KEYS, GAMEPLAY_FLAGS, resolveLines, resolveEnding, checkCond,
   } = data;
@@ -866,10 +866,6 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
   for (const [k, s] of Object.entries(SIGNS)) (Array.isArray(s) ? s : [s]).forEach((x, i) => checkText(`SIGNS.${k}[${i}]`, x));
   for (const p of POSTERS) if (!Array.isArray(p.th) || p.th.length !== p.en.length) err(`POSTERS.${p.variant}`, 'th/en line count mismatch');
   for (const p of POSTERS) for (const w of p.where || []) if (!landmarks[w]) err(`POSTERS.${p.variant}`, `unknown landmark ${w}`);
-  for (const it of NOODLE_MENU.items) {
-    checkText('NOODLE_MENU', it);
-    if (typeof it.price !== 'number') err('NOODLE_MENU', `price for ${it.en}`);
-  }
 
   // ---------------------------------------------------------------- credits
   const creditsText = JSON.stringify(CREDITS) + JSON.stringify(CREDITS_HEADLINE);

@@ -12,15 +12,12 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { engine } from '../../core/Engine.js';
 import { settings } from '../../core/Settings.js';
 import { clamp, lerp, damp, smoothstep, noise } from '../../core/math.js';
-import { templateFor } from './assets.js';
 import { InstanceRig, CONTRACT_BONES, makeChain, solveTwoBone, makeEndBasis, setEndRotation } from './rig.js';
-import { normalizeSpec, atlasKey } from './look.js';
+import { normalizeSpec } from './look.js';
 import { clothColor } from './color.js';
-import { getAtlas, releaseAtlas, atlasSize } from './atlas.js';
-import { getFaceTexture, releaseFace } from './face.js';
-import { acquireLookGeometry, releaseLookGeometry } from './geometry.js';
-import { makeCharUniforms, bodyMaterial, eyeMaterial, accessoryMaterial } from './materials.js';
-import { eyeTexture, buildEyeGeometry } from './eyes.js';
+import { Soft } from './soft.js';
+import { Facial, EXTRA_EXPR } from './facial.js';
+import { accessoryMaterial } from './materials.js';
 import { wornAccessoryGeometry, heldGeometry, heldMaterial } from './accessories.js';
 import { AnimController } from './anim.js';
 import { Cigarette } from './cigarette.js';
@@ -41,7 +38,6 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE
 const _m = new THREE.Matrix4();
 const _e = new THREE.Euler();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-const eyeGeoCache = new WeakMap();
 
 /** Far LOD beyond this many metres (at the default 72° field of view; zoomed lenses scale it). */
 export const LOD_DISTANCE = 12;
@@ -74,92 +70,8 @@ export class HumanoidGLB {
 
   // ======================================================================= build
   _build(spec) {
-    if (MH.ready && !spec.quaternius) {
-      try {
-        this._buildMH(spec);
-        return;
-      } catch (e) {
-        console.warn('[characters] MakeHuman build failed, using the Quaternius body:', e);
-        if (this.person) { releasePerson(this.person); this.person = null; }
-        this.isMH = false;
-        if (this.inner) this.inner.removeFromParent();
-        this.bones = {};
-      }
-    }
-    this._buildQ(spec);
-  }
-
-  _buildQ(spec) {
-    const look = (this.look = normalizeSpec(spec));
-    const t = (this.t = templateFor(look.sex));
-    const rig = (this.rig = new InstanceRig(t));
-    this.inner = new THREE.Group();
-    this.inner.name = 'glb-inner';
-    this.inner.rotation.y = Math.PI; // glTF faces +Z, ours -Z
-    this.root.add(this.inner);
-    for (const b of rig.roots) this.inner.add(b);
-    // proportions: head scale for children, overall scale to the requested height
-    this.headScale = 1 + 0.2 * look.child;
-    const hb = rig.bone('Head');
-    hb.scale.setScalar(this.headScale);
-    rig.scaleRest[t.index.Head].setScalar(this.headScale);
-    this.scale = look.height / (t.height + t.headTop * (this.headScale - 1) * 0.9);
-    this.inner.scale.setScalar(this.scale);
-    // bone map (contract names + template names)
-    for (const b of rig.bones) this.bones[b.name] = b;
-    for (const [k, n] of Object.entries(CONTRACT_BONES)) if (rig.byName[n]) this.bones[k] = rig.byName[n];
-    // jaw helper (no jaw bone in the mesh: the shader deforms the mouth; this follows the chin)
-    this.jaw = new THREE.Object3D();
-    this.jaw.name = 'jaw';
-    const jp = t.face.mouth.clone().sub(t.Gp[t.index.Head]).applyQuaternion(t.Gq[t.index.Head].clone().invert());
-    this.jaw.position.copy(jp).multiplyScalar(1 / this.headScale);
-    hb.add(this.jaw);
-    this.bones.jaw = this.jaw;
-    // materials / textures
-    const U = (this.U = makeCharUniforms(t));
-    U.uFat.value = (look.build - 0.42) * 0.05;
-    const akey = atlasKey(look);
-    this._atlas = getAtlas(look, akey, atlasSize(look));
-    this._faceTex = getFaceTexture(look, t, akey, 1024);
-    U.uFaceMap.value = this._faceTex.tex;
-    U.uMaskMap.value = this._atlas.mask;
-    const gh = look.ghost;
-    if (gh) U.uGhost.value.set(gh.pale || 0, gh.eyes === 'black' ? 1 : (gh.pale || 0) * 0.35, gh.wet || 0, gh.eyes === 'black' ? 1 : 0);
-    this.materials = { body: bodyMaterial(U, { map: this._atlas.map, wet: 0.12 + (gh?.wet || 0) * 0.5 }) };
-    // body mesh (one draw call: skin + clothes + hair)
-    this._geoHi = acquireLookGeometry(t, look, 'hi');
-    this.body = new THREE.SkinnedMesh(this._geoHi.geo, this.materials.body);
-    this.body.name = 'body';
-    this.body.bind(rig.skeleton, new THREE.Matrix4());
-    this.body.castShadow = true;
-    this.body.receiveShadow = true;
-    this.inner.add(this.body);
-    // eyes
-    let eg = eyeGeoCache.get(t);
-    if (!eg) { eg = buildEyeGeometry(t); eyeGeoCache.set(t, eg); }
-    const eyeStyle = gh?.eyes && gh.eyes !== 'normal' ? gh.eyes : 'normal';
-    this.materials.eyes = eyeMaterial(U, eyeTexture(eyeStyle, look.age > 70 ? '#4a3a30' : '#352215'), { glow: eyeStyle === 'glow' });
-    this.eyes = new THREE.SkinnedMesh(eg, this.materials.eyes);
-    this.eyes.name = 'eyes';
-    this.eyes.bind(rig.skeleton, new THREE.Matrix4());
-    this.inner.add(this.eyes);
-    // worn accessories
-    const wg = wornAccessoryGeometry(t, look);
-    if (wg) {
-      this.materials.acc = accessoryMaterial(U);
-      this.worn = new THREE.SkinnedMesh(wg, this.materials.acc);
-      this.worn.name = 'accessories';
-      this.worn.bind(rig.skeleton, new THREE.Matrix4());
-      this.worn.castShadow = true;
-      this.inner.add(this.worn);
-    }
-    this._setupCulling();
-    // held props
-    this.held = {};
-    this._initRuntime();
-    if (look.ghost) this.setGhostMotion(look.ghost.motion || 'calm', { instant: true });
-    const hand = { basket: 'L', clothBag: 'L', lunchbox: 'R', umbrella: 'R', cigarette: 'R', garland: look.acc.includes('basket') || look.acc.includes('clothBag') ? 'R' : 'L' };
-    for (const a of look.acc) if (a === 'clothBag' || heldGeometry(a)) this.holdItem(a, hand[a] || 'R');
+    if (!MH.ready) throw new Error('[characters] call await loadCharacterAssets() before creating characters');
+    this._buildMH(spec);
   }
 
   /** MakeHuman body: blended T-posed bodies + fitted proxies + clothes shells (mhperson.js). */
@@ -234,7 +146,7 @@ export class HumanoidGLB {
     g.cols.forEach((c, i) => clothColor(U.uGarCol.value[i], c));
     g.prints.forEach((v, i) => U.uGarPrint.value[i].set(...v));
     U.uGarK.value.set(...g.k);
-    clothColor(U.uShoeCol.value, look.outfit.shoes === 'sandals' ? '#4a3a2c' : '#2b2624');
+    clothColor(U.uShoeCol.value, '#4a3a2c');
     this.materials = { body: mhBodyMaterial(U, { map: tex.parts, wet: 0.1 + (gh?.wet || 0) * 0.5 }) };
     this.body = new THREE.SkinnedMesh(person.geo, this.materials.body);
     this.body.name = 'body';
@@ -243,20 +155,13 @@ export class HumanoidGLB {
     this.body.receiveShadow = true;
     this.inner.add(this.body);
     // ---- eyes
-    if (person.eyeGeo && tex.eye) {
-      this.materials.eyes = mhEyeMaterial(U, tex.eye, { glow: eyeStyle === 'glow' });
-      this.eyes = new THREE.SkinnedMesh(person.eyeGeo, this.materials.eyes);
-    } else {
-      let eg = eyeGeoCache.get(t);
-      if (!eg) { eg = buildEyeGeometry(t); eyeGeoCache.set(t, eg); }
-      this.materials.eyes = eyeMaterial(U, eyeTexture(eyeStyle, '#352215'), { glow: eyeStyle === 'glow' });
-      this.eyes = new THREE.SkinnedMesh(eg, this.materials.eyes);
-    }
+    this.materials.eyes = mhEyeMaterial(U, tex.eye, { glow: eyeStyle === 'glow' });
+    this.eyes = new THREE.SkinnedMesh(person.eyeGeo, this.materials.eyes);
     this.eyes.name = 'eyes';
     this.eyes.bind(rig.skeleton, new THREE.Matrix4());
     this.inner.add(this.eyes);
     // ---- worn accessories
-    const wg = wornAccessoryGeometry(t, look);
+    const wg = wornAccessoryGeometry(t, look, person);
     if (wg) {
       this.materials.acc = accessoryMaterial(U);
       this.worn = new THREE.SkinnedMesh(wg, this.materials.acc);
@@ -265,11 +170,13 @@ export class HumanoidGLB {
       this.worn.castShadow = true;
       this.inner.add(this.worn);
     }
-    // high-top sneakers (sneakers.js), their own skinned draw: visible in first person too
-    if (look.acc.includes('sneakers')) {
+    // closed shoes (sneakers.js), their own skinned draw: visible in first person too
+    const shod = look.outfit.shoes === 'shoes' || look.outfit.shoes === 'school';
+    if (shod || look.acc.includes('sneakers')) {
       const sg = sneakerGeometry(t, person.geo, person.key);
       if (sg) {
         this.materials.shoes = accessoryMaterial(U, { roughness: 0.62 });
+        if (!look.acc.includes('sneakers')) this.materials.shoes.color.set(look.child > 0.2 || look.outfit.type === 'singer' ? '#2c2927' : '#6f5e4e'); // plain dark or brown leather
         this.shoes = new THREE.SkinnedMesh(sg, this.materials.shoes);
         this.shoes.name = 'sneakers';
         this.shoes.bind(rig.skeleton, new THREE.Matrix4());
@@ -372,7 +279,7 @@ export class HumanoidGLB {
     this._ikPrev = { L: { p: new THREE.Vector3(), has: false }, R: { p: new THREE.Vector3(), has: false } };
     this._poleS = { L: { d: new THREE.Vector3(), has: false }, R: { d: new THREE.Vector3(), has: false } };
     this.lookS = { target: null, weight: 0, w: 0, speed: 4, eyesOnly: false, unlimited: false, yaw: 0, pitch: 0, eyeYaw: 0, eyePitch: 0, sacT: 0, sacY: 0, sacP: 0, pos: new THREE.Vector3(), has: false, lock: 0 };
-    this.faceS = { blinkT: 1 + Math.random() * 3, blinking: 0, jaw: 0, jawT: 0, talkT: 0, talk: false, amp: 1, expr: { smile: 0, sad: 0, fear: 0, anger: 0, creepy: 0, surprise: 0 }, closed: 0 };
+    this.faceS = { blinkT: 1 + Math.random() * 3, blinking: 0, jaw: 0, jawT: 0, talkT: 0, talk: false, amp: 1, expr: { smile: 0, sad: 0, fear: 0, anger: 0, creepy: 0, surprise: 0, ...EXTRA_EXPR }, closed: 0 };
     this.groundFn = null;
     const gh = this.look.ghost;
     const heavy = gh && gh.bloodStains > 0.45 && gh.decay > 0.3 ? 1 : 0;
@@ -386,9 +293,9 @@ export class HumanoidGLB {
     this._accDt = 0;
     this._frame = (Math.random() * 7) | 0;
     this.restPelvis = t.restPos[t.index.pelvis].clone();
-    // hair springs (only chains that carry hair)
-    this.hairSprings = ['hair_1', 'hair_2', 'hair_3', 'hairL_1', 'hairL_2', 'hairR_1', 'hairR_2'].map((n) => ({ i: t.index[n], tip: new THREE.Vector3(), vel: new THREE.Vector3(), init: false }));
-    this.hairOn = !this.isMH && ['long', 'bob', 'ponytail'].includes(this.look.hair.style);
+    // loose cloth and long hair (soft.js), direct face controls (facial.js)
+    this.soft = new Soft(this);
+    this.face = new Facial();
     this.anim.setMode('stand');
     this.update(0);
   }
@@ -673,11 +580,7 @@ export class HumanoidGLB {
     if (this.isDouble) { for (const m of Object.values(this.materials || {})) m.dispose?.(); return; }
     this.anim?.dispose();
     if (this.person) releasePerson(this.person);
-    releaseLookGeometry(this._geoHi);
-    if (this._geoLo) releaseLookGeometry(this._geoLo);
     for (const k in this.held || {}) { this.held[k].cig?.dispose(); this.held[k].phone?.dispose(); }
-    if (this._atlas) releaseAtlas(this._atlas);
-    releaseFace(this._faceTex);
     for (const m of Object.values(this.materials)) m.dispose();
     this.rig.skeleton.dispose();
   }
@@ -699,23 +602,14 @@ export class HumanoidGLB {
     this.root.add(...clone.children);
     this.inner = this.root.children[0];
     // own uniforms (twist/face copies + overrides), shared textures and geometry
-    this.isMH = !!src.isMH;
-    if (this.isMH) {
-      this.person = null;
-      this.U = makeMHUniforms(this.t, src.person);
-      for (const k of ['uFat', 'uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFab', 'uGar', 'uPrint', 'uGarCol', 'uGarPrint', 'uGarK', 'uSway', 'uShoeCol', 'uHead', 'uRel', 'uGrey', 'uRoots', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
-      this.materials = {
-        body: mhBodyMaterial(this.U, { map: MH.tex.parts, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
-        eyes: src.person?.eyeGeo ? mhEyeMaterial(this.U, src.materials.eyes.map) : eyeMaterial(this.U, src.materials.eyes.map),
-      };
-    } else {
-      this.U = makeCharUniforms(this.t);
-      for (const k of ['uFat', 'uFaceMap', 'uMaskMap']) this.U[k] = src.U[k];
-      this.materials = {
-        body: bodyMaterial(this.U, { map: src._atlas.map, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.12 }),
-        eyes: eyeMaterial(this.U, src.materials.eyes.map),
-      };
-    }
+    this.isMH = true;
+    this.person = null;
+    this.U = makeMHUniforms(this.t, src.person);
+    for (const k of ['uSkinMap', 'uHairMap', 'uPartsMap', 'uSkinTint', 'uSkinCol', 'uHairCol', 'uLook', 'uLook2', 'uMarks', 'uStain', 'uMorphTex', 'uFab', 'uGar', 'uPrint', 'uGarCol', 'uGarPrint', 'uGarK', 'uSway', 'uShoeCol', 'uHead', 'uRel', 'uGrey', 'uRoots', 'uHandCol', 'uHandNrm', 'uSkinDet', 'uHandK']) this.U[k] = src.U[k];
+    this.materials = {
+      body: mhBodyMaterial(this.U, { map: MH.tex.parts, wet: src.materials.body.userData.uniforms?.dlbPaint?.value?.y ?? 0.1 }),
+      eyes: mhEyeMaterial(this.U, src.materials.eyes.map),
+    };
     if (src.materials.acc) this.materials.acc = accessoryMaterial(this.U);
     this.held = {};
     const bones = {};
@@ -851,12 +745,12 @@ export class HumanoidGLB {
     this._eyes(dt);
     this._face(dt);
     this._updateMouth(dt);
-    this._hair(dt);
     this._heldProps(dt);
     this._applyFingers(dt);
     this._idleLife(dt);
     if (this.ghostLayer.v.stutter > 0.01) this._stutter(dt);
     this.inner.updateMatrixWorld(true);
+    this.soft.update(dt);
     this._outputs();
   }
 
@@ -926,8 +820,6 @@ export class HumanoidGLB {
       if (this.worn) this.worn.visible = l === 'hi';
       return;
     }
-    if (l === 'lo' && !this._geoLo) this._geoLo = acquireLookGeometry(this.t, this.look, 'lo');
-    this.body.geometry = l === 'lo' ? this._geoLo.geo : this._geoHi.geo;
     this.eyes.visible = l === 'hi';
     if (this.worn) this.worn.visible = l === 'hi';
   }
@@ -1267,6 +1159,9 @@ export class HumanoidGLB {
       ty = L.sacY; tp = L.sacP;
     }
     if (this.ghostLayer.stare > 0) { ty *= 1 - this.ghostLayer.stare; tp *= 1 - this.ghostLayer.stare; }
+    const st = Math.min(1, this.faceS.expr.held || 0);
+    if (st > 0) { ty *= 1 - st; tp *= 1 - st; }
+    if (this.face.eye) { ty = this.face.eye.yaw; tp = this.face.eye.pitch; }
     const k = 1 - Math.exp(-30 * dt);
     L.eyeYaw += (ty - L.eyeYaw) * k;
     L.eyePitch += (tp - L.eyePitch) * k;
@@ -1677,7 +1572,8 @@ export class HumanoidGLB {
     for (const k in ex) ex[k] = damp(ex[k], (this.expression[k] || 0) + (k === 'sad' ? ao.sad : k === 'creepy' ? ao.creepy : 0), 6, dt);
     const nerv = ex.fear * 0.8 + (this.anim.mode === 'run' ? 0.3 : 0);
     let blink = 0;
-    if (!this.look.noBlink && !this.ghostLayer.noBlink) {
+    const fc = this.face.update(dt, ex);
+    if (!this.look.noBlink && !this.ghostLayer.noBlink && ex.held < 0.5) {
       F.blinkT -= dt;
       if (F.blinkT <= 0 && F.blinking <= 0) {
         F.blinking = 1e-4;
@@ -1701,12 +1597,12 @@ export class HumanoidGLB {
       }
       jt = F.jawT;
     }
-    jt = Math.max(jt, ex.surprise * 0.55, ex.fear * 0.22) + (this.actions.jaw || 0);
+    jt = Math.max(jt, ex.surprise * 0.55, ex.fear * 0.22) + (this.actions.jaw || 0) + fc.jaw;
     F.jaw = damp(F.jaw, jt, 20, dt);
     const lidDown = clamp(-this.lookS.eyePitch * 1.1, 0, 0.35); // upper lids follow a downward gaze
     const wide = clamp(ex.fear + ex.surprise * 0.8 + ex.creepy * 0.5 + this.ghostLayer.stare * 0.6, 0, 1);
     const squint = clamp(ex.smile * 0.45 + ex.anger * 0.5 + this.actions.squint, 0, 1);
-    const closed = clamp(Math.max(blink, F.closed, this.actions.eyesClosed || 0), 0, 1);
+    const closed = clamp(Math.max(blink, F.closed, this.actions.eyesClosed || 0, fc.closed), 0, 1);
     const open = (1 - closed) * (1 - lidDown) * (1 - squint * 0.3);
     U.uEye.value.set(open, open, squint, wide * (1 - closed));
     const rest = this.look.face.smile || 0;
@@ -1748,6 +1644,7 @@ export class HumanoidGLB {
       fear: ex.fear, anger: ex.anger, talk: F.talk, syl: F.syl || 0, uncanny: gv.uncanny,
       amp: this._exprAmp ?? 1,
     });
+    this.face.apply(U.uMorphW.value, ex);
     const b = this._mhBase || { veins: 0, pupils: 0, veil: 0 };
     U.uGhost2.value.x = b.veins + gv.veins;
     U.uGhost2.value.y = gl.set.has('pupils') ? gv.pupils : b.pupils;
@@ -1759,40 +1656,6 @@ export class HumanoidGLB {
     const gap = gv.veilGap;
     U.uVeil.value.y = -gap * 0.033;
     U.uVeil.value.z = Math.abs(gap) > 0.05 ? 0.015 * Math.min(1, Math.abs(gap)) : 0;
-  }
-
-  // ---- hair springs (verlet tips) on the hair chains
-  _hair(dt) {
-    if (!this.hairOn || dt <= 0) return;
-    const rig = this.rig, t = this.t;
-    const g = _v4.set(0, -9.8, 0);
-    const sub = Math.min(4, Math.ceil(dt / 0.016));
-    const h = dt / sub;
-    for (const sp of this.hairSprings) {
-      const b = rig.bones[sp.i];
-      b.updateMatrixWorld(true);
-      // rest tip: 12 cm along the bone's rest "down" (model -Y) in its current frame
-      this.boneFrame(sp.i, _q);
-      rig.worldPos(sp.i, _v);
-      _v2.set(0, -0.12 * this.scale, -0.01 * this.scale).applyQuaternion(_q).add(_v); // rigid tip
-      if (!sp.init) { sp.tip.copy(_v2); sp.vel.set(0, 0, 0); sp.init = true; }
-      for (let k = 0; k < sub; k++) {
-        // spring to the rigid tip + gravity + damping
-        _v3.copy(_v2).sub(sp.tip).multiplyScalar(60);
-        sp.vel.addScaledVector(_v3, h).addScaledVector(g, h * 0.25);
-        sp.vel.multiplyScalar(Math.exp(-6 * h));
-        sp.tip.addScaledVector(sp.vel, h);
-        // keep the length
-        _v3.copy(sp.tip).sub(_v);
-        const len = 0.12 * this.scale;
-        sp.tip.copy(_v).addScaledVector(_v3.normalize(), len);
-      }
-      // rotate the bone so its rest tip points at the simulated tip
-      _v3.copy(_v2).sub(_v).normalize();
-      const d2 = _q2.setFromUnitVectors(_v3, sp.tip.clone().sub(_v).normalize());
-      rig.rotateWorld(sp.i, d2);
-    }
-    void t;
   }
 
   _heldProps(dt) {
