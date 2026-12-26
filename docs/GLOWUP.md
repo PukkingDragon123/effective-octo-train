@@ -61,3 +61,7 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | buildings | `src/props/` (rest) |
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
+
+SendMessage addresses (a name alone does not reach the three new ones): humans = `a2aa4244fffc42baf`, gore = `a02bd05ca53a124af`,
+economy = `a768ddedb0ee7668a`. By name: `gameplay`, `buildings`, `cabin-light`, `foliage`, `hands-paper`, `monsters-human`,
+`monsters-beast`, `main`.
