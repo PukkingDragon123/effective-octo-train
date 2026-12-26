@@ -12,7 +12,6 @@ import { clamp, damp, lerp, wrapAngle } from '../core/math.js';
 import { audio } from '../audio/index.js';
 import { GLOBAL_UNIFORMS } from '../render/index.js';
 import { LAYOUT } from '../world/layout.js';
-import { colliders } from '../core/Colliders.js';
 import { TaxiDamage } from './Damage.js';
 const _probe = new THREE.Vector3();
 import { buildTaxiExterior } from './TaxiModel.js';
@@ -606,12 +605,9 @@ export class Taxi {
       I.hb = 0;
       this.setControl?.('handbrake', false);
     }
-    // a gentle assist: something solid right ahead at low speed -> it eases the brake on (never past half)
-    if (sim.v > 1.5 && sim.v < 9 && brk < 0.45) {
-      const probe = _probe.copy(sim.pos).addScaledVector(sim.forward, 2.3 + sim.v * 0.45);
-      const res = colliders.resolve(probe, 0.5, probe.y, true);
-      if (res && res.isVector3 && Math.abs(res.x - probe.x) + Math.abs(res.z - probe.z) > 1e-3) brk = Math.max(brk, 0.45);
-    }
+    // a gentle assist: something solid in the car's own path at low speed -> it eases the brake on
+    // (never past 0.45); any throttle overrides it
+    if (s.gear !== 'R' && sim.v > 1.5 && sim.v < 9 && brk < 0.45 && tIn < 0.05 && sim.pathBlocked(sim.v * 0.45)) brk = 0.45;
     // pickup assist: near a waiting passenger it eases in to the kerb beside them; any throttle overrides
     let sTo = sIn;
     const as = this.assist;

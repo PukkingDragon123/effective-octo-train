@@ -69,6 +69,12 @@ export const CREDITS = [
     titleEN: 'Models & photos (CC BY, modified)',
     entries: [
       { name: 'kevinruiz · hand (CC BY 4.0)' },
+      { name: 'Bjørnar Aarset · Old man Face sculpt (CC BY 4.0)' },
+      { name: 'Ruslan Gadzhiev · Male Human Skeleton - ZBrush - Anatomy Study (CC BY 4.0)' },
+      { name: 'APIL · Full Patient Heart from CT - with texture (CC BY 4.0)' },
+      { name: 'Liz Paton · Aspiration Pneumonia (lungs and windpipe) (CC BY 4.0)' },
+      { name: 'Liz Paton · Oesophageal & Stomach Disease (stomach) (CC BY 4.0)' },
+      { name: 'antonia.sundberg · Small and large intestine (CC BY 4.0)' },
       { name: 'TraianDumbrava · Old Engine (diesel on the garage floor) (CC BY 4.0)' },
       { name: 'GentryHS EAST, modelled by Jeffery Lopez · Plain Zebra (shrine zebra figures) (CC BY 4.0)' },
       { name: 'Jonas Schramme · Thai Buddha miniature (kneeling devotee, spirit-house servants) (CC BY 4.0)' },

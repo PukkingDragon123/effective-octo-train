@@ -6,6 +6,7 @@
 //   objective.tick(id) (a step done, any order) · objective.done() · objective.clear() · objective.setBoth(bool)
 //   objective.marker({ x, y (px), dist (m), off (bool), angle (rad, for the edge arrow) } | null)
 import { FONTS } from './fonts.js';
+import { bus } from '../core/Events.js';
 
 const CSS = `
 .dlb-obj { position: absolute; top: max(28px, calc(env(safe-area-inset-top) + 24px)); left: max(32px, calc(env(safe-area-inset-left) + 28px));
@@ -69,6 +70,10 @@ class Objective {
     m.innerHTML = '<span class="dlb-objm__pin"></span><span class="dlb-objm__d"></span>';
     root.appendChild(m);
     this.mk = m;
+    // never over the pause, settings or slot screens
+    const veil = (open) => (el.style.visibility = m.style.visibility = open ? 'hidden' : '');
+    bus.on('ui:modal', ({ open }) => veil(open));
+    veil(!!window.__dlbModalOpen);
     return true;
   }
   setBoth(b) {

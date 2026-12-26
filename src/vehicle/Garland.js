@@ -324,9 +324,9 @@ function garlandMaterials() {
   const pAtlas = photo ? tex('flower_atlas') : atlas;
   const pNormal = photo ? tex('flower_atlas_normal') : null;
   _mats = {
-    bud: paintedMaterial({ map: budTexture(), color: 0xffffff, roughness: 0.55, brush: 0.12, translucency: 0.55, name: 'garland_bud' }),
-    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0xffffff, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, brush: 0.1, translucency: 0.55, name: 'garland_card' }),
-    petal: paintedMaterial({ map: atlas, color: 0xffffff, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, brush: 0.1, translucency: 0.5, name: 'garland_petal' }),
+    bud: paintedMaterial({ map: budTexture(), color: 0xcfc8b8, roughness: 0.55, brush: 0.12, translucency: 0.3, name: 'garland_bud' }),
+    card: paintedMaterial({ map: pAtlas, normalMap: pNormal, color: 0xcfc8b8, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, brush: 0.1, translucency: 0.3, name: 'garland_card' }),
+    petal: paintedMaterial({ map: atlas, color: 0xcfc8b8, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, brush: 0.1, translucency: 0.3, name: 'garland_petal' }),
     ribbon: paintedMaterial({ map: pAtlas, color: 0xffffff, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.05, brush: 0.1, name: 'garland_ribbon' }),
     thread: paintedMaterial({ color: 0xd8cfb8, roughness: 0.8, brush: 0.05, name: 'garland_thread' }),
     gold: paintedMaterial({ color: 0xd2a64e, metalness: 0.85, roughness: 0.3, brush: 0.15, name: 'amulet_gold' }),

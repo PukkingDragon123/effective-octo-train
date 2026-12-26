@@ -11,6 +11,7 @@ import { DIM } from './TaxiBody.js';
 
 const G = 9.81;
 const _v = new THREE.Vector3();
+const _path = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
@@ -96,6 +97,27 @@ export class CarPhysics {
 
   get forward() {
     return _f.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+  }
+
+  /**
+   * Is something solid in the way of the car itself? Walks the nose along the arc the steering is on
+   * for the next `ahead` metres, one car width wide, so what stands beside the road (or outside a
+   * curve the car is turning through) does not count. Guardrails are left to rails.js.
+   */
+  pathBlocked(ahead) {
+    const k = Math.tan(this.wheelAngle || 0) / CAR.wheelbase; // curvature, + = left
+    const STEP = 0.4, NOSE = 2.25, HALF = 0.88;
+    let x = this.pos.x, z = this.pos.z, yaw = this.yaw;
+    for (let d = 0; d <= ahead; d += STEP) {
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const px = x + fx * NOSE, pz = z + fz * NOSE;
+      colliders.resolve(_path.set(px, this.pos.y, pz), HALF, this.pos.y, true); // moves _path out of solids
+      if (Math.abs(_path.x - px) + Math.abs(_path.z - pz) > 1e-3) return true;
+      x += fx * STEP;
+      z += fz * STEP;
+      yaw += k * STEP;
+    }
+    return false;
   }
 
   gearRatio(state, transmission) {
