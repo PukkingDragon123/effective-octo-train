@@ -24,7 +24,7 @@ import { clamp, damp } from './util.js';
 const GAITS = { idle: [{ clip: 'idle' }], hop: [{ clip: 'hop', speed: 2.45, min: 0.7, max: 2.2 }], walk: [{ clip: 'hop', speed: 2.45, min: 0.7, max: 2.2 }], run: [{ clip: 'hop', speed: 2.45, min: 0.7, max: 2.4 }] };
 const GLASS = 0.258, FACE_H = 0.8, EDGE = 0.34; // where the clinging clips expect the pane, the pane's middle, and the edge of the roof
 const LEAP = 0.8; // seconds of the clip
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
 
 export class KongKoi extends Beast {
   constructor(opts = {}) {
@@ -166,7 +166,12 @@ export class KongKoi extends Beast {
     if (at === 'roof') {
       const w = paneFrame(taxi, 'windshield'), edge = toBody(taxi, _c.copy(w.center).addScaledVector(w.up, w.h / 2), new THREE.Vector3());
       this._roofY ??= Math.max(1.44, edge.y + 0.06);
-      if (peek) out.p.set(-0.12, this._roofY - 0.02, edge.z - EDGE);
+      if (peek) {
+        // hangs over the edge and lies along the raked windscreen, face to the glass
+        const up = dirToBody(taxi, w.up, new THREE.Vector3()), n = dirToBody(taxi, w.normal, new THREE.Vector3());
+        out.q.setFromAxisAngle(_X, Math.atan2(up.z, up.y) * 0.55);
+        out.p.set(-0.12, this._roofY - 0.02, edge.z).sub(_e.set(0, 0, EDGE).applyQuaternion(out.q)).addScaledVector(n, 0.045);
+      }
       else out.p.set(0.05, this._roofY, edge.z + 0.62);
       return out;
     }

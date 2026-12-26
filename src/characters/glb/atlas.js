@@ -365,9 +365,8 @@ function paintTop(c) {
     }
     case 'hood': {
       neckline(neckF + 0.004, neckB, skin);
-      // hood gathered behind the neck, drawstrings, kangaroo pocket
+      // hood gathered behind the neck, kangaroo pocket
       P.blob(T, 0.0, 0.05, 0.12, 0.1, shadeHex(col, 0.75), 0.9, true);
-      for (const s of [0.47, 0.53]) P.line(T, [[s, neckF + 0.01], [s + (s - 0.5) * 0.4, torsoT(1.28)]], '#d8d4ca', 2.5, 0.9);
       P.line(T, [[0.4, torsoT(0.95)], [0.42, torsoT(1.1)], [0.58, torsoT(1.1)], [0.6, torsoT(0.95)]], shade(col, 0.65), 2, 0.8);
       P.band(T, tHem - 0.04, tHem, shade(col, 0.85), 1);
       if (tSleeve > 0) P.band(A, tSleeve - 0.05, tSleeve, shade(col, 0.85), 1);

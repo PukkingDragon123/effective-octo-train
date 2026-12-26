@@ -153,21 +153,26 @@ export function robeOverLap() {
     R.push(row.map((r, i) => r + (hull[i] - r) * 0.94 + 0.012));
   }
   for (let j = NA - 2; j >= 0; j--) for (let i = 0; i < NX; i++) if (j > NA * 0.62) R[j + 1][i] = Math.max(R[j + 1][i], R[j][i] * 0.985);
+  // the cloth itself is finer than the probe grid: thin cotton gathered into narrow pleats
+  const FX = 169, FA = 72;
+  const probe = (u, v) => { const x = u * (NX - 1), y = v * (NA - 1), i = Math.min(NX - 2, Math.floor(x)), j = Math.min(NA - 2, Math.floor(y)), a = x - i, b = y - j; return (R[j][i] * (1 - a) + R[j][i + 1] * a) * (1 - b) + (R[j + 1][i] * (1 - a) + R[j + 1][i + 1] * a) * b; };
   const pos = [], idx = [], uv = [], col = [];
-  for (let j = 0; j < NA; j++) for (let i = 0; i < NX; i++) {
-    const u = (i / (NX - 1)) * 2 - 1, x0 = u * W, ex = Math.max(0, Math.abs(x0) - ED), v = j / (NA - 1);
+  for (let j = 0; j < FA; j++) for (let i = 0; i < FX; i++) {
+    const u = (i / (FX - 1)) * 2 - 1, x0 = u * W, ex = Math.max(0, Math.abs(x0) - ED), v = j / (FA - 1);
     const a = 0.03 + v * 2.41;
     // folds fan out from the left shoulder across the breast and fall straight below the knees
-    const w = Math.min(1, v * 1.7), ph = x0 * 58 + (1 - w) * v * 26 + noise.noise3D(x0 * 5, v * 2.5, 7) * 2.6;
-    const f = Math.sin(ph) * 0.55 + Math.sin(ph * 1.9 + 1.1) * 0.25 + noise.noise3D(x0 * 12, v * 5, 4) * 0.6;
-    const fold = f * (0.008 + 0.008 * w) + noise.noise3D(x0 * 26, v * 14, 9) * 0.0025;
-    const sh = 0.62 + 0.38 * Math.max(-1, Math.min(1, f));
+    const w = Math.min(1, v * 1.7), ph = x0 * 74 + (1 - w) * v * 34 + noise.noise3D(x0 * 4, v * 1.3, 7) * 1.5;
+    // rounded ridges with sharp dark valleys; every pleat has its own depth and some run into each other
+    const pl = Math.pow(Math.abs(Math.sin(ph)), 0.8), pd = 0.55 + 0.45 * Math.sin(Math.floor(ph / Math.PI) * 2.7 + v * 2);
+    const broad = Math.sin(ph * 0.27 + 0.8) * 0.5 + noise.noise3D(x0 * 9, v * 4, 4) * 0.7;
+    const fold = (pl - 0.6) * (0.009 + 0.011 * w) * pd + broad * 0.007 + noise.noise3D(x0 * 40, v * 22, 9) * 0.0018;
+    const sh = Math.max(0.16, (1 - pd * 0.85 * (1 - Math.min(1, pl * 1.25))) * (0.8 + 0.2 * broad));
     col.push(sh, sh, sh);
-    const r = R[j][i] + fold, drop = Math.max(0, ex - 0.012);
+    const r = probe(i / (FX - 1), v) + fold, drop = Math.max(0, ex - 0.012);
     pos.push(Math.sign(x0) * (Math.min(Math.abs(x0), ED) + Math.min(ex, 0.03) * 0.9 + 0.004 * Math.sin(v * 30) * (ex > 0 ? 1 : 0)), O.y + Math.cos(a) * r - drop * 1.5, O.z + Math.sin(a) * r);
     uv.push(x0, v * 0.9);
   }
-  for (let j = 0; j < NA - 1; j++) for (let i = 0; i < NX - 1; i++) { const p = j * NX + i; idx.push(p, p + NX, p + 1, p + 1, p + NX, p + NX + 1); }
+  for (let j = 0; j < FA - 1; j++) for (let i = 0; i < FX - 1; i++) { const p = j * FX + i; idx.push(p, p + FX, p + 1, p + 1, p + FX, p + FX + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

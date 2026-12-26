@@ -515,7 +515,7 @@ export class Ride {
     if (this.data.dialogue?.askRide) {
       try {
         this.passenger.hail(false);
-        await Promise.race([this.passenger.stepToCurb(), wait(3)]);
+        await Promise.race([this.passenger.stepToCurb(), wait(6)]);
         await Promise.race([this.playBlock('askRide'), wait(10)]);
       } catch (e) {
         console.warn('[ride] ask', e);

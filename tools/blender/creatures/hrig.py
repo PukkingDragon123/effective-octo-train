@@ -167,7 +167,7 @@ class Body(Rig):
                 w = s.h[s.i['wrist_' + q]]
                 f = s.h[s.i['finger3-1_' + q]] - w
                 side = s.h[s.i['finger2-1_' + q]] - s.h[s.i['finger5-1_' + q]]
-                s.rest_hand[q] = (unit(f), unit(np.cross(side, f) * sg))     # finger direction, back of the hand
+                s.rest_hand[q] = (unit(f), unit(np.cross(f, side) * sg))     # finger direction, back of the hand (index finger on the thumb's side)
             if 'foot_' + q in s.i:
                 a = s.h[s.i['foot_' + q]]
                 b = s.t[s.i['foot_' + q]]
@@ -215,7 +215,7 @@ class Body(Rig):
             for j, w in zip((1, 2, 3), joints):
                 r = rot(ax, kk * w * D2R)
                 if j == 1 and spread:
-                    r = rot(nb, spread * (i - 3.5) * D2R * (1 if q == 'R' else -1)) @ r
+                    r = rot(nb, spread * (3.5 - i) * D2R * (1 if q == 'R' else -1)) @ r
                 s.rot(f'finger{i}-{j}_{q}', r)
         if thumb is not None:
             d = unit(s.h[s.i[f'finger1-3_{q}']] - s.h[s.i[f'finger1-1_{q}']])

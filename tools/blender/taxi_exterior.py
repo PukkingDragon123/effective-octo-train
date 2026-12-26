@@ -618,7 +618,6 @@ class Ext:
         # ... and slivers the roll left hanging in the middle of the openings
         for P_, nm in ((self.ws_loop[0], 'ws2'), (self.rw_loop[0], 'rw2')):
             self._clear_inside(self.objs['body'], P_, nm, inset=0.03, sheet_d=0.05)
-        self._clear_band()
         # glass panes from the greenhouse surface, slightly larger than the opening
         ws = self._g_patch('glass_windshield', -cmax - 0.35, cmax + 0.35, 0.40, r_top_ws + 0.12, inset=0.004,
                            nu=40, nv=16)
@@ -678,28 +677,6 @@ class Ext:
             if bad:
                 bmesh.ops.reverse_faces(bm, faces=bad)
                 log('face_out', nm, len(bad), 'of', len(bm.faces))
-            bm.to_mesh(ob.data)
-            bm.free()
-
-    def _clear_band(self):
-        """Remove paint slivers left standing inside the front lamp / grille opening."""
-        ue = self.front_band['ue']
-        pts = []
-        for i in range(301):
-            s = lerp(-ue * 0.992, ue * 0.992, i / 300)
-            a, b = self.tb_front(s) + 0.2, self.tt_front(s) - 0.2
-            pts += [Vector(self.nearest(self.W(s, lerp(a, b, j / 14)))[0]) for j in range(15)]
-        kd = kd_of(pts)
-        for nm in ('body', 'bumper_f', 'hood'):
-            ob = self.objs.get(nm)
-            if ob is None:
-                continue
-            bm = bmesh.new()
-            bm.from_mesh(ob.data)
-            dead = [f for f in bm.faces if (kd.find(f.calc_center_median())[2] or 0) < 0.010]
-            if dead:
-                bmesh.ops.delete(bm, geom=dead, context='FACES')
-            log('front band clear', nm, len(dead), 'faces')
             bm.to_mesh(ob.data)
             bm.free()
 

@@ -296,7 +296,7 @@ def hands_and_feet(age=1.0, bony=0.0):
         # back of the hand = away from the palm: thumb side x finger direction
         fdir = J(f'finger3-1.{s}') - J(f'wrist.{s}')
         side = J(f'finger2-1.{s}') - J(f'finger5-1.{s}')
-        back = np.cross(side, fdir) * (1 if s == 'R' else -1)
+        back = np.cross(fdir, side) * (1 if s == 'R' else -1)
         back /= np.linalg.norm(back)
         if back @ (surfn(J(f'finger3-1.{s}'), n, s)) < 0:
             pass

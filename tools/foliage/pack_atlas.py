@@ -55,6 +55,7 @@ for f in sorted(os.listdir(SRC)):
     nr = np.asarray(Image.open(f'{SRC}/{n}_n.png').convert('RGB')).astype(np.float32) / 255; z = np.asarray(Image.open(f'{SRC}/{n}_z.png').convert('RGB')).astype(np.float32)[..., 0] / 255
     h, w = im.shape[:2]; a = largest(im[..., 3]) if n in ('taroA', 'taroB', 'ginger') else im[..., 3]; ys, xs = np.where(a > .08); x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
     c = lin(im[..., :3]); ppm = w / m['m'][0]
+    if n.startswith('twigs'): a = np.clip(np.maximum(a, blur(a, max(1, int(.0035 * ppm))) * 2.2), 0, 1)  # bare twigs must survive the mips
     # occlusion: how far this texel lies behind its neighbourhood (metres), at three radii
     zz = np.where(a > .3, z - .5, 0); occ = np.zeros_like(z); wa = (a > .3).astype(np.float32)
     for rad, k in ((.012, 9.), (.035, 5.), (.09, 3.)):

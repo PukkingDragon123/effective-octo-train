@@ -418,22 +418,30 @@ class Cabin(ti.Interior):
         """Side trim beside the rear bench: a moulded panel up to the belt line that swells over the
         wheelhouse, carpeted low down. Without it the bare (culled) quarter panel shows the road."""
         for side in (1, -1):
-            nu, nv = 34, 30
+            nu, nv = 48, 32
             verts, zs = [], []
             for i in range(nu + 1):
-                y = lerp(-0.965, -1.56, i / nu)
+                y = lerp(-0.72, -1.80, i / nu)
                 for j in range(nv + 1):
                     z = lerp(0.235, 0.915, j / nv)
                     h = self.E.bvh.ray_cast(Vector((0, y, z)), Vector((side, 0, 0)))
                     bx = abs(h[0].x) if h[0] is not None else 0.80
                     x = min(bx, 0.80) - 0.028
                     d = math.hypot(y + 1.155, z - 0.292)
-                    house = (1 - smoothstep(0.335, 0.425, d)) * (1 - smoothstep(-1.045, -0.99, y))
+                    house = 1 - smoothstep(0.345, 0.43, d)
                     x = lerp(x, min(x, 0.645), house)
                     x += 0.006 * smoothstep(0.012, 0.0, abs(z - 0.735))      # pressed style line
                     verts.append((side * x, y, z))
                     zs.append(z)
             o = new_mesh_obj('quarter_trim_' + ('r' if side > 0 else 'l'), verts, grid_faces(nu + 1, nv + 1), smooth=True)
+            # ahead of the door shut line only the wheelhouse belongs to the body (the rear door opens here)
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            dead = [f for f in bm.faces if f.calc_center_median().y > -0.985 and
+                    math.hypot(f.calc_center_median().y + 1.155, f.calc_center_median().z - 0.292) > 0.43]
+            bmesh.ops.delete(bm, geom=dead, context='FACES')
+            bm.to_mesh(o.data)
+            bm.free()
             ti.orient(o, (-side, 0, 0))
             vlib.planar_uv(o, (0, 1, 0), (0, 0, 1))
             idx = [1 if p.center.z < 0.60 else 0 for p in o.data.polygons]

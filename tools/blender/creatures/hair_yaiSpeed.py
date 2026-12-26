@@ -21,6 +21,13 @@ for lay, (n, lift, tile, wd) in enumerate(((84, .0022, 0, .042), (70, .0040, 0, 
         e = np.argmin(np.linalg.norm(P - bun, axis=1))
         P = P[:max(4, e + 1)]
         card(P, wd * R.uniform(.7, 1.2), tile, segs=7, taper=.45, flip=R.rand() < .5, curve=.10, wroot=.35)
+# the hairline: thin single hairs that begin on the skin of the forehead and temples, so the edge is never a cap
+hl = v[:, 1] - headc[1]
+for k, i in enumerate(roots(74, top * (hl > -.01) * (scalp < .97) * (scalp > .25), seed=21)):
+    p, nn = v[i], vn[i]
+    d = unit(bun - p) + np.array([R.normal(0, .12), 0, R.normal(0, .10)])
+    P = grow(p - nn * .0005, unit(d - (d @ nn) * nn), R.uniform(.05, .10), .0030, ds=.008, gravity=.0, wander=.05, seed=900 + k, field=tob)
+    card(P, R.uniform(.012, .022), 3 if k % 3 else 2, segs=6, taper=.7, flip=R.rand() < .5, wroot=.8, both=True)
 # the knot: strands wound round and round
 nb = unit(vn[j] + np.array([0, -.4, .25]))
 a1 = unit(np.cross(nb, [1, 0, 0]))

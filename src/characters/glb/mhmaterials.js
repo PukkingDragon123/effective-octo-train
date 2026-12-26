@@ -69,6 +69,9 @@ export function makeMHUniforms(t, P) {
     uSkinTint: { value: new THREE.Vector3(1, 1, 1) },
     uSkinCol: { value: new THREE.Color(0.5, 0.3, 0.2) }, // target skin colour (linear)
     uHairCol: { value: new THREE.Color(0.02, 0.018, 0.016) },
+    // first-person body (MH_FP): the collar seam. height at the throat, drop per metre to the sides,
+    // height behind the neck, z of the neck
+    uFpCut: { value: new THREE.Vector4(1.38, 0, 1.36, 0) },
     uRoots: { value: 0 }, // hair roots shaded into the scalp (0 for shaved / balding heads)
     uLook: { value: new THREE.Vector4(0, 0, 0, 0) }, // stubble, hair thinning, balding, sweat
     uLook2: { value: new THREE.Vector4(0, 0, 0, 0) }, // old (0..1), moustache, male (0/1), forehead lines
@@ -150,6 +153,7 @@ uniform vec3 uSkinCol;
 uniform vec3 uHairCol;
 uniform vec4 uLook, uLook2, uVeil, uStain;
 uniform float uRoots;
+uniform vec4 uFpCut;
 uniform vec4 uMarks[4];
 uniform vec4 uFaceA, uFaceB, uEye, uGhost, uGhost2;
 uniform vec3 uLmEyeL, uLmEyeR, uLmMouth, uLmTop;
@@ -330,7 +334,7 @@ const FRAG_MAP = /* glsl */ `
     if (roots > 0.01) {
       float st = mhNoise(vec3(p.x * 1500.0, p.y * 170.0, p.z * 170.0)) * 0.65 + mhNoise(vec3(p.x * 3400.0, p.y * 320.0, p.z * 320.0)) * 0.35;
       float cover = smoothstep(0.0, 0.3, roots - (1.0 - st) * 0.62 + 0.04);
-      c = mix(c, uHairCol * (0.25 + 0.8 * st), cover * 0.97);
+      c = mix(c, uHairCol * (0.12 + 0.5 * st), cover * 0.97);
       rootK = cover;
       glbSkin = 1.0 - cover * 0.9; // hair does not glow like skin
     }
@@ -460,8 +464,8 @@ const FRAG_MAP = /* glsl */ `
       float lum = clamp(t.r / 0.31, 0.0, 2.2);
       c = uHairCol * lum * mix(0.55, 1.0, smoothstep(0.4, 1.4, lum));
       mhRough = clamp(0.95 - 0.3 * lum, 0.45, 0.95);
-      mhBumpH += lum * 0.0005;
-      mhHair = 0.2 + 0.45 * smoothstep(0.9, 1.9, lum);
+      mhBumpH += lum * 0.0003;
+      mhHair = 0.15 + 0.3 * smoothstep(0.9, 1.9, lum);
     } else if (part == 3) {
       c = mix(uHairCol, vec3(0.012, 0.01, 0.009), 0.35 * (1.0 - uLook2.x)) * clamp(t.r / 0.31, 0.0, 2.0);
       mhRough = 0.75;
@@ -649,7 +653,7 @@ export function mhBodyMaterial(U, opts = {}) {
   const a2c = (settings.get('graphicsPreset') || 'medium') !== 'low';
   m.alphaToCoverage = a2c;
   if (a2c) m.defines = { ...(m.defines || {}), MH_A2C: '' };
-  return patch(m, 'mhBody9' + (a2c ? 'a' : ''), (sh) => {
+  return patch(m, 'mhBody12' + (a2c ? 'a' : ''), (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT)
@@ -671,7 +675,8 @@ export function mhBodyMaterial(U, opts = {}) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n  if (apart > 2.5 && apart < 4.5) gl_Position.z -= 6e-6 * gl_Position.w;');
     let f = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG)
-      .replace('#include <map_fragment>', FRAG_MAP)
+      // what the player must not see of himself ends on a clean seam per pixel, not on torn mesh triangles
+      .replace('#include <map_fragment>', '#ifdef MH_FP\n  if (vBind.y > mix(uFpCut.z, uFpCut.x, smoothstep(-0.05, 0.05, vBind.z - uFpCut.w)) - uFpCut.y * max(0.0, abs(vBind.x) - 0.06)) discard;\n#endif\n' + FRAG_MAP)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)

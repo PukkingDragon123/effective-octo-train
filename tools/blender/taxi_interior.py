@@ -964,8 +964,11 @@ class Interior:
             if n.dot(outward(v.co)) < 0:
                 n = -n
             v.co -= n * 0.012
-        for f in bm.faces:
-            f.normal_flip()
+        bm.normal_update()
+        for f in bm.faces:  # every face looks into the cabin
+            c = f.calc_center_median()
+            if f.normal.dot(Vector((0.0, min(max(c.y, -1.0), 0.35), 0.95)) - c) < 0:
+                f.normal_flip()
         idx = [1 if roofish[f.index] else 0 for f in bm.faces]
         bm.to_mesh(o.data)
         bm.free()

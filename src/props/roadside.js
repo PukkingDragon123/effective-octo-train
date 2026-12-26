@@ -818,23 +818,38 @@ export function createGhostGate(opts = {}) {
   // old name board in the middle (blank, worn — the text has faded away)
   k.add(mat('wood'), bbox(1.6, 0.6, 0.06, 0.01, 0.2), { p: [0, Hh - 0.35, 0.16], color: 0x5a4a3a, w: { moss: 0.5, streak: 0.6 } });
   // sacred white thread (sai sin) zig-zagging between the posts
-  k.add(mat('cloth_static'), tube(sagCurve(V(-px + 0.2, Hh - 0.9, 0.2), V(px - 0.2, Hh - 0.9, 0.2), 0.5, 24), 0.006, 3), { color: 0xe8e4d8, w: false });
+  k.add(mat('cloth_static'), tube(sagCurve(V(-px + 0.2, Hh - 0.9, 0.2), V(px - 0.2, Hh - 0.9, 0.2), 0.5, 24), 0.006, 3), { color: 0xa69e8c, w: false });
   // white cloth strips hanging from the lintel (ragged lengths): verlet cloth swaying in the wind
+  // tied up over many years: bunched where people could reach, gathered at the knot, folded along
+  // their length, grey with road dust and brown with rain toward the torn ends
   const nStrips = 34;
+  const cloths = [0xb8b0a0, 0xa89e8c, 0xc4beb2, 0x8e8474, 0xaa9674];
   for (let i = 0; i < nStrips; i++) {
-    const x = -Wd / 2 + 0.4 + (i / (nStrips - 1)) * (Wd - 0.8) + (rng() - 0.5) * 0.15;
-    const L = 0.9 + rng() * 1.9;
-    const w = 0.07 + rng() * 0.07;
+    const cl = Math.floor(i / 4), cx = -Wd / 2 + 0.9 + (cl / Math.floor((nStrips - 1) / 4)) * (Wd - 1.8) + Math.sin(cl * 5.3) * 0.25;
+    const x = i % 5 === 4 ? -Wd / 2 + 0.4 + rng() * (Wd - 0.8) : cx + (rng() - 0.5) * 0.62;
+    const L = 0.7 + Math.pow(rng(), 1.5) * 2.2;
+    const w = 0.09 + rng() * 0.13;
+    const ph = rng() * 6, tw = (rng() - 0.5) * 1.6;
     hangCloth(k, mat('cloth_static'), w, L, {
-      nu: 1, nv: Math.round(5 + L * 2.5), wind: 1, hide: 150,
-      p: [x, Hh + 0.02, 0.2 + (rng() - 0.5) * 0.06], r: [(rng() - 0.5) * 0.08, (rng() - 0.5) * 0.6, (rng() - 0.5) * 0.06], color: rng() < 0.85 ? 0xe8e4da : 0xd8c8a8,
-      w: { grime: 0.3, grimeH: 0.6, ground: Hh - L, vary: 0.3 },
-      deform: (p) => {
-        p.z += Math.sin(p.y * 4 + x) * 0.04 + Math.sin(p.y * 11 + x * 7) * 0.012;
-        p.x += Math.sin(p.y * 7 + x * 3) * 0.01 * (-p.y);
-        // torn, frayed bottom ends
-        const torn = 0.08 + Math.abs(Math.sin(x * 37)) * 0.25;
-        if (p.y < -L + torn) p.y += (p.x / w + 0.5) * torn * Math.sign(Math.sin(x * 13));
+      nu: 4, nv: Math.round(6 + L * 3), wind: 1, hide: 150,
+      p: [x, Hh + 0.02, 0.2 + (rng() - 0.5) * 0.08], r: [(rng() - 0.5) * 0.08, (rng() - 0.5) * 1.1, (rng() - 0.5) * 0.06], color: cloths[Math.floor(rng() * cloths.length)],
+      w: { grime: 0.5, grimeH: 0.8, ground: Hh - L, vary: 0.5 },
+      colorFn: (pp, n, c, lp) => {
+        const t = Math.min(1, Math.max(0, -lp.y / L));
+        const st = noise.noise3D(lp.x * 9 + ph, lp.y * 2.2, i * 3.1) * 0.5 + 0.5;
+        const f = (1 - 0.5 * t * t) * (0.72 + 0.34 * st);
+        c.r *= f; c.g *= f * (1 - 0.05 * t); c.b *= f * (1 - 0.16 * t);
+      },
+      deform: (q) => {
+        const u = q.x / w, t = Math.min(1, -q.y / L);
+        const open = 0.32 + 0.68 * Math.min(1, t * 2.4); // gathered at the knot
+        const a = tw * t; // the strip turns as it hangs
+        const fold = Math.sin(u * 7 + ph) * w * 0.26 * (1.15 - 0.5 * t) + Math.sin(q.y * 4 + x) * 0.035;
+        const fx = u * w * open;
+        // torn, frayed ends: a long bite out of one side
+        if (t > 0.7) q.y += (0.5 + 0.5 * Math.sin(u * 9 + ph * 3)) * Math.min(0.26, L * 0.2) * ((t - 0.7) / 0.3);
+        q.x = fx * Math.cos(a) - fold * Math.sin(a) + Math.sin(q.y * 7 + x * 3) * 0.012 * t;
+        q.z = fx * Math.sin(a) + fold * Math.cos(a);
       },
     });
   }
@@ -843,14 +858,14 @@ export function createGhostGate(opts = {}) {
     const x = -Wd / 2 + 0.6 + (i / 13) * (Wd - 1.2) + (rng() - 0.5) * 0.2;
     const L = 0.35 + rng() * 0.6;
     hangCloth(k, mat('cloth_static'), 0.06, L, {
-      nu: 1, nv: 5, wind: 1, hide: 150,
-      p: [x, Hh - 0.65, 0.12], r: [(rng() - 0.5) * 0.1, (rng() - 0.5) * 0.8, (rng() - 0.5) * 0.1], color: 0xd8d2c4, w: { vary: 0.3 },
-      deform: (p) => { p.z += Math.sin(p.y * 6 + x) * 0.03; },
+      nu: 2, nv: 6, wind: 1, hide: 150,
+      p: [x, Hh - 0.65, 0.12], r: [(rng() - 0.5) * 0.1, (rng() - 0.5) * 0.8, (rng() - 0.5) * 0.1], color: cloths[i % cloths.length], w: { vary: 0.5, grime: 0.4 },
+      deform: (p) => { const t = -p.y / L; p.z += Math.sin(p.y * 6 + x) * 0.03 + Math.abs(p.x) * 0.5; p.x *= 0.5 + 0.5 * t; if (t > 0.8) p.y += Math.sin(p.x * 60 + i) * 0.03; },
     });
   }
   for (let i = 0; i < 4; i++) k.add(mat('cloth_static'), G('stripfallen', () => quad(0.08, 0.9, 1, 4).rotateX(-Math.PI / 2)), { p: [(rng() - 0.5) * Wd * 0.7, 0.012, (rng() - 0.5) * 2.5], r: rng() * 6, color: 0xb8b2a4, uv: 'keep', w: { grime: 0.6, grimeH: 0.1 }, deform: (p) => { p.y += Math.max(0, Math.sin(p.z * 9)) * 0.015; } });
   // sacred threads crisscrossing between the posts
-  for (let i = 0; i < 2; i++) k.add(mat('cloth_static'), tube(sagCurve(V(-px + 0.2, Hh - 1.6 - i * 0.8, 0.22), V(px - 0.2, Hh - 1.0 - i * 1.1, 0.22), 0.4, 20), 0.005, 3), { color: 0xe8e4d8, w: false });
+  for (let i = 0; i < 2; i++) k.add(mat('cloth_static'), tube(sagCurve(V(-px + 0.2, Hh - 1.6 - i * 0.8, 0.22), V(px - 0.2, Hh - 1.0 - i * 1.1, 0.22), 0.4, 20), 0.005, 3), { color: 0xa69e8c, w: false });
   // white paper lanterns hanging (dim)
   const nl = 4;
   for (let i = 0; i < nl; i++) {

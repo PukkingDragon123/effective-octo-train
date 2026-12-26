@@ -25,27 +25,31 @@ function splitHead(geo, t) {
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, part = geo.attributes.apart;
   const head = new Set([t.index.Head, t.index.neck_01, t.index.eye_l, t.index.eye_r, ...['hair_1', 'hair_2', 'hair_3', 'hairL_1', 'hairL_2', 'hairR_1', 'hairR_2'].map((n) => t.index[n])]);
   const hw = (i) => { let w = 0; for (let k = 0; k < 4; k++) if (head.has(si.getComponent(i, k))) w += sw.getComponent(i, k); return w; };
-  // first-person body (the proven FPS cut): everything above the CHEST LINE goes with the head (mirrors
-  // only): head, neck, shoulders, upper chest and back, and the upper arms out to their midpoint. The arms
-  // from mid-upper-arm down, the hands, the lower torso, legs and feet stay. One clean region test in the
-  // bind pose (T-pose, arms along ±X): no partial caps, nothing pops in or out with the pose.
+  // first-person body: only what sits right at the camera goes with the head (mirrors only): head, neck and
+  // collar. Looking down he sees his own chest, shoulders, arms, lap and feet, one connected body. The seam
+  // is a line in the bind pose, repeated per pixel by the body shader (MH_FP, uFpCut) so it is straight;
+  // triangles across the seam go to both sides.
   const pos = geo.attributes.position;
-  const ua = t.Gp[t.index.upperarm_l], la = t.Gp[t.index.lowerarm_l], sp3 = t.Gp[t.index.spine_03];
-  const chestY = sp3 ? sp3.y + 0.035 : 1.36;
-  const midArmX = ua && la ? Math.abs(ua.x) + 0.5 * Math.abs(la.x - ua.x) : 0.3;
-  const sh = (i) => (pos.getY(i) > chestY && Math.abs(pos.getX(i)) < midArmX ? 1 : 0);
+  const nk = t.Gp[t.index.neck_01];
+  const cut = nk ? [nk.y - 0.015, 0, nk.y - 0.03, nk.z] : [1.42, 0, 1.4, 0];
+  const sh = (i) => {
+    const k = Math.min(1, Math.max(0, (pos.getZ(i) - cut[3] + 0.05) / 0.1)), e = k * k * (3 - 2 * k);
+    return pos.getY(i) > cut[2] + (cut[0] - cut[2]) * e - cut[1] * Math.max(0, Math.abs(pos.getX(i)) - 0.06) ? 1 : 0;
+  };
   const idx = geo.index.array;
   const A = [], B = [], M = [];
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i], b = idx[i + 1], c = idx[i + 2];
     const pa = part ? part.getX(a) : 0;
-    const isHead = (part && pa > 1.5) || (hw(a) + hw(b) + hw(c)) / 3 > 0.5 || sh(a) + sh(b) + sh(c) >= 2;
+    const n = sh(a) + sh(b) + sh(c), card = part && pa > 1.5; // hair, brows, teeth...: never his own view
     // teeth (5) / tongue (6) last in the head, so a closed mouth draws less
-    (isHead ? (pa > 4.5 && pa < 6.5 ? M : A) : B).push(a, b, c);
+    if (card || n || (hw(a) + hw(b) + hw(c)) / 3 > 0.5) (pa > 4.5 && pa < 6.5 ? M : A).push(a, b, c);
+    if (!card && n < 3) B.push(a, b, c);
   }
   const mk = (arr) => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(arr); g.boundingSphere = geo.boundingSphere; return g; };
   const headGeo = mk(A.concat(M));
   headGeo.userData.mouthStart = A.length;
+  geo.userData.fpCut = cut;
   geo.userData.headSplit = { head: headGeo, headNoMouth: noMouthView(headGeo), body: mk(B) };
   return geo.userData.headSplit;
 }
@@ -125,6 +129,9 @@ export class PlayerBodyGLB {
     fpMat.onBeforeCompile = h.materials.body.onBeforeCompile;
     fpMat.customProgramCacheKey = h.materials.body.customProgramCacheKey;
     fpMat.side = THREE.FrontSide;
+    fpMat.defines = { ...(fpMat.defines || {}), MH_FP: '' };
+    const cut = (h.person ? h.person.geo : null)?.userData.fpCut;
+    if (cut) h.U?.uFpCut?.value.fromArray(cut);
     fpMat.userData = { ...h.materials.body.userData };
     h.materials.fpBody = fpMat;
     h.body.material = fpMat;

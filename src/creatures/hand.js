@@ -211,9 +211,18 @@ const _d = new THREE.Quaternion(), _d2 = new THREE.Quaternion(), _X = new THREE.
  * length 1, wrist at the origin, fingers +Y, palm +Z, thumb +X. `mesh` is the object to place and scale;
  * `anchor` follows the wrist bone (attach what the hand holds to it); both are valid before the file has loaded.
  */
+let _grain = null;
+/** tiling skin grain (normals of a CC0 leather scan): pores and fine creases when the hand fills the view */
+function skinGrain() {
+  if (_grain) return _grain;
+  _grain = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? './') + 'assets/creatures/skin_grain.webp');
+  _grain.wrapS = _grain.wrapT = THREE.RepeatWrapping;
+  _grain.anisotropy = 8;
+  return _grain;
+}
 export class GlbHandRig {
   constructor(opts = {}) {
-    this.m = new MonsterGLB(opts.id || 'giantHand', { lodDist: opts.lodDist ?? 45, boundScale: 2, materials: { skin: { sss: 0.35, wet: 0.35, atmoRim: 0.5, detailRepeat: 9, detailStrength: 0.35, ...(opts.skin || {}) } } });
+    this.m = new MonsterGLB(opts.id || 'giantHand', { lodDist: opts.lodDist ?? 45, boundScale: 2, materials: { skin: { sss: 0.35, wet: 0.35, atmoRim: 0.5, detailMap: skinGrain(), detailRepeat: 7, detailStrength: 0.55, ...(opts.skin || {}) } } });
     this.mesh = this.m.root;
     this.anchor = new THREE.Group();
     this.mesh.add(this.anchor);

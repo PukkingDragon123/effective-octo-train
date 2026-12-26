@@ -20,7 +20,7 @@ export default async function (ctx) {
   const fake = { road: null, drawDistance: 150, terrain: null, landmarks: {}, plan: { clearings: [] } };
   const forest = new Forest(fake, {});
   forest._materials();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), paintedMaterial({ color: 0xffffff, map: tex('soil', { repeat: [130, 130] }), roughness: 0.95 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), paintedMaterial({ color: 0xffffff, map: tex('leaf_litter', { repeat: [160, 160] }), roughness: 0.95, puddles: 0 }));
   engine.scene.add(ground);
   // a clear view of the shapes: no haze or ground mist (haze=1 keeps the weather)
   if (params.get('haze') !== '1') engine.onUpdate(() => { for (const k of ['uFogDensity', 'uFogHeightDensity', 'uGroundMist']) GLOBAL_UNIFORMS[k].value = 0; }, 95);
@@ -60,8 +60,11 @@ export default async function (ctx) {
   console.log('[trees]', JSON.stringify(items.map((i) => `${i.name}${i.v}:${i.tris}`)));
   window.__treeInfo = items;
   window.__treeCam = (o) => {
-    eye.position.set(o.cx ?? 0, o.h ?? maxH * 0.45, o.dist ?? 40);
-    cameraRig.attach(eye, null, { yaw: THREE.MathUtils.degToRad(o.look ?? 0), pitch: THREE.MathUtils.degToRad(o.pitch ?? 0) });
+    // side=-1: from behind the row (the low sun then lights the side we see)
+    const back = o.side === -1;
+    eye.position.set(o.cx ?? 0, o.h ?? maxH * 0.45, (o.dist ?? 40) * (back ? -1 : 1));
+    if (o.fov) { engine.camera.fov = o.fov; cameraRig.fovBase = o.fov; engine.camera.updateProjectionMatrix(); }
+    cameraRig.attach(eye, null, { limits: { yawMin: -4, yawMax: 4 }, yaw: THREE.MathUtils.degToRad(o.look ?? 0) + (back ? Math.PI : 0), pitch: THREE.MathUtils.degToRad(o.pitch ?? 0) });
   };
 }
 

@@ -16,6 +16,7 @@ import { DLB_BEAM_FN } from './glsl.js';
 const LAMP_HALF_GAP = 0.56;
 /** Distance falloff of a headlamp beam (gentler than 1/d^2: the eye adapts, the screen does not). */
 const BEAM_DECAY = 1.3;
+const BEAM_KNEE = 1.8; // irradiance where the shoulder starts
 
 /**
  * Turn a SpotLight into a headlamp (pair). Aim it HORIZONTALLY (target at the lamp's height): the
@@ -87,4 +88,21 @@ function installBeam(SC) {
 		${B}`,
   );
   SC.lights_pars_begin = src;
+  // The film shoulder of the headlamps: a face turned square to the lamp (a body in the road, a wall) gets
+  // 15 times what the grazed asphalt gets and would burn out to flat white, so its share grows only
+  // logarithmically above BEAM_KNEE. Grazed surfaces (the road, bN < 0.1) are left alone.
+  const C = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
+  if (!SC.lights_fragment_begin.includes(C)) {
+    console.warn('[render] lights_fragment_begin changed; headlamp shoulder disabled');
+    return;
+  }
+  SC.lights_fragment_begin = SC.lights_fragment_begin.replace(
+    C,
+    /* glsl */ `${C}
+		if ( spotLight.decay > 9.5 ) {
+			float bN = saturate( dot( geometryNormal, directLight.direction ) );
+			float bE = bN * dot( directLight.color, vec3( 0.3333 ) );
+			if ( bE > ${BEAM_KNEE.toFixed(2)} ) directLight.color *= mix( 1.0, ${BEAM_KNEE.toFixed(2)} * ( 1.0 + 0.13 * log( bE / ${BEAM_KNEE.toFixed(2)} ) ) / bE, smoothstep( 0.10, 0.34, bN ) );
+		}`,
+  );
 }

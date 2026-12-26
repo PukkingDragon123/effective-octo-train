@@ -845,15 +845,15 @@ function bamboo(rng, opts) {
  * and arch toward the light over the road, dense masses of small leaves. Local +X is the reach side.
  */
 function reachTree(rng, opts) {
-  const skel = { branches: [], leaves: [], lod1MaxLevel: 4, lod1MinR: 0.03 };
+  const skel = { branches: [], leaves: [], lod1MaxLevel: 4, lod1MinR: 0.018 };
   const sc = opts.scale ?? 1, tint = BARK_TINT(rng, [0.56, 0.52, 0.46]), R0 = range(rng, 0.17, 0.24) * sc, h = range(rng, 0.7, 1.5) * sc;
   const base = trunkPath(rng, h, R0 * 1.05, R0, { n: 7, lean: 0.06, sweep: 0.03 });
   skel.branches.push({ pts: base, level: 0, radial: 16, uMeters: 0.8, color: aoColor(tint, 0.42, 0, 2.2), rFn: flare(rng, { fins: buttresses(rng, 5, 0.8), finH: 0.55, sharp: 6, flare: 0.5, h: 0.3, flute: 0.05 }) });
   const top = base[base.length - 1], nS = 2 + Math.floor(rng() * 2.6), S = {
-    cards: ['smallA', 'smallB'], color: aoColor(tint, 0.75, 0, 5), leaf: { s: 1.0, up: 0.1, flat: 0.6, roll: 0.95, droop: 0.6, bend: 0.58, ny: 2 },
+    cards: ['smallA', 'smallB', 'shrubA'], color: aoColor(tint, 0.75, 0, 5), leaf: { s: 0.76, up: 0.1, flat: 0.6, roll: 0.95, droop: 0.6, bend: 0.58, ny: 1 },
     levels: [
-      { n: [4, 6], t0: 0.3, t1: 0.96, ang: 0.85, up: 0.3, flat: 0.55, len: 0.52, rk: 0.6, rMax: 0.09, segs: 7, gravity: 0.38, outward: 0.45, wobble: 0.34, leaves: { n: 4, t0: 0.45 } },
-      { n: [3, 4], t0: 0.3, t1: 0.95, ang: 0.85, up: 0.2, len: 0.4, rMax: 0.022, segs: 3, gravity: 0.3, wobble: 0.35, leaves: { n: 3, t0: 0.35 } },
+      { n: [4, 6], t0: 0.3, t1: 0.96, ang: 0.85, up: 0.3, flat: 0.55, len: 0.52, rk: 0.6, rMax: 0.09, segs: 7, gravity: 0.38, outward: 0.45, wobble: 0.34, leaves: { n: 7, t0: 0.35 } },
+      { n: [3, 4], t0: 0.3, t1: 0.95, ang: 0.85, up: 0.2, len: 0.4, rMax: 0.022, segs: 3, gravity: 0.3, wobble: 0.35, leaves: { n: 5, t0: 0.25 } },
     ],
   };
   const reach = (rng() - 0.5) * 0.5;
@@ -1048,11 +1048,12 @@ function gingerStand(rng, opts) {
 /** Leafy shrub: whole scanned-leaf sprays fanning out of one stool. */
 function shrub(rng, opts) {
   const skel = { branches: [], leaves: [] };
-  const sc = opts.scale ?? 1, n = 8 + Math.floor(rng() * 4), cards = pick(rng, [['shrubA', 'shrubB'], ['shrubB', 'lush'], ['lush', 'smallA'], ['shrubA', 'shrubA', 'smallB']]);
+  const sc = opts.scale ?? 1, n = 13 + Math.floor(rng() * 4), cards = pick(rng, [['shrubA', 'shrubB'], ['shrubB', 'lush'], ['lush', 'smallA'], ['shrubA', 'shrubA', 'smallB']]);
   for (let i = 0; i < n; i++) {
-    const t = i / n, a = i * GOLDEN + rng() * 0.4, el = 0.35 + 1.05 * t, o = horiz(a), up = i > n - 4 ? 0.35 * rng() : 0;
+    // a dome: outer sprays lie low, inner ones rise from the middle on short stems
+    const t = i / n, a = i * GOLDEN + rng() * 0.4, el = 0.3 + 1.1 * t, o = horiz(a), up = 0.42 * t * (0.5 + 0.5 * rng()), r = 0.24 * (1 - t) + 0.04;
     const d = o.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0));
-    skel.leaves.push({ p: V(o.x * 0.05, up * sc - 0.02, o.z * 0.05), d, n: V(0, 1, 0).addScaledVector(o, -0.8).addScaledVector(randPerp(rng, d), 0.5), card: pick(rng, cards), s: range(rng, 0.65, 0.95) * sc, tint: shadeTint(rng, 0.95, 0.32), fold: 0.16, droop: 0.6, bend: 0.55, ny: 2 });
+    skel.leaves.push({ p: V(o.x * r * sc, up * sc - 0.02, o.z * r * sc), d, n: V(0, 1, 0).addScaledVector(o, -0.8).addScaledVector(randPerp(rng, d), 0.5), card: pick(rng, cards), s: range(rng, 0.52, 0.8) * sc, tint: shadeTint(rng, 0.95, 0.32), fold: 0.16, droop: 0.6, bend: 0.55, ny: 2 });
   }
   skel.crownC = V(0, 0.1, 0);
   return { skel, height: 1.4 * sc, radius: 1.1 * sc, crownY: 0.6, trunkR: 0.15, kind: 'ground' };

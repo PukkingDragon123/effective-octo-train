@@ -9,7 +9,7 @@ import { audio } from '../audio/index.js';
 import { engine } from '../core/Engine.js';
 import { cameraRig } from '../core/CameraRig.js';
 import { groundAt } from './humans.js';
-import { MonsterEntity } from './monsterkit.js';
+import { MonsterEntity, skinLook } from './monsterkit.js';
 import { animate, sleep, damp, clamp, lerp, easeInOut, noise, worldPos, rand } from './util.js';
 
 const _v = new THREE.Vector3(), _e = new THREE.Euler();
@@ -28,7 +28,7 @@ export class YaiSpeed extends MonsterEntity {
         lodDist: 16,
         look: { chain: ['neck01', 'neck02', 'neck03', 'head'], share: [0.5, 0.6, 0.7, 1], maxYaw: 1.9, maxPitch: 0.8, speed: 9 },
         twitchBones: ['head', 'wrist_R', 'wrist_L', 'finger3-1_R', 'finger3-1_L'],
-        materials: { skin: { wet: 0.2, sss: 0.45 }, hair: { envReflect: 0.4 }, cloth: { wet: 0.4 } },
+        materials: { skin: skinLook(0xd2cac2, { wet: 0.2 }), skinbody: { detailRepeat: 30 }, hair: { envReflect: 0.4 }, cloth: { wet: 0.4 }, cloth_blouse: { color: 0xb4aca2 } },
       },
     });
     this.humanoid = this;

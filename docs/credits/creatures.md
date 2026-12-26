@@ -52,8 +52,9 @@ all animation clips, bakes and runtime code.
 
 | source | author | URL | used for |
 |---|---|---|---|
-| Bamboo001C, Lava004, Rope001, Rope002, Rust009, Fabric030, Leather008, SurfaceImperfections010, Ground054 | ambientCG (Lennart Demes) | https://ambientcg.com | split bamboo, embers, rattan, thread, nails, cloth, skin relief, grime, mud |
+| Bamboo001C, Lava004, Rope001, Rope002, Rust009, Fabric030, Leather008, SurfaceImperfections010, Ground054 | ambientCG (Lennart Demes) | https://ambientcg.com | split bamboo, embers, rattan, thread, nails, cloth, hand relief, grime, mud |
 | burned_ground_01 | Rob Tuytel | https://polyhaven.com/a/burned_ground_01 | char and ash of `khwaiThanu` |
+| brown_leather | Rob Tuytel | https://polyhaven.com/a/brown_leather | skin creases: `skin_grain.webp` (giant hand), hide of `kongKoi` |
 | MakeHuman base mesh, targets, eyes, old asian male skin | MakeHuman team | https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html | body of `kongKoi`, human brow of `sueaSaming`, eyes, skin tone |
 
 Fur and hair cards use our own strand picture (`tools/blender/creatures/hhairtex.py`).

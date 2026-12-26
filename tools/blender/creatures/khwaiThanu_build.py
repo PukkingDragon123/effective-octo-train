@@ -176,7 +176,6 @@ for y0 in HOOPS:
 for m, S_ in ((1, 'R'), (-1, 'L')):
     for c, r, b_ in ((FJ['el'], .125, 'upperarm'), (FJ['kn'], .09, 'cannon'), (HJ['st'], .14, 'thigh'), (HJ['hk'], .09, 'meta')):
         for a in rng.uniform(-1.3, 1.3, 3): d = V3(m * np.cos(a), np.sin(a), 0); nail(c * [m, 1, 1] + d * r + V3(0, 0, rng.uniform(-.05, .05)), d, b_ + S_, rng.uniform(.008, .012))
-for x_, y_ in ((.03, .0), (-.035, .02), (.012, .07), (-.01, -.04)): nail(hd(x_, y_, .100), RP @ V3(0, .1, 1), 'head', .011)
 
 HP = np.array([(.050, 1.335, 1.330), (.150, 1.335, 1.372), (.34, 1.295, 1.410), (.54, 1.205, 1.465), (.70, 1.060, 1.550), (.770, .880, 1.655), (.735, .690, 1.765), (.635, .540, 1.865)])
 # ------------------------------------------------------------------ cloth: scraps of an old cotton yantra cloth (blank: no drawing is made up), alpha-cut ragged edges

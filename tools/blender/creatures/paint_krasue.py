@@ -33,7 +33,7 @@ def shade(T, nm):
     # raw flesh: the photographed inside of a mouth, reddened
     fl = tri(work + '/krasue_flesh.png', T['P'], T['N'], 22.)
     fl = lum(fl)[..., None]
-    col = mix(col, fl / fl.mean() * hexl('5a1c18') * (.7 + .6 * nz(T, 160, 3, 77))[..., None], cut * .95)
+    col = mix(col, fl / fl.mean() * hexl('4a1512') * (.45 + .6 * nz(T, 160, 3, 77))[..., None], cut * .95)
     # pores: nose and cheeks strongest
     pk = np.clip(.35 + .8 * no + .35 * near(T, [0, L_('noseTip')[1], L_('noseTip')[2]], 1.2 * UNIT), 0, 1) * (1 - lp) * (1 - sc)
     a, b_, _ = cells(T, 1250, 21)

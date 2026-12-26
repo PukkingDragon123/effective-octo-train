@@ -8,11 +8,11 @@ import * as THREE from 'three';
 import { audio } from '../audio/index.js';
 import { lightPool, particles } from '../render/index.js';
 import { engine } from '../core/Engine.js';
-import { MonsterEntity, Springs, chain, pointOf } from './monsterkit.js';
+import { MonsterEntity, Springs, chain, pointOf, skinLook } from './monsterkit.js';
 import { animate, sleep, damp, clamp, noise, easeInOut, TAU } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _qi = new THREE.Quaternion();
-const EMBER = 0xff6a34;
+const EMBER = 0xff8444;
 
 export class Krasue extends MonsterEntity {
   constructor(opts = {}) {
@@ -26,17 +26,17 @@ export class Krasue extends MonsterEntity {
         lodDist: 18,
         look: { chain: ['neck02', 'neck03', 'head'], share: [0.4, 0.5, 1], maxYaw: 0.5, maxPitch: 0.6, speed: 5 },
         twitchBones: ['gut_2', 'loopA_1', 'loopB_2'],
-        materials: { organ: { emissiveIntensity: 1, wet: 0.7, envReflect: 1.1 }, hair: { wet: 0.7, envReflect: 0.55 }, skin: { wet: 0.35 } },
+        materials: { organ: { color: 0xbcb0aa, emissiveIntensity: 1, wet: 0.7, envReflect: 1.1 }, hair: { wet: 0.7, envReflect: 0.55 }, skin: skinLook(0xcac0ba, { wet: 0.42 }), skinneck: { detailRepeat: 5 } },
       },
       springs: (m) => new Springs(m, [
         ...[0, 1, 2, 3, 4].map((i) => chain('hair' + i, 5, { stiff: 0.012, drag: 0.075, gravity: 8 })),
-        chain('core', 5, { stiff: 0.06, drag: 0.08, gravity: 9, wind: 0.3 }),
+        chain('core', 5, { stiff: 0.06, drag: 0.08, gravity: 9, wind: 0.3, cone: 0.3 }),
         { bones: ['lung_R'], stiff: 0.09, drag: 0.08, gravity: 6 }, { bones: ['lung_L'], stiff: 0.09, drag: 0.08, gravity: 6 },
         { bones: ['stomach'], stiff: 0.08, drag: 0.08, gravity: 6 },
-        chain('gut', 5, { stiff: 0.018, drag: 0.05, gravity: 8 }),
-        chain('loopA', 4, { stiff: 0.012, drag: 0.045, gravity: 7 }), chain('loopB', 4, { stiff: 0.012, drag: 0.05, gravity: 7 }),
-        chain('loopC', 4, { stiff: 0.008, drag: 0.04, gravity: 6 }), chain('colon', 4, { stiff: 0.02, drag: 0.06, gravity: 8 }),
-      ], { maxLag: 4.5, wind: 1.1, colliders: [{ bone: 'head', offset: [0, 0.06, 0.005], r: 0.088 }] }),
+        chain('gut', 5, { stiff: 0.022, drag: 0.06, gravity: 9, cone: 0.5 }),
+        chain('loopA', 4, { stiff: 0.014, drag: 0.055, gravity: 8, cone: 0.6 }), chain('loopB', 4, { stiff: 0.014, drag: 0.06, gravity: 8, cone: 0.6 }),
+        chain('loopC', 4, { stiff: 0.01, drag: 0.05, gravity: 7, cone: 0.6 }), chain('colon', 4, { stiff: 0.02, drag: 0.06, gravity: 8, cone: 0.5 }),
+      ], { maxLag: 2.2, wind: 1.1, follow: 'neck01', colliders: [{ bone: 'head', offset: [0, 0.06, 0.005], r: 0.088 }] }),
     });
     this.humanoid = null; // no hands: the grab is all face
     this.headOffset = new THREE.Vector3(); // (the origin is the head: kept for callers that subtract it)
@@ -58,8 +58,8 @@ export class Krasue extends MonsterEntity {
     this.spill = new THREE.Object3D();
     this.spill.position.set(0, -0.42, -0.5);
     this.m.root.add(this.spill); // (turns with her)
-    this.haze = opts.light === false ? null : lightPool.add({ object: this.ember, color: EMBER, intensity: 0.01, distance: 0.6, decay: 2, flicker: 'none', glow: { size: 0.3, color: EMBER, opacity: 0.2 }, priority: 0 });
-    this.light = opts.light === false ? null : lightPool.add({ object: this.spill, color: EMBER, intensity: 0.7, distance: 5, decay: 2, flicker: 'none', glow: false, priority: 3 });
+    this.haze = opts.light === false ? null : lightPool.add({ object: this.ember, color: EMBER, intensity: 0.01, distance: 0.6, decay: 2, flicker: 'none', glow: { size: 0.24, color: EMBER, opacity: 0.1 }, priority: 0 });
+    this.light = opts.light === false ? null : lightPool.add({ object: this.spill, color: EMBER, intensity: 0.4, distance: 5, decay: 2, flicker: 'none', glow: false, priority: 3 });
     try {
       this.drips = particles.emit('blood', { object: this.ember, radius: 0.06, height: 2 });
     } catch (e) {
@@ -148,7 +148,8 @@ export class Krasue extends MonsterEntity {
       if (face.lengthSq() > 4) d.sub(pos);
       this.root.rotation.set(0, 0, 0);
       if (d.x * d.x + d.z * d.z > 1e-6) this._yaw = Math.atan2(-d.x, -d.z);
-      if (this._last === null) this._yawNow = this._yaw;
+      this.m.root.rotation.y = this._yaw;
+      this.springs?.reset();
     }
     return this;
   }
@@ -195,8 +196,8 @@ export class Krasue extends MonsterEntity {
     this.glow = damp(this.glow, this.glowT, 2, dt);
     const g = this.glow * (0.7 + beat * 0.4 + noise.noise2D(t * 3, 1.1) * 0.08);
     const org = this.m.materials.organ;
-    if (org) org.emissiveIntensity = 0.5 * g;
-    this.light?.setIntensity(0.7 * g * this.opacity);
+    if (org) org.emissiveIntensity = 0.2 * g;
+    this.light?.setIntensity(0.4 * g * this.opacity);
     this.haze?.setOn(g * this.opacity > 0.12);
   }
   /** after the pose: the heart, the breath in the lungs, a slow wave down the bowels, the pull of what she wants */

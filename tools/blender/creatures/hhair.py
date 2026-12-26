@@ -94,7 +94,7 @@ def resample(P, n, pw=1.0):
     return np.stack([np.interp(t, s_, P[:, k]) for k in range(3)], 1), s_[-1]
 
 
-def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, twist=0., flip=False, vr=(0, 1), wroot=1.0, across=3, both=False, dense=1.35):
+def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, twist=0., flip=False, vr=(0, 1), wroot=1.0, across=3, both=False, dense=1.35, span=(0, 1)):
     """a strip along P: `across` vertices wide, bowed outward; normals blend from the skull to the strip so the light rolls over the lock"""
     global nv
     P, L = resample(P, segs + 1, dense)       # shorter spans where it bends over the skull
@@ -129,7 +129,7 @@ def card(P, width, tile, segs=8, taper=.8, curve=.22, chain=None, normal=None, t
     nr = nn[:, None] + S[:, None] * (x[None, :, None] * (.22 + .5 * far)[:, None])
     nr /= np.linalg.norm(nr, axis=-1, keepdims=True)
     u0 = tile * .25 + .006
-    uu = (x * (-1 if flip else 1) * .5 + .5) * .238 + u0
+    uu = (span[0] + (span[1] - span[0]) * (x * (-1 if flip else 1) * .5 + .5)) * .238 + u0      # span: only a part of the picture's width
     tv = vr[0] + (vr[1] - vr[0]) * t
     if both:      # single hairs at the root too: start in the ragged end of the picture, turn back, run to the end again
         tv = np.where(q < .16, .97 - .42 * q / .16, .55 + .45 * (q - .16) / .84)

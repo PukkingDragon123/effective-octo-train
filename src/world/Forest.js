@@ -698,8 +698,10 @@ export class Forest {
             o = { ...o, sy: Math.min(o.sy ?? 1, 0.75) };
           }
         }
+        // short tufts only have to stay out of the clear strip themselves (they cannot reach the road)
+        const tuft = name === 'grass' && e >= CLEAR_STRIP + 0.4 * scale && e < CLEAR_KNEE_E;
         const prof = this._profile(rec);
-        if (e < prof.reach * scale * 1.2 + CLEAR_STRIP + 0.5) {
+        if (!tuft && e < prof.reach * scale * 1.2 + CLEAR_STRIP + 0.5) {
           const theta = Math.atan2(-side * tg.x, side * tg.z);
           const dh = prof.tall ? (o.y ?? T.sample(x, z)) + (o.dy ?? 0) - hr : 0;
           const a = o.lean?.a ?? 0;
@@ -1213,7 +1215,7 @@ export class Forest {
           if (e < 1.3) {
             pg = 0.3; pf = 0.02; ps = 0; pk = 0; pe = 0;
           } else if (e < 6.5) {
-            pg = 0.36; pf = 0.2; ps = 0.12; pk = 0.05; pe = 0.04;
+            pg = e < 4.2 ? 0.62 : 0.4; pf = 0.2; ps = 0.12; pk = 0.05; pe = 0.04;
           } else if (e < 14) {
             pg = 0.1; pf = 0.26; ps = 0.2; pk = 0.1; pe = 0.04;
           } else {

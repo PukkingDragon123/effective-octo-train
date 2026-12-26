@@ -85,8 +85,8 @@ export function modelledMaRuay(opts = {}) {
   k.add(bmat('gilt'), deityBodyGeo(), { ...GILT, p: [0, seatH, -0.02], colorFn: giltFn });
   // the villagers dress him: a faded saffron robe from the breast over his hands and lap
   k.add(mat('cloth_static'), G('ruayLapCloth', () => robeOverLap()), {
-    p: [0, seatH, -0.02], uvScale: 5, color: 0xe09a34, w: { grime: 0.35, grimeH: 0.25, ground: y0 + DAIS, dust: 0.3, vary: 0.25 },
-    colorFn: (p, n, c, lp) => { const hem = Math.abs(((lp.y + 0.36) * 24) % 1 - 0.5); if (lp.y < -0.22) c.multiplyScalar(hem < 0.18 ? 0.5 : 0.8); },
+    p: [0, seatH, -0.02], uvScale: 5, color: 0xc8980e, w: { grime: 0.35, grimeH: 0.25, ground: y0 + DAIS, dust: 0.3, vary: 0.25 },
+    colorFn: (p, n, c, lp) => { const hem = Math.abs(((lp.y + 0.36) * 24) % 1 - 0.5); if (lp.y < -0.22) c.multiplyScalar(hem < 0.18 ? 0.55 : 0.85); },
   });
   // garlands hung round his neck by winners: fresh marigold and jasmine over an old brown one
   k.details(() => {
@@ -98,9 +98,9 @@ export function modelledMaRuay(opts = {}) {
   k.add(bmat('wood'), tube(smoothPath([V(0.2, -seatH + 0.05, 0.44), V(0.17, 0.3, 0.33), V(0.25, 0.9, 0.27), V(0.3, 1.12, 0.24)], 10), 0.015, 8), { p: [0, seatH, 0], uv: 'box', uvScale: 0.6, color: 0x8a6a50, w: false });
   k.pop();
   const headPos = V(0, seatH + 0.82, 0.005);
-  // robe cloth over one shoulder is real silk, faded; fresh garlands over his knees
+  // a garland over each arm of the throne (his knees are under the robe)
   k.details(() => {
-    for (let i = 0; i < 5; i++) garland(k, { p: [-0.34 + i * 0.17, y0 + DAIS + 0.98 - Math.abs(i - 2) * 0.05, dz + 0.5], len: 0.3 + rng() * 0.12, color: [PAL.jasmine, PAL.marigold, 0xd8c8a0][i % 3], r: [0.1, (rng() - 0.5) * 0.6, 0] });
+    for (let i = 0; i < 5; i++) (i % 4 ? () => {} : garland)(k, { p: [-0.34 + i * 0.17, y0 + DAIS + 0.98 - Math.abs(i - 2) * 0.05, dz + 0.5], len: 0.3 + rng() * 0.12, color: [PAL.jasmine, PAL.marigold, 0xd8c8a0][i % 3], r: [0.1, (rng() - 0.5) * 0.6, 0] });
   });
 
   // ---- altar ---------------------------------------------------------------------------------

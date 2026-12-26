@@ -26,7 +26,7 @@ cfg['hide'] = lambda lo_, F_, fc, part: ((_t[F_].min(1) < 0) | ((lo_[F_][..., 0]
 
 
 def build():
-    add_hair((.020, .016, .015), .32)
+    add_hair((.020, .016, .015), .32, lod=.15)
     AX, HL, hz, gt, gb, Z0 = O['AX'].astype(float), float(O['HL']), float(O['hz']), float(O['gt']), float(O['gb']), float(O['Z0'])
     v, part, nm = O['v'].astype(float), O['part'], [str(n) for n in O['names']]
     c = lambda n: v[part == nm.index(n)].mean(0)

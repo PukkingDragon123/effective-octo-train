@@ -40,12 +40,14 @@ for k, i in enumerate(roots(64, top * (hl > .02) * (scalp < .97), seed=21)):
     P = grow(p - nn * .001, comb(p, nn), R.uniform(.20, .42), .0040, gravity=.10, wander=.02, seed=900 + k, field=back)
     card(P, R.uniform(.014, .024), 2 if k % 3 else 3, segs=9, taper=.6, flip=R.rand() < .5, wroot=.8, both=True)
 # wet strands that stick to the forehead, cheek and mouth
-for k, (x, z, dx, L) in enumerate(((-.030, .100, .05, .25), (.044, .092, -.10, .30), (.052, .085, .05, .30), (-.050, .088, -.06, .34), (.018, .104, .16, .20))):
+for k, (x, z, dx, L) in enumerate(((-.040, .098, -.16, .25), (.044, .092, -.10, .30), (.052, .085, .05, .30), (-.050, .088, -.06, .34), (.018, .104, .16, .20))):
     p = np.array([x, .2, lm('glab')[2] + z * .62])
     f = v[idx]
     j = idx[np.argmin(((f - p) ** 2) @ np.array([1, .05, 1]) + 10 * (f[:, 1] < headc[1]))]
     P = grow(v[j], np.array([dx, .1, -1.]), L, .0016, gravity=.14, wander=.035, seed=50 + k)
-    card(P, .0105, 2, segs=13, taper=.35, curve=.0, wroot=.6, flip=k % 2 == 0)
+    card(P, (.0062, .0040, .0052, .0044, .0034)[k], 1, segs=13, taper=.22, curve=.0, wroot=.8, flip=k % 2 == 0, span=(.36, .62))
+    P2 = P + np.array([.0045 * (1 if k % 2 else -1), 0, 0]) * np.linspace(.4, 1.6, len(P))[:, None]
+    card(P2, .0022, 1, segs=13, taper=.2, curve=.0, wroot=.8, span=(.36, .52), vr=(.05, .97))
 for k, i in enumerate(roots(12, top * (hl < .02), seed=77)):
     p, nn = v[i], vn[i]
     P = grow(p, comb(p, nn) + nn * .04, R.uniform(.4, .7), .013, gravity=.09, wander=.05, seed=300 + k, field=back)

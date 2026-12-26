@@ -180,5 +180,5 @@ def load_bones(d):
     b = np.load(d + '/body.npz'); return bones({f: b['J_' + f] for f in 'imrpt'}, b['eyec'])
 
 # part -> material slots: (name read by MonsterGLB, texture prefix, options)
-MATS = {'body': [('hide_head', 'A'), ('hide_body', 'B'), ('teeth', 'A')], 'fur': [('fur', 'fur', {'alpha': True, 'double': True})], 'eye': [('eye', 'eye')]}
+MATS = {'body': [('hide_head', 'A'), ('hide_body', 'B'), ('teeth', 'A')], 'fur': [('fur', 'fur', {'alpha': True, 'double': True})], 'eye': [('eye', 'eye', {'emis': .10})]}
 CARDS, LOD_CARD, LOD_PART = ('fur',), 1.7, {'eye': .12}

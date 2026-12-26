@@ -111,6 +111,8 @@ export class Kit {
     this.rng = makeRng(seed * 7919 + 13);
     this.buckets = new Map();
     this.detailBuckets = new Map();
+    this.nearBuckets = new Map(); // building shells: full model near by, simplified one further off
+    this.farBuckets = new Map();
     this.objects = []; // standalone meshes (custom attributes / shaders): [{object, detail}]
     this.detail = false; // when true, parts go into the distance-culled detail LOD
     this.stack = [new THREE.Matrix4()];
@@ -165,7 +167,7 @@ export class Kit {
    */
   add(material, geo, o = {}) {
     if (!material) throw new Error('Kit.add: material missing');
-    const map = this.detail || o.detail ? this.detailBuckets : this.buckets;
+    const map = o.shell === 'near' ? this.nearBuckets : o.shell === 'far' ? this.farBuckets : this.detail || o.detail ? this.detailBuckets : this.buckets;
     let b = map.get(material);
     if (!b) {
       b = new Bucket(material);
@@ -322,6 +324,28 @@ export class Kit {
     };
     for (const b of this.buckets.values()) mk(b, g, opts.shadows ?? true);
     for (const e of this.objects) if (!e.detail) g.add(e.object);
+    if (this.nearBuckets.size) {
+      // the switch is measured from the middle of the shell, a few metres outside it
+      const near = new THREE.Group(), far = new THREE.Group();
+      near.name = 'shellNear';
+      far.name = 'shellFar';
+      for (const b of this.nearBuckets.values()) mk(b, near, opts.shadows ?? true);
+      for (const b of this.farBuckets.values()) mk(b, far, opts.shadows ?? true);
+      const ball = new THREE.Box3();
+      for (const m of near.children) ball.union(m.geometry.boundingBox);
+      const c = ball.getCenter(new THREE.Vector3()), r = ball.getSize(new THREE.Vector3()).length() / 2;
+      const lod = new THREE.LOD();
+      lod.name = (opts.name || 'prop') + ':shellLOD';
+      lod.position.copy(c);
+      for (const n of [near, far]) {
+        n.position.copy(c).negate();
+        n.updateMatrix();
+      }
+      lod.updateMatrix();
+      lod.addLevel(near, 0);
+      if (far.children.length) lod.addLevel(far, opts.shellDistance ?? r + (r < 3 ? 7 : 10), 0.06);
+      g.add(lod);
+    }
     if (this.detailBuckets.size || this.objects.some((e) => e.detail)) {
       const near = new THREE.Group();
       near.name = 'details';

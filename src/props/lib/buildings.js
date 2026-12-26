@@ -139,13 +139,21 @@ export function hasBuilding(name) {
   return parts.has(name + '|main');
 }
 
-/** Merge a modelled building into a Kit (main parts + near-only details). o: { p, r, s, tint(pos, nor, color) } */
+/**
+ * Merge a modelled building into a Kit: the shell (full model near by, a simplified one further off,
+ * see far_lod.mjs) and its near-only details. o: { p, r, s, colorFn(pos, nor, color) }
+ */
 export function addBuilding(k, name, o = {}) {
   if (!hasBuilding(name)) return false;
-  for (const group of ['main', 'detail']) {
+  const far = parts.has(name + '|far');
+  for (const group of ['main', 'far', 'detail']) {
     for (const q of parts.get(name + '|' + group) || []) {
       const m = bmat(q.key, q.double);
-      k.add(m, q.geo, { p: o.p, r: o.r, s: o.s, uv: 'keep', w: false, color: 0xffffff, uvScale: q.key.startsWith('g:') && q.key !== 'g:glass_dirty' ? (m.userData.uvScale ?? 1) * (q.key === 'g:cloth_static' ? 2.6 : 1) : 1, colorFn: o.colorFn, detail: group === 'detail' });
+      k.add(m, q.geo, {
+        p: o.p, r: o.r, s: o.s, uv: 'keep', w: false, color: 0xffffff, colorFn: o.colorFn,
+        uvScale: q.key.startsWith('g:') && q.key !== 'g:glass_dirty' ? (m.userData.uvScale ?? 1) * (q.key === 'g:cloth_static' ? 2.6 : 1) : 1,
+        shell: far && group !== 'detail' ? (group === 'far' ? 'far' : 'near') : undefined, detail: group === 'detail',
+      });
     }
   }
   return true;

@@ -57,6 +57,7 @@ export default async function ({ engine, cameraRig, params }) {
     if (o.state) Object.assign(taxi.state, o.state);
     if (o.hour != null) sky.setHour(o.hour < 12 ? o.hour + 24 : o.hour);
     if (o.weather) sky.setWeather(o.weather, 0);
+    cameraRig.fovBase = o.fov || num('fov', 72);
     const cam = o.cam || params.get('cam') || 'driver';
     if (o.from || cams[cam]) {
       const [p, t] = o.from ? [o.from, o.to] : cams[cam];

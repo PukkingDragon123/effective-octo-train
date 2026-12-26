@@ -144,17 +144,17 @@ const ROAD_ALBEDO = /* glsl */ `
   // ---- dirt, mud and moss creeping in from the edges
   float edgeDirt = smoothstep(hw - 0.75 - edgeN * 0.55, hw - 0.05, aLat);
   col = mix(col, vec3(0.045, 0.038, 0.026) * (0.8 + nB.g * 0.5), edgeDirt * 0.62);
-  col = mix(col, vec3(0.035, 0.05, 0.02), edgeDirt * edgeMoss * smoothstep(0.55, 0.8, nA.a + nB.r * 0.3) * 0.7);
+  col = mix(col, vec3(0.04, 0.041, 0.024), edgeDirt * edgeMoss * smoothstep(0.6, 0.72, nA.a * 0.55 + nB.r * 0.35 + nC.g * 0.3) * 0.4);
 
   // ---- puddles: in ruts, at the crowned edges and in potholes
   {
     float pm = texture2D(wPuddleTex, vec2(lat * 0.105 + 0.31, s * 0.043)).r;
     float pm2 = texture2D(wPuddleTex, vec2(lat * 0.071 + 0.62, s * 0.021 + 0.5)).r;
     float prof = 0.42 + 0.5 * smoothstep(hw - 1.5, hw - 0.4, aLat) + 0.28 * rut;
-    float pv = max(pm, pm2 * 0.92) * prof + wRoadPot * 0.95;
+    float pv = max(pm, pm2 * 0.92) * prof + wRoadPot * 0.95 + (nC.r - 0.5) * 0.09 + (nB.a - 0.5) * 0.08; // ragged shoreline
     float thr = mix(0.86, 0.5, clamp(wWetness, 0.0, 1.0));
-    wRoadPuddle = smoothstep(thr, thr + 0.05, pv) * step(0.03, wWetness);
-    col = mix(col, col * 0.22 + vec3(0.002, 0.003, 0.004), wRoadPuddle);
+    wRoadPuddle = smoothstep(thr, thr + 0.09, pv) * step(0.03, wWetness);
+    col = mix(col, col * 0.42 + vec3(0.002, 0.003, 0.004), wRoadPuddle);
   }
   diffuseColor.rgb = col;
 }

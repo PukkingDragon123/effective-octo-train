@@ -15,7 +15,7 @@ def load_bones(d):
             for j in (1, 2, 3): B.append((f'{f}{j}{s}', 'hand' + s if j == 1 else f'{f}{j - 1}{s}', *J[f'{f}{j}{s}']))
         u = Vector(J['middle1' + s][0] - J['hand' + s][0]).normalized(); a = Vector(J['pinky1' + s][0] - J['index1' + s][0]).normalized(); n = u.cross(a); n = n if n.z < 0 else -n; n = (n - u * n.dot(u)).normalized(); FR[s] = (u, n, u.cross(n).normalized())       # fingers, palm normal, side axis
     return [(n, p, tuple(h), tuple(t), (0, 0, 1) if not n.startswith(('thigh', 'shin', 'upperarm', 'forearm', 'wrist', 'neck', 'spine', 'chest', 'pelvis', 'head')) else (0, 1, 0)) for n, p, h, t in B]
-MATS = {'body': [('skin', 'B')], 'hair': [('hair', 'hair', {'alpha': True, 'double': True})], 'eye': [('eye', 'eye')]}; CARDS, LOD_CARD, LOD_PART = ('hair',), 1.8, {'eye': .12}; PREVIEW = {'body': ['B_base.png'], 'eye': ['eye_base.png'], 'hair': ['hair_base.png']}
+MATS = {'body': [('skin', 'B')], 'hair': [('hair', 'hair', {'alpha': True, 'double': True})], 'eye': [('eye', 'eye', {'emis': .10})]}; CARDS, LOD_CARD, LOD_PART = ('hair',), 1.8, {'eye': .12}; PREVIEW = {'body': ['B_base.png'], 'eye': ['eye_base.png'], 'hair': ['hair_base.png']}
 
 
 def fr(u, n): u = Vector(u).normalized(); n = Vector(n); n = (n - u * n.dot(u)).normalized(); return Matrix((u, n, u.cross(n))).transposed()
@@ -74,9 +74,9 @@ def prone(P, b=0.):
 def peek(P, t, s):
     """hangs its head down over the windscreen, upside-down, and looks in; one hand feels along the glass"""
     w = 2 * pi * t; b = sin(w); d = .5 + .5 * sin(w - .6); prone(P, b); neck(P, -.62 - .12 * d, .20 * sin(w * 2 + .5), .26 * sin(w)); tube(P, .15 + .35 * sin(w * 3), .35 * sin(w * 2)); arm(P, 'L', (.300, -.400, .055), (.35, 1, -.05), (0, 0, -1), pole=(1, .5, .9), shrug=.1); arm(P, 'R', (.235 + .03 * b, -.185, -.215 + .03 * b), (.05 + .15 * b, .41, -.91), (0, -.91, -.41), pole=(1, .7, .4), shrug=.1); curl(P, 'L', .06, .18, spread=.45); curl(P, 'R', .02, .05, spread=.6, wig=.10, t=t * 2)
-def cling_(P, b=0., pull=0., x=0.):
+def cling_(P, b=0., pull=0., x=0., dy=0.):
     """flat against a pane: knee up beside it, sole on the door"""
-    body(P, .245 + .10 * pull, .16 - .10 * pull, .10, y=-.035 - .05 * pull, x=x, foot=(.05, -.02, .125), fp=1.05, toe=-.2, knee=(1, .55, .2))
+    body(P, .245 + .10 * pull, .16 - .10 * pull, .10, y=-.035 - .05 * pull + dy, x=x, foot=(.05, -.02, .125), fp=1.05, toe=-.2, knee=(1, .55, .2))
 def press(P, t, s):
     """face to the glass, eyes too wide, both palms spread on it"""
     w = 2 * pi * t; b = sin(w); cling_(P, b, 0, .02 * sin(w)); neck(P, .02 + .04 * b, .22 * sin(w), .30 * sin(w + .6)); tube(P, -.95 + .15 * sin(3 * w), .55 * sin(w * 2)); sl = .035 * sin(w); arm(P, 'R', (.225, .160, .955 + sl), (.15, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35); arm(P, 'L', (.265, .160, .80 - sl), (.35, .10, 1), (0, 1, 0), pole=(1, -.6, -.7), shrug=.3)
@@ -84,7 +84,7 @@ def press(P, t, s):
     blinklook(P, -.25 * sin(w))
 def suck(P, t, s):
     """the mouth fastened on the glass, the throat working"""
-    w = 2 * pi * t; b = sin(w * 2); cling_(P, 0, .15 + .10 * b, 0); neck(P, .12 + .05 * b, 0, .10 * sin(w)); tube(P, .34 - .10 * b, .05 * sin(w)); arm(P, 'R', (.235, .160, .93), (.25, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35 + .06 * b); arm(P, 'L', (.235, .160, .90), (.25, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35 + .06 * b)
+    w = 2 * pi * t; b = sin(w * 2); cling_(P, 0, .15 + .10 * b, 0, -.034); neck(P, .12 + .05 * b, 0, .10 * sin(w)); tube(P, .34 - .10 * b, .05 * sin(w)); arm(P, 'R', (.235, .160, .93), (.25, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35 + .06 * b); arm(P, 'L', (.235, .160, .90), (.25, .10, 1), (0, 1, 0), pole=(1, -.6, -.6), shrug=.35 + .06 * b)
     for S_ in 'RL': curl(P, S_, -.02 + .06 * b, spread=.7, thumb=-.1)
 def tug(P, t, s):
     """fingers hooked over the top of the pane, and heaves"""

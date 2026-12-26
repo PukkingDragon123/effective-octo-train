@@ -184,7 +184,9 @@ export default async function ({ engine, cameraRig, params }) {
       const P = player.humanoid;
       cam = params.get('cam');
       let fov = 40;
-      if (cam === 'fp' || cam === 'fpdown') { player.eye.getWorldPosition(E); T.set(4, cam === 'fp' ? 0.86 : 0.74, -0.45); fov = 68; }
+      if (cam === 'fp' || cam === 'fpdown') { player.eye.getWorldPosition(E); T.set(4 + Number(params.get('tx') || 0), Number(params.get('ty') || (cam === 'fp' ? 0.86 : 0.74)), Number(params.get('tz') || -0.45)); fov = Number(params.get('fov') || 68);
+        if (params.get('cut')) P.U.uFpCut.value.fromArray(params.get('cut').split(',').map(Number)); // the collar seam, see PlayerBody splitHead
+       }
       else if (cam === 'wheelL' || cam === 'wheelR') { const s = cam === 'wheelL' ? 'l' : 'r'; mid(P, s, T); player.eye.getWorldPosition(E).lerp(T, 0.55); E.x += s === 'l' ? -0.04 : 0.04; }
       else if (cam === 'read') {
         cm.position.copy(window.__eyeP);

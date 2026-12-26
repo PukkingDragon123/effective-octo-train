@@ -35,7 +35,7 @@ def shade(T, nm):
         col = mix(col, hexl('a39b8d') * (.62 + 1.1 * np.clip(sn + .25, 0, 1))[..., None], sc * 0.86)
         lt, seam = LIPS(T)
         col = mix(col, hexl('200a08'), seam * .9)
-        col = mix(col, hexl('8f877c'), BROWS(T) * .55)
+        col = mix(col, hexl('9c9488'), BROWS(T) * .62)
     nl_ = np.clip(T['nails'], 0, 1)
     col = mix(col, hexl('8a6c48') * (0.8 + 0.5 * nz(T, 300, 3, 6, scale=(1, 1, .3)))[..., None], nl_ * 0.75)
     # micro height: leathery cells + pores

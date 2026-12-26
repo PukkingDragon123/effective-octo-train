@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildTestSet, addStreetlight, applyEnv } from './vehicle-common.js';
 import { Taxi, loadVehicleAssets } from '../vehicle/index.js';
 import * as C from '../creatures/index.js';
+import { paneFrame } from '../creatures/taxiGeo.js';
 
 const FACTORY = { sueaSaming: 'createSueaSaming', khwaiThanu: 'createKhwaiThanu', kongKoi: 'createKongKoi' };
 
@@ -25,6 +26,25 @@ export default async function ({ engine, cameraRig, params }) {
   if (!b.root.parent) scene.add(b.root);
   b.placeAt(new THREE.Vector3(-1.55, 0, -9), new THREE.Vector3(0, 0, 1));
   window.THREE = THREE;
+  // signed distance of every body vertex to a pane (negative = through the glass): [nearest, how many are through, face]
+  window.__dist = (id) => {
+    const f = paneFrame(window.__taxi, id), v = new THREE.Vector3(), out = { min: 9, through: 0, n: 0 };
+    b.root.updateMatrixWorld(true);
+    b.root.traverse((o) => {
+      if (!o.isSkinnedMesh || /lod1/.test(o.name) || /hair|fur/.test(o.material.name)) return;
+      for (let i = 0; i < o.geometry.attributes.position.count; i += 5) {
+        o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).sub(f.center);
+        if (Math.abs(v.dot(f.right)) > f.w / 2 || Math.abs(v.dot(f.up)) > f.h / 2) continue;
+        const d = v.dot(f.normal);
+        out.n++;
+        if (d < 0) out.through++;
+        if (d < out.min) out.min = d;
+      }
+    });
+    out.frame = [f.w, f.h, ...f.normal.toArray(), ...f.up.toArray(), ...f.center.toArray()];
+    out.face = v.copy(b.headPosition).sub(f.center).dot(f.normal);
+    return out;
+  };
   const eye = new THREE.Object3D();
   window.__cam = (p, l, fov = 50, inCar = false) => {
     (inCar && window.__taxi ? window.__taxi.bodyInner : scene).add(eye);

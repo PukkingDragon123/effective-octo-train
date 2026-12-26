@@ -16,6 +16,7 @@ import { pickupLandmark } from './pickup.js';
 import * as THREE from 'three';
 import { setLock } from '../systems/CabControls.js';
 import { g } from '../context.js';
+import { until } from '../util.js';
 import { createHumanoid } from '../../characters/index.js';
 import { LAYERS } from '../../core/layers.js';
 import { clamp, damp, lerp } from '../../core/math.js';
@@ -185,13 +186,16 @@ export class Passenger {
     out.y = g.world.getHeight(out.x, out.z);
     return out;
   }
-  async _walk(to, maxS = 6) {
+  /** Walk there: done within a hand's width. The time limit follows the distance and this body's pace (an old lady is slow), so nobody pops to the end. */
+  async _walk(to, maxS = 6, snap = true) {
     const h = this.humanoid;
-    const arrived = await Promise.race([h.walkTo(to, {}).then(() => true), new Promise((r) => setTimeout(() => r(false), maxS * 1000))]);
-    if (!arrived && !h.disposed) {
-      h.stopWalking?.();
-      h.root.position.copy(to);
-    }
+    const far = () => Math.hypot(to.x - h.root.position.x, to.z - h.root.position.z);
+    const p = h.walkTo(to, {});
+    const limit = Math.min(20, Math.max(maxS, (far() / Math.max(0.5, h.walk?.speed ?? 1)) * 1.5 + 1));
+    const there = await Promise.race([p.then(() => true), until(() => h.disposed || far() < 0.14, limit)]);
+    if (h.disposed) return;
+    h.stopWalking?.();
+    if (!there && snap) h.root.position.copy(to);
   }
 
   // ------------------------------------------------------------------ board / alight
@@ -220,7 +224,7 @@ export class Passenger {
     const to = h.root.position.clone().lerp(g.taxi.root.position, 0.2);
     to.y = g.world.getHeight(to.x, to.z);
     h.lookAt?.(g.taxi.anchors?.driverEye || g.taxi.root, { weight: 1, speed: 3 });
-    await this._walk(to, 2.5);
+    await this._walk(to, 2.5, false);
   }
 
   async board() {

@@ -1,6 +1,7 @@
 """blender -b --factory-startup -P tools/blender/buildings/build.py -- <workdir> [names...]
 Builds each building into <workdir>/<name>.npz, then writes <workdir>/buildings.glb from every npz there.
-Pack for the game:  npx gltfpack@0.21.0 -i buildings.glb -o public/assets/props/buildings/buildings.glb -cc -kn -km -vp 15 -vtf -vc 10 -vn 8"""
+Add the far shells:  node tools/blender/buildings/far_lod.mjs buildings.glb buildings_far.glb <meshoptimizer 0.23 meshopt_simplifier.module.js>
+Pack for the game:  npx gltfpack@0.21.0 -i buildings_far.glb -o public/assets/props/buildings/buildings.glb -cc -kn -km -vp 15 -vtf -vc 10 -vn 8"""
 import importlib
 import os
 import pickle

@@ -1,7 +1,7 @@
 # `wrong`: a smile that keeps going, with the eyes stretched open above it
 cfg['morphs'] = {
-    'smile': lr('mouthSmile', .55) + lr('mouthDimple', .2),
-    'wrong': lr('mouthSmile', 1.5) + lr('mouthStretch', .9) + lr('mouthLowerDown', .45) + lr('mouthUpperUp', .35) + lr('eyeWide', 1.5) + fu('browInnerUp', .8) - lr('cheekSquint', .3),
+    'smile': lr('mouthSmile', .42) + lr('mouthStretch', .20),
+    'wrong': lr('mouthSmile', 1.0) + lr('mouthStretch', 1.25) + lr('mouthLowerDown', .42) + lr('mouthUpperUp', .42) + lr('eyeWide', 1.7) + lr('browDown', .45) - lr('cheekSquint', .4),
     'blink': lr('eyeBlink', 1.0),
 }
 cfg['eye'] = {'iris': 1.22}
@@ -9,7 +9,20 @@ cfg['eye'] = {'iris': 1.22}
 
 cfg['body_dec'] = (1, .60, 1)
 cfg['eyebrows'] = False      # (pressed into the skin by htex.py)
-cfg['hide'] = cloaked(S_['bhead'][src.index('foot.R')][2] + .20, S_['bhead'][src.index('upperarm01.R')][2] - .105, ['skirt', 'breast'])
+_hc = cloaked(S_['bhead'][src.index('foot.R')][2] + .20, S_['bhead'][src.index('upperarm01.R')][2] - .105, ['skirt', 'breast'])
+# the pleats of the sabai sink between shoulder and neck: the skin right under it is left out, away from its two edges
+_sb = _cl['sabai_v'].astype(float)
+_nc = 29
+_d, _i = cKDTree(_sb).query(lo)
+_col = _i % _nc
+_cv = (_d < .028) & (_col >= 3) & (_col <= _nc - 4) & (lo[:, 2] > S_['bhead'][src.index('upperarm01.R')][2] - .12)
+
+
+def _hide(lo_, F_, fc, part):
+    return _hc(lo_, F_, fc, part) | ((part == 1) & _cv[F_].all(1))
+
+
+cfg['hide'] = _hide
 
 
 def jasmine():
@@ -114,7 +127,7 @@ def jasmine():
 
 
 def build():
-    add_hair((.026, .021, .019), .42)
+    add_hair((.026, .021, .019), .42, lod=.15)
     gr, go = fabric('cloth_green', 'green'), fabric('cloth_gold', 'gold', metal=1.0)
     add_cloth('skirt', [gr, go], lod=.13, dec=.50)
     add_cloth('breast', gr, lod=.07, dec=.40)

@@ -18,6 +18,7 @@ keep_ = (rk < tear) & ~((hole > .34) & (rk > .15))
 rip = np.isin(np.tile(np.arange(nu), nv - 1), R.choice(nu, 13, False)) & (rk > .16 + .3 * R.rand((nv - 1) * nu))
 keep_ &= ~rip
 Fo, UV = Fo[keep_], UV[keep_]
+x = fray(x, Fo, 4, .55, .005, 3, below=zw - .03)
 shade = np.clip(.75 + .6 * fbm(x, 12, 4, seed=8) - .3 * np.repeat(np.linspace(0, 1, nv), nu), .2, 1.1)
 piece('rag', x, Fo, UV, skirt_weights(x, hz + .05, kn, an, .06), np.c_[shade, shade * .93, shade * .82])
 n, seg = 72, 7

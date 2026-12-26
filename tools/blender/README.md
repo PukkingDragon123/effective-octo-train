@@ -183,6 +183,13 @@ back), `RAIL_OUT`, `WS_CORNER` (wider greenhouse and windshield corners). `Cabin
 game pins the camera to it, so keep the anchor's three.js z under 0.21 (PlayerActions.js). Check with
 `driver_view.py`: windshield at least 50 %, headliner at most 12 % at the neutral pitch (-2.3 deg, 72 deg FOV, 16:9).
 
+## Face orientation
+
+The game culls back faces, so a part that is inside out disappears or shows its far side. `vlib.sweep`,
+`tube` and `lathe` do not guarantee the winding: both builds therefore run `vlib.orient_solids` on every
+part (closed islands look outward) and the taxi also runs `Ext.face_out` (painted sheets look outward).
+Open sheets are oriented where they are modelled. Check a build by rendering back faces in red.
+
 ## Weathering in geometry
 
 A small dent in the left rear door, a sagging headliner corner (rear left), a crack in the

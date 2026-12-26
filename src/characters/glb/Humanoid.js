@@ -1506,7 +1506,9 @@ export class HumanoidGLB {
           this._spreadTwist(s, w);
           this._limitWrist(s);
         }
-        if (ext && slot.tube && this.isMH) this._tubeGrip(s, slot, slot.gripW * slot.w * (1 - reqK));
+        // contact is all or nothing: the lighter grip pressure of relaxed driving must not leave the
+        // fingers a quarter open, half way through the rim
+        if (ext && slot.tube && this.isMH) this._tubeGrip(s, slot, Math.min(1, slot.gripW * 1.5) * slot.w * (1 - reqK));
       }
       const fw = grip > 0.01 || fingers || reqK > 0;
       if (reqK > 0) {

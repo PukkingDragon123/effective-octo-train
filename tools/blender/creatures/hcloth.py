@@ -115,6 +115,25 @@ def outward(F_, x, ref=None):
     return F_ if np.median(np.sign(d)) > 0 else F_[:, ::-1]
 
 
+def fray(x, F_, it=4, k=.55, jit=.0035, seed=0, below=1e9):
+    """torn edges: the boundary left by missing quads runs in curves and threads instead of stairs"""
+    e = np.sort(np.stack([F_, np.roll(F_, -1, 1)], -1).reshape(-1, 2), 1)
+    u, c = np.unique(e, axis=0, return_counts=True)
+    b = u[c == 1]
+    nb = np.zeros(len(x))
+    np.add.at(nb, b.reshape(-1), 1)
+    on = (nb > 0) & (x[:, 2] < below)
+    x = x.copy()
+    for _ in range(it):
+        s_ = np.zeros_like(x)
+        np.add.at(s_, b[:, 0], x[b[:, 1]])
+        np.add.at(s_, b[:, 1], x[b[:, 0]])
+        x[on] += k * (s_[on] / nb[on, None] - x[on])
+    r = np.random.RandomState(seed)
+    x[on] += r.normal(0, jit, (on.sum(), 3)) * [.6, .3, 1.4]
+    return x
+
+
 def piece(name, x, F_, UV, W, col=None, mat=None):
     OUT[name + '_v'], OUT[name + '_F'], OUT[name + '_UV'], OUT[name + '_W'] = x.astype(f32), F_, np.asarray(UV, f32), W.astype(f32)
     n = vnormals(x, F_)

@@ -11,7 +11,7 @@
 //   p.openMouth(k)  p.whistle()  p.reach(on)  p.walk(on)  p.setOpacity(a)  await p.vanish(d)  p.headPosition  p.dispose()
 import * as THREE from 'three';
 import { MONSTER_MOTIONS, preloadMonsters } from './MonsterGLB.js';
-import { MonsterEntity, Springs, chain, pointOf } from './monsterkit.js';
+import { MonsterEntity, Springs, chain, pointOf, skinLook } from './monsterkit.js';
 import { animate, clamp, easeInOut } from './util.js';
 import { whistleBuffer, playVoice } from './voices.js';
 
@@ -36,10 +36,10 @@ export class Pret extends MonsterEntity {
         look: { chain: ['neck01', 'neck02', 'neck03', 'head'], share: [0.5, 0.6, 0.6, 1], maxYaw: 1.3, maxPitch: 1.2, speed: 1.6 },
         swayBones: ['spine03', 'spine01', 'neck02'],
         twitchBones: ['finger2-1_R', 'finger3-2_R', 'finger4-1_L', 'finger2-2_L', 'finger5-1_L', 'head', 'wrist_R'],
-        materials: { skin: { wet: 0.12, sss: 0.35, atmoRim: 0.6 }, hair: { envReflect: 0.35 } },
+        materials: { skin: skinLook(0xdad4cc, { wet: 0.12, atmoRim: 0.6, detailRepeat: 16, detailStrength: 0.5 }), skinbody: { detailRepeat: 30 }, hair: { envReflect: 0.35 } },
       },
       springs: (m) => new Springs(m, [0, 1, 2].map((k) => chain('hair' + k, 5, { stiff: 0.012, drag: 0.07, gravity: 8 })), {
-        maxLag: 6, wind: 1.6, colliders: [{ bone: 'head', offset: [0, 0.16, 0], r: 0.27 }, { bone: 'neck02', offset: [0, 0, 0.02], r: 0.17 }, { bone: 'spine01', offset: [0, 0.05, 0], r: 0.42 }],
+        maxLag: 3.5, wind: 1.6, follow: 'neck02', colliders: [{ bone: 'head', offset: [0, 0.16, 0], r: 0.27 }, { bone: 'neck02', offset: [0, 0, 0.02], r: 0.17 }, { bone: 'spine01', offset: [0, 0.05, 0], r: 0.42 }],
       }),
     });
     this.maxStretch = opts.maxStretch ?? 2.2; // how far the neck may stretch to reach

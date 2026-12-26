@@ -10,6 +10,17 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0), _eu = new THREE.Euler();
 
+let _grain = null;
+/** Skin seen from a hand's breadth away: a little light under it, pores and fine creases (normals of a CC0 leather scan). */
+export function skinLook(color, over = {}) {
+  if (!_grain) {
+    _grain = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? './') + 'assets/creatures/skin_grain.webp');
+    _grain.wrapS = _grain.wrapT = THREE.RepeatWrapping;
+    _grain.anisotropy = 8;
+  }
+  return { color, sss: 0.25, atmoRim: 0.5, detailMap: _grain, detailRepeat: 13, detailStrength: 0.32, ...over };
+}
+
 /** Point from an Object3D | Vector3 | () => Vector3. */
 export function pointOf(t, out) {
   if (!t) return null;
@@ -20,14 +31,17 @@ export function pointOf(t, out) {
 // ---------------------------------------------------------------- spring bones
 /**
  * Chains of bones that swing: verlet tails that want to keep their modelled direction and are pulled down by gravity.
- *   chains: [{ bones: [names], stiff (0..1 per step), drag, gravity (m/s2), wind }]   colliders: [{ bone, offset, r }]
+ *   chains: [{ bones: [names], stiff (0..1 per step), drag, gravity (m/s2), wind, cone (rad a joint may fold) }]   colliders: [{ bone, offset, r }]
+ *   front / back: a bone whose body the chain lies on: it may swing away from that chest (or back), never sink into it
  * The motion of the whole monster is mostly taken out (`maxLag` m/s is left), so hair does not explode at 60 km/h.
  */
 export class Springs {
-  constructor(m, chains, { colliders = [], maxLag = 3.2, wind = 0.6 } = {}) {
+  constructor(m, chains, { colliders = [], maxLag = 3.2, maxSpin = 1.4, wind = 0.6, follow = null } = {}) {
     this.m = m;
     this.maxLag = maxLag;
+    this.maxSpin = maxSpin; // rad/s of the monster's own turning that the tails feel
     this.wind = wind;
+    this.follow = m.bone(follow || '') || m.root; // whose travel counts as the monster's own (a clip may fling the neck about)
     this.pull = new THREE.Vector3(); // extra acceleration (m/s2, world), e.g. entrails straining toward a face
     this.stiffen = 0;
     this.chains = [];
@@ -38,10 +52,18 @@ export class Springs {
         const off = bones[i + 1] ? bones[i + 1].position.clone() : (i ? b.position.clone() : new THREE.Vector3(0, -0.06, 0));
         return { b, rest: b.position.clone(), len: off.length(), dir: off.normalize(), cur: new THREE.Vector3(), prev: new THREE.Vector3() };
       });
-      this.chains.push({ stiff: 0.05, drag: 0.12, gravity: 7, wind: 1, ...c, bones, J, ph: Math.random() * 40 });
+      const lie = m.bone(c.front || c.back || '');
+      if (lie) {
+        // how deep every joint's tip lies in that bone's own frame, as modelled (all bones rest unrotated)
+        const z = (o) => m.lib.rest.get(o.name).p.z;
+        J.forEach((j) => (j.z = z(j.b) - z(lie) + j.dir.z * j.len));
+      }
+      this.chains.push({ stiff: 0.05, drag: 0.12, gravity: 7, wind: 1, cone: 1.1, ...c, bones, J, lie, lieInv: new THREE.Matrix4(), ph: Math.random() * 40 });
     }
     this.colliders = colliders.map((c) => ({ ...c, b: m.bone(c.bone), off: new THREE.Vector3(...(c.offset || [0, 0, 0])), p: new THREE.Vector3() })).filter((c) => c.b);
     this.last = new THREE.Vector3();
+    this.lastQ = new THREE.Quaternion();
+    this.turn = new THREE.Quaternion();
     this.fresh = true;
     this.t = 0;
   }
@@ -54,18 +76,26 @@ export class Springs {
     this.t += dt;
     m.model.updateWorldMatrix(true, true);
     const ws = m.model.getWorldScale(_s).x;
-    m.root.getWorldPosition(_a);
+    this.follow.getWorldPosition(_a);
     const jump = _b.subVectors(_a, this.last);
     this.last.copy(_a);
     if (jump.length() > 3) this.fresh = true;
     // what is left of the monster's own travel after `maxLag`
     const v = jump.length() / dt, keep = v > this.maxLag ? this.maxLag / v : 1;
     const shift = jump.multiplyScalar(1 - keep).clone();
+    // the same for turning: a quick half turn must not throw everything outwards
+    m.model.getWorldQuaternion(_q);
+    const turn = this.turn.copy(_q).multiply(this.lastQ.invert());
+    this.lastQ.copy(_q);
+    const w = (2 * Math.acos(Math.min(1, Math.abs(turn.w)))) / dt;
+    turn.slerp(_q1.identity(), w > this.maxSpin ? this.maxSpin / w : 1);
+    const hub = m.root.getWorldPosition(new THREE.Vector3());
     for (const c of this.colliders) c.p.copy(c.off).applyMatrix4(c.b.matrixWorld);
     const n = Math.min(3, Math.max(1, Math.ceil(dt * 70))), h = Math.min(dt, 0.05) / n;
     for (const c of this.chains) {
       const J = c.J, p0 = c.bones[0].parent;
       p0.getWorldQuaternion(_qp);
+      if (c.lie) c.lieInv.copy(c.lie.matrixWorld).invert();
       const wx = noise.noise2D(this.t * 0.45, c.ph) * this.wind * c.wind, wz = noise.noise2D(this.t * 0.38, c.ph + 9) * this.wind * c.wind;
       for (let s = 0; s < n; s++) {
         _a.copy(J[0].rest).applyMatrix4(p0.matrixWorld); // joint
@@ -78,10 +108,10 @@ export class Springs {
             j.cur.y -= L * 0.5;
             j.prev.copy(j.cur);
           } else if (s === 0) {
-            j.cur.add(shift);
-            j.prev.add(shift);
+            j.cur.add(shift).sub(hub).applyQuaternion(turn).add(hub);
+            j.prev.add(shift).sub(hub).applyQuaternion(turn).add(hub);
           }
-          _d.subVectors(j.cur, j.prev).multiplyScalar(1 - c.drag);
+          _d.subVectors(j.cur, j.prev).multiplyScalar(1 - c.drag).clampLength(0, 3.5 * h);
           j.prev.copy(j.cur);
           j.cur.add(_d);
           j.cur.x += (wx + this.pull.x) * h * h;
@@ -95,9 +125,22 @@ export class Springs {
             const d = _e.length();
             if (d < R && d > 1e-5) j.cur.addScaledVector(_e, (R - d) / d);
           }
+          if (c.lie) {
+            _e.copy(j.cur).applyMatrix4(c.lieInv);
+            if (c.front ? _e.z > j.z : _e.z < j.z - 0.006) {
+              _e.z = c.front ? j.z : j.z - 0.006;
+              j.cur.copy(_e.applyMatrix4(c.lie.matrixWorld));
+            }
+          }
           _d.subVectors(j.cur, _a);
           const l = _d.length() || 1e-6;
           _d.multiplyScalar(1 / l);
+          const co = _c.dot(_d);
+          if (co < Math.cos(c.cone)) { // no joint folds further than this
+            _d.addScaledVector(_c, -co);
+            if (_d.lengthSq() < 1e-8) _d.set(1, 0, 0).addScaledVector(_c, -_c.x);
+            _d.normalize().multiplyScalar(Math.sin(c.cone)).addScaledVector(_c, Math.cos(c.cone));
+          }
           j.cur.copy(_a).addScaledVector(_d, L);
           // the bone's world rotation: the shortest turn from the wanted to the swung direction
           _q1.setFromUnitVectors(_c, _d);
@@ -308,10 +351,15 @@ export class MonsterEntity extends Entity {
       }
     }
     this._eyes(m, dt);
-    for (const s of ['R', 'L']) {
-      const c = this.arms[s];
-      if (c && c.w > 0.003 && c.target) reachArm(m, s, pointOf(c.target, new THREE.Vector3()), c.w);
+    const { L, R } = this.arms, at = (c) => (c && c.w > 0.003 && c.target ? pointOf(c.target, new THREE.Vector3()) : null);
+    let tL = at(L), tR = at(R);
+    if (tL && tR) {
+      // both hands at one thing: each takes the side it is on (the arms never cross), whoever named the sides
+      const side = (v) => m.model.worldToLocal(_a.copy(v)).x;
+      if (side(tL) > side(tR)) [tL, tR] = [tR, tL];
     }
+    if (tL) reachArm(m, 'L', tL, L.w);
+    if (tR) reachArm(m, 'R', tR, R.w);
     this.late?.(m, dt);
     this.springs?.step(dt);
   }

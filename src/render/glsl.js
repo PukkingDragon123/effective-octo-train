@@ -69,7 +69,7 @@ float dlbLampBeam(float ax, float ay, float hi) {
   if (hi < 0.999) {
     float below = 2.7 * exp(-ax1 * ax1 * 20.0 - b * 30.0) + 0.55 * exp(-ax1 * ax1 * 4.5 - b * 8.5) + 0.10 * spread * exp(-b * 3.0);
     // glare above the cutoff: just enough to find trunks and low leaves
-    float glare = 0.034 * exp(-max(-t, 0.0) * 4.5 - ax * ax * 1.6);
+    float glare = 0.058 * exp(-max(-t, 0.0) * 4.5 - ax * ax * 1.6);
     low = smoothstep(-0.005, 0.012, t) * below * foot + glare;
   }
   float high = 0.0;

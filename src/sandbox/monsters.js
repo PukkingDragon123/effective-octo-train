@@ -128,7 +128,10 @@ export default async function ({ engine, cameraRig, params }) {
   const h = box.max.y - Math.min(0, box.min.y);
   const head = new THREE.Vector3(0, first === 'krasue' ? 1.55 : h * 0.92, 0);
   if (g0) {
-    g0.step(1 / 60);
+    // (a behaviour class first settles into its place: hovering, bowed, reaching)
+    const e0 = ents[first].ent;
+    if (e0?.step) for (let i = 0; i < 45; i++) e0.step(1 / 30);
+    else g0.step(1 / 60);
     g0.root.updateMatrixWorld(true);
     const hb = g0.bone('faceAnchor') || g0.bone('face') || g0.bone('head') || g0.bone('Head');
     if (hb) hb.getWorldPosition(head);
@@ -171,12 +174,12 @@ export default async function ({ engine, cameraRig, params }) {
     spot(0xa8bcd8, 9 * s * s, T.clone().add(new THREE.Vector3(-2.2, 0.3, 1.2).multiplyScalar(s)), T, 0.9);
     spot(0xffd9b0, 20 * s * s, T.clone().add(new THREE.Vector3(-1.0, 1.6, -2.0).multiplyScalar(s)), T, 0.9);
   } else if (light === 'headlights') {
-    for (const sx of [-0.62, 0.62]) spot(0xfff2dc, 38, new THREE.Vector3(sx, 0.75, 9), new THREE.Vector3(sx * 1.1, 0.9, -4), 0.5, sx > 0);
+    for (const sx of [-0.62, 0.62]) spot(0xfff2dc, 17, new THREE.Vector3(sx, 0.75, 9), new THREE.Vector3(sx * 1.1, 0.9, -4), 0.5, sx > 0);
     if (close) spot(0xfff2dc, 1.6, T.clone().add(new THREE.Vector3(0.6, -0.7, 1.6)), T, 0.8);
   } else if (close) {
     // cab light: a weak warm lamp under the eye line and cold night from the side
-    spot(0xffc890, 1.9, T.clone().add(new THREE.Vector3(0.45, -0.5, 1.1)), T, 0.9, true);
-    spot(0x8ea6c8, 2.6, T.clone().add(new THREE.Vector3(-1.4, 0.7, 0.3)), T, 0.9);
+    spot(0xffc890, 1.5, T.clone().add(new THREE.Vector3(0.85, -0.2, 0.95)), T, 0.9, true);
+    spot(0x8ea6c8, 2.2, T.clone().add(new THREE.Vector3(-1.4, 0.7, 0.1)), T, 0.9);
   }
   return {};
 }

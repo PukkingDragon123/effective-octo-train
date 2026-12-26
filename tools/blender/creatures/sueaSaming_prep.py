@@ -70,11 +70,11 @@ reg = {  # density mask, count, length, width, direction field
     'tip': (sstep(-1.38, -1.44, Y_), 70, (.05, .11), .020, lambda p: np.array([0, -1., -.12])),
     'ear': ((AX > .10) * (Z_ > 1.16) * (Z_ < 1.24) * (Y_ > .97) * sstep(.2, .6, N[:, 1]) * sstep(.19, .12, AX), 50, (.03, .055), .013, lambda p: np.array([0, .5, 1.])),
     'wrist': (np.zeros(len(hv)), 0, (.02, .03), .02, None),
-    'coat': (sstep(.34, .5, Z_) * (Y_ < .92) * (Y_ > -.8) * (1 - .8 * np.exp(-(((Y_ - .1) / .25) ** 2 + ((Z_ - .88) / .10) ** 2))), 260, (.022, .042), .015, lambda p: np.array([0, -1., -.45]))}
+    'coat': (sstep(.34, .5, Z_) * (Y_ < .92) * (Y_ > -.8) * (1 - .8 * np.exp(-(((Y_ - .1) / .25) ** 2 + ((Z_ - .88) / .10) ** 2))), 0, (.022, .042), .015, lambda p: np.array([0, -1., -.45]))}
 S_ = np.load(D + '/surf.npz'); kd = cKDTree(S_['p']); CV, CF, CU, CN, CC, CP, CL = [], [], [], [], [], [], []; o = 0; nl = 0
 def add(P, Nn, L_, Wd, d, **kw):
     global o, nl
-    vv, ff, uu, rr = cards(P, Nn, d, L_, Wd, rng=rng, cells=[.12, .36, .34, .18], **kw); col = S_['c'][kd.query(P, k=5)[1]].mean(1); jit = rng.uniform(.75, 1.25, len(P))[:, None]; CV.append(vv); CF.append(ff + o); CU.append(uu); CN.append(Nn[rr] * .8 + [0, 0, .25]); CC.append(np.clip(col * jit * 1.25, 0, 1)[rr]); CP.append(P[rr]); CL.append(rr + nl); nl += len(P); o += len(vv)
+    vv, ff, uu, rr = cards(P, Nn, d, L_, Wd, rng=rng, cells=[.3, .25, .25, .2], **kw); col = S_['c'][kd.query(P, k=5)[1]].mean(1); jit = rng.uniform(.75, 1.25, len(P))[:, None]; CV.append(vv); CF.append(ff + o); CU.append(uu); CN.append(Nn[rr] * .8 + [0, 0, .25]); CC.append(np.clip(col * jit * 1.25, 0, 1)[rr]); CP.append(P[rr]); CL.append(rr + nl); nl += len(P); o += len(vv)
 for k, (d, cnt, le, wd, dr) in reg.items():
     if not cnt: continue
     P, fi, bb = scatter(hv, hf, d, cnt, rng); Nn = (N[hf[fi]] * bb[:, :, None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); dd = dr(P); dd = np.broadcast_to(dd, P.shape) + rng.normal(0, .22, P.shape); add(P, Nn, rng.uniform(*le, cnt), np.full(cnt, wd) * rng.uniform(.7, 1.3, cnt), dd, seg=2 if k == 'coat' else 3, lift=.22 if k == 'coat' else .55 if k == 'crest' else .42, droop=.15 if k in ('crest', 'coat', 'ear') else .5)
@@ -83,7 +83,7 @@ hN = vnormals(b['hv'], b['hf'])
 for m in (1, -1):
     d = sstep(.150, .175, b['hv'][:, 2]) * sstep(.285, .25, b['hv'][:, 2]); P, fi, bb = scatter(b['hv'], b['hf'], d, 120, rng); Nn = (hN[b['hf'][fi]] * bb[:, :, None]).sum(1); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); add(P * [m, 1, 1], Nn * [m, 1, 1], rng.uniform(.030, .058, 120), rng.uniform(.018, .028, 120), np.tile([0, .1, -1.], (120, 1)) + rng.normal(0, .15, (120, 3)), seg=2, lift=.25, droop=.1)
 cv, cf, cu, cn, cc, cp = [np.concatenate(a) for a in (CV, CF, CU, CN, CC, CP)]; cn /= np.linalg.norm(cn, axis=1, keepdims=True); cl = np.concatenate(CL); cw = W_[np.nonzero(np.isin(g, ['head', 'body', 'handL', 'handR']))[0]][cKDTree(v[np.isin(g, ['head', 'body', 'handL', 'handR'])]).query(cp)[1]]; print('cards tris', len(cf))
-import subprocess; os.path.exists(W + '/strand/s.png') or subprocess.run([sys.executable, 'hhairtex.py', W + '/strand/s.png', '1024'], cwd=os.path.dirname(os.path.abspath(__file__)), check=True); Image.open(W + '/strand/s.png').save(D + '/fur_base.png')     # our own ray-cast strands
+import subprocess; os.path.exists(W + '/strand/f.png') or subprocess.run([sys.executable, 'beast_furtex.py', W + '/strand/f.png', '1024'], cwd=os.path.dirname(os.path.abspath(__file__)), check=True); Image.open(W + '/strand/f.png').save(D + '/fur_base.png')     # our own ray-cast strands
 
 # ---- eyes: MakeHuman eyeball (CC0) with its photographed iris, amber
 d = np.load(W + '/kk/sueaFace_gen.npz'); ev, ef, eu = d['p_eyes_co'], d['p_eyes_F'], d['p_eyes_UV']; EV, EF, EU, EG = [], [], [], []; o = 0
@@ -97,4 +97,6 @@ eye_maps(W + '/../hum/packs/makehuman_system_assets_cc0/eyes/materials/brown_eye
 all_names = SKN + ['eyeR', 'eyeL']
 ew = np.zeros((len(ev), len(all_names))); ew[np.arange(len(ev)), [all_names.index(e) for e in eg]] = 1
 z2 = lambda a: np.c_[a, np.zeros((len(a), 2))]
+# the sculpt's own socket skin lies inside the eyeball and pokes out in front of the recessed iris: drop every face that is wholly inside
+ri = np.min([np.linalg.norm(v - e, axis=1) for e in b['eyec']], 0) / float(b['eyer']); keep = ri[f].max(1) > .985; print('socket faces dropped', (~keep).sum()); f = f[keep]; mat = np.asarray(mat)[keep]
 np.savez(D + '/rig.npz', names=np.array(all_names), body_v=v * SC, body_f=f, body_uv=uv, body_n=n, body_w=z2(W_), body_mat=mat, fur_v=cv * SC, fur_f=cf, fur_uv=cu, fur_n=cn, fur_w=z2(cw), fur_c=cc, fur_lock=cl, fur_root=cp * SC, eye_v=ev * SC, eye_f=ef, eye_uv=eu, eye_n=en, eye_w=ew)
