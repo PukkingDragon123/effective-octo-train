@@ -138,7 +138,7 @@ export function bottle(k, o = {}) {
     k.add(mat(B.glass), G('bottle3:' + kind, () => lathe(B.p, 36)), { color: B.tint, w: { grime: 0.3, grimeH: 0.06, dust: 0.25, vary: 0.1 } });
     if (!lying) {
       const y = Math.round(B.fill * some * 100) / 100;
-      k.add(mat(kind === 'water' ? 'glass' : 'liquid'), G(`fill:${kind}:${y}`, () => lathe(fillProfile(B.p, y, 0.0022), 30)), { color: (kind !== 'beer' && kind !== 'water' && o.color) || LIQUID[kind], w: false });
+      k.add(mat(kind === 'water' ? 'glass' : 'liquid'), G(`fill:${kind}:${y}`, () => lathe(fillProfile(B.p, y, 0.0022), 30)), { color: new THREE.Color((kind !== 'beer' && kind !== 'water' && o.color) || LIQUID[kind]).multiplyScalar(kind === 'water' ? 1 : 0.4), w: false });
     }
     const lm = o.label !== false && B.label && drinkPrint(o.color ?? LIQUID[kind]);
     if (lm) k.add(lm, G('label3:' + kind, () => new THREE.CylinderGeometry(B.p[6][0] + 0.0004, B.p[6][0] + 0.0004, B.label[2], 36, 1, true)), { p: [0, 0.054, 0], r: o.labelYaw ?? 0, color: 0xd8d4cc, uv: 'keep', w: { vary: 0.15, grime: 0.25 } });
@@ -224,7 +224,7 @@ const TEACUP = [[0, 0.0022], [0.0125, 0.002], [0.0135, 0], [0.0152, 0], [0.0156,
 export function teacup(k, o = {}) {
   k.at(o.p, o.r, o.s, () => {
     k.add(mat('glaze'), G('teacup3', () => lathe(TEACUP, 44)), { color: o.color ?? 0xdedacb, w: false, colorFn: (p, n, c, lp) => { if (lp.y > 0.0322) c.setHex(0x6a4a2c); else if (lp.y < 0.0022) c.multiplyScalar(0.5); } });
-    k.add(mat('liquid'), G('tea3', () => lathe([[0, 0.0212], [0.0222, 0.0212], [0.0226, 0.0218]], 36)), { color: 0x4a1f06, w: false });
+    k.add(mat('liquid'), G('tea3', () => lathe([[0.0226, 0.0218], [0.0222, 0.0212], [0, 0.0212]], 36)), { color: 0x4a1f06, w: false });
   });
 }
 /** Taller everyday cup of the same ware. */
@@ -654,11 +654,11 @@ export function offeringTray(k, o = {}) {
     const leaf = leafMat('leaf_tropical', { wind: 'none', roughness: 0.42 });
     k.add(leaf, G('baisriCone', () => { const g = new THREE.ConeGeometry(0.056, 0.2, 28, 6, true); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.185 + u.getX(i) * 0.13, 0.66 + u.getY(i) * 0.27); return g; }), { p: [0, 0.168, 0], color: 0x3c5628, w: false });
     for (let j = 0; j < 7; j++) {
-      const n = 17 - j * 2, y = 0.074 + j * 0.0235, R = 0.066 - j * 0.0083, L = 0.058 - j * 0.0035, w = 0.0088 - j * 0.0005;
+      const n = 21 - Math.round(j * 2.5), y = 0.073 + j * 0.024, R = 0.066 - j * 0.0083, L = 0.066 - j * 0.0035, w = 0.0106 - j * 0.0006;
       for (let i = 0; i < n; i++) {
-        const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2 + rng() * 0.05, lean = 0.36 + rng() * 0.08, t = 0.62 + rng() * 0.3;
-        k.at([Math.cos(a) * R, y + rng() * 0.002, Math.sin(a) * R], [0, -a, 0], null, () => k.add(leaf, G('leafFinger', leafFinger), { r: [0, rng() * 1.2 - 0.6, -lean], s: [w, L * (0.95 + rng() * 0.1), w], color: new THREE.Color(0.62 * t, 0.86 * t, 0.4 * t), w: false }));
-        if (j % 2 === 0) flowerHead(k, 'jasmine_bud', { p: [Math.cos(a) * (R + L * 0.33), y + L * 0.93, Math.sin(a) * (R + L * 0.33)], dir: [Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4], size: 0.011, sides: 1 });
+        const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2 + rng() * 0.05, lean = 0.24 + rng() * 0.05, t = 0.8 + rng() * 0.3;
+        k.at([Math.cos(a) * R, y + rng() * 0.002, Math.sin(a) * R], [0, -a, 0], null, () => k.add(leaf, G('leafFinger', leafFinger), { r: [0, rng() * 1.2 - 0.6, -lean], s: [w, L * (0.95 + rng() * 0.1), w], color: new THREE.Color(0.95 * t, 1.12 * t, 0.5 * t), w: false }));
+        if (j % 2 === 0) flowerHead(k, 'jasmine_bud', { p: [Math.cos(a) * (R + L * 0.22), y + L * 0.95, Math.sin(a) * (R + L * 0.22)], dir: [Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4], size: 0.011, sides: 1 });
       }
     }
     flowerHead(k, 'jasmine', { p: [0, 0.27, 0], dir: [0, 1, 0], size: 0.036 });

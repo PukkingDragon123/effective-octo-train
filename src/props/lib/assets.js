@@ -256,6 +256,8 @@ function prepare(id, gltf) {
   }
   const size = box.getSize(new THREE.Vector3());
   if (id === 'cg_inox') setInox(parts[0].mat);
+  else if (id === 'cg_spoon') parts[0].mat.metalness = 0.6; // (as the tin ware beside it)
+  else if (id === 'cg_rice') parts[0].mat.roughness = 0.45; // wet
   ready.set(id, { parts, size, shelves: findShelves(parts, size) });
 }
 

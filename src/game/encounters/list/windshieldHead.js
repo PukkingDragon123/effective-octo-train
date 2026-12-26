@@ -155,7 +155,8 @@ export async function run(E) {
   if (!(await E.wait(1.5))) return;
   await E.until((dt, el) => {
     const k = Math.min(1, el / 1.5);
-    h.setExpression({ smile: 1.3 * k * k, creepy: 0.35 * k });
+    h.setExpression({ smile: 0.6 * k * k }); // more would lift the cheeks over her eyes
+    h.setGhost({ mouthStretch: 0.1 + 0.25 * k * k, stare: 1 - 0.4 * k }, 20);
     return el > 1.5;
   }, 2);
   S.sfx('breath_neck', { volume: 0.7, rate: 0.6 });

@@ -58,7 +58,7 @@ export class WetHair {
         const v = (k * N + i) * 3 + j;
         uv[v * 2] = l.col + j / 2;
         uv[v * 2 + 1] = i / (N - 1);
-        if (i < N - 1 && j < 2) idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4);
+        if (i < N - 1 && j < 2) idx.push(v, v + 1, v + 3, v + 1, v + 4, v + 3); // facing the eye
       }
     });
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -67,7 +67,7 @@ export class WetHair {
     g.setIndex(idx);
     const map = this.h.U?.uHairMap || { value: null };
     this.mat = paintedMaterial({
-      color: 0x070505, roughness: 0.34, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 0.1, rim: 0, sss: 0, side: THREE.DoubleSide, alphaTest: 0.42, name: 'wetHair', _key: 'wetHair',
+      color: 0x070505, roughness: 0.34, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 0.25, atmoRim: 0.08, side: THREE.DoubleSide, alphaTest: 0.42, name: 'wetHair', _key: 'wetHair',
       _patch: (sh) => {
         sh.uniforms.tHair = map;
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLock;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLock = uv;');
@@ -82,7 +82,7 @@ export class WetHair {
     diffuseColor.a = max(ht.a * 1.2, core);
     diffuseColor.rgb *= 0.35 + 1.1 * ht.r;
   }`)
-          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.0) normal = -normal;\nnormal = normalize(normal + vec3((hairR - 0.55) * 0.9, 0.0, 0.0));');
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + vec3((hairR - 0.55) * 0.9, 0.0, 0.0));');
       },
     });
     this.mesh = new THREE.Mesh(g, this.mat);

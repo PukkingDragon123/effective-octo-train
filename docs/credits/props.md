@@ -127,7 +127,7 @@ no Garuda, nothing copied from a real note or coin. Text is set in the game font
 | Creased note paper (Paper003), joss paper (Paper006), gold leaf (Foil002), wallet leather and coin scratches (Leather014) | https://ambientcg.com/view?id=Paper003 (same address, other ids) | ambientCG (Lennart Demes) | CC0 1.0 |
 | Paper stains and torn edges, blood, leaf, amulet card | already in the game | see `ui.md`, `textures.md` and the lists above | as listed there |
 
-The garage's shop goods are the Poly Haven models listed above (`oil_tin`, `plastic_jerrycan`, `metal_jerrycan`,
+The garage's shop goods are the Poly Haven models listed above (`oil_tin`, `plastic_bottle_gallon`, `metal_jerrycan`,
 `lightbulb_01`, `worn_metal_rack`, `can_rusted`).
 
 ## Congee shop (`public/assets/props/congee/goods.glb`, `src/props/congee/`)
@@ -145,6 +145,12 @@ Reduced, set to real size and packed into one atlas by `tools/blender/congee_goo
 | Washing-up tubs | [CC0 - Plastic Wash Basin 2](https://sketchfab.com/3d-models/1524f04f2d8147d7a63d36bfee1c5458) | plaggy | CC0 (CC BY 4.0 on the page) |
 | Porridge surface | [photo 7276a1eafd](https://wordpress.org/photos/photo/7276a1eafd/) | WordPress Photo Directory | CC0 |
 | Crullers | [photo 739642d3c8](https://wordpress.org/photos/photo/739642d3c8/) | WordPress Photo Directory | CC0 |
-| Egg yolk | [photo 809685e758](https://wordpress.org/photos/photo/809685e758/) | WordPress Photo Directory | CC0 |
+| Egg, yolk and white | [photo 809685e758](https://wordpress.org/photos/photo/809685e758/) | WordPress Photo Directory | CC0 |
+| Coffee mug | [Soviet Enamel Mug](https://sketchfab.com/3d-models/15418a900807467495ea46f574effd20) | Rusty-exe | CC BY 4.0 (decimated) |
+| Tangerines (offering plates) | [Tangerine](https://sketchfab.com/3d-models/e5015b222a6949478d68bd6b38fc6ee0) | andree | CC BY 4.0 (decimated) |
+| Bananas (offering plates) | [Banana](https://sketchfab.com/3d-models/e0c2951ac0ca47b8978b2a6eca426c3f) | ShekhirevaVictoria | CC BY 4.0 (decimated, its sticker removed, set as a hand of nine) |
+| Minced pork | [photo 16a17c542c](https://wordpress.org/photos/photo/16a17c542c/) | Manjil Aryal, WordPress Photo Directory | CC0 |
+| Chilli flakes | [photo 590689fba1](https://wordpress.org/photos/photo/590689fba1/) | Bigul Malayi, WordPress Photo Directory | CC0 |
+| Steel relief and gloss (Metal009), sugar (Snow006) | https://ambientcg.com/view?id=Metal009, https://ambientcg.com/view?id=Snow006 | ambientCG (Lennart Demes) | CC0 1.0 |
 
 The player's eyelids (`public/assets/ui/eyelids.webp`) are our own render of a modelled lid (`tools/blender/eyelids.py`).

@@ -151,7 +151,7 @@ if (this.seen) {
       const yaw = clamp(Math.atan2(to.dot(sd), to.dot(fw)), -0.7, 0.7), pitch = clamp(Math.asin(clamp(to.dot(cr), -1, 1)), -0.5, 0.5);
       for (const [n, sgn] of [['eye_l', -1], ['eye_r', 1]]) {
         const i = h.t.index[n];
-        if (i !== undefined) h.rig.bones[i].quaternion.copy(h.t.restQuat[i]).multiply(_q.setFromEuler(_e.set(-pitch - 0.1 * s, yaw + sgn * 0.06, 0, 'YXZ')));
+        if (i !== undefined) h.rig.bones[i].quaternion.copy(h.t.restQuat[i]).multiply(_q.setFromEuler(_e.set(-pitch, yaw + sgn * 0.06, 0, 'YXZ')));
       }
     }
     // the car carries her by the head: the body follows from it

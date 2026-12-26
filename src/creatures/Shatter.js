@@ -202,7 +202,7 @@ function lineGeometry(lines) {
   return G;
 }
 const crackMaterial = () => paintedMaterial({
-  color: 0xa9b8b1, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, envReflect: 1.6, brush: 0, puddles: 0, name: 'glassCrack', _key: 'glassCrack',
+  color: 0xa9b8b1, roughness: 0.3, metalness: 0, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, envReflect: 0.5, atmoRim: 0.2, brush: 0, puddles: 0, name: 'glassCrack', _key: 'glassCrack',
   _patch: (sh) => {
     sh.uniforms.uPxH = { get value() { return window.innerHeight * Math.min(2, window.devicePixelRatio || 1); } };
     sh.vertexShader = sh.vertexShader
@@ -213,8 +213,7 @@ const crackMaterial = () => paintedMaterial({
   vLine = vec2(aLine.y * sqrt(aLine.x / lw), aLine.z);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vLine;')
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.rgb *= vLine.y; diffuseColor.a *= clamp(vLine.x * (0.45 + 0.55 * vLine.y), 0.0, 1.0);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.0) normal = -normal;');
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.rgb *= vLine.y; diffuseColor.a *= clamp(vLine.x * (0.45 + 0.55 * vLine.y), 0.0, 1.0);');
   },
 });
 
@@ -567,7 +566,7 @@ export class PaneBreak extends Entity {
       nn.crossVectors(e1.subVectors(c[1], c[0]), e2.subVectors(c[3], c[0])).normalize();
       for (const t of [0, 1, 2, 0, 2, 3]) glass.push(c[t].x, c[t].y, c[t].z);
       const N3 = [nn.clone(), nn.clone()];
-      for (let e = 0; e < 4; e++) lines.push({ P: [c[e], c[(e + 1) % 4]], N: N3, w0: rand(0.0002, 0.0007), w1: rand(0.0002, 0.0005), a0: e === 3 && k === 0 ? 0.9 : rand(0.04, 0.4), a1: rand(0.04, 0.4) });
+      for (let e = 0; e < 4; e++) lines.push({ P: [c[e], c[(e + 1) % 4]], N: N3, w0: rand(0.0002, 0.0007), w1: rand(0.0002, 0.0005), a0: e === 3 && k === 0 ? 0.5 : rand(0.02, 0.2), a1: rand(0.02, 0.2) });
     }
     const sheet = new THREE.BufferGeometry();
     sheet.setAttribute('position', new THREE.Float32BufferAttribute(glass, 3));

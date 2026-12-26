@@ -1,4 +1,4 @@
-// Small goods and food up close under one warm lamp.  ?sandbox=goods ; window.__goods(view): offer | drinks | shop | bulb
+// Small goods and food up close under one warm lamp.  ?sandbox=goods ; window.__goods(view): offer | drinks | shop | bulb | fruit
 import * as THREE from 'three';
 import { Kit } from '../props/lib/kit.js';
 import * as S from '../props/lib/small.js';
@@ -43,7 +43,7 @@ export default async function ({ engine }) {
   const rack = createShopRack();
   rack.object.position.set(-3, 0, 0);
   s.add(rack.object);
-  const V = { offer: [[0, 0.5, 0.72], [0, 0.05, -0.02]], drinks: [[X, 0.42, 0.8], [X, 0.08, 0]], shop: [[-2.75, 1.0, 1.35], [-2.75, 0.3, 0]], bulb: [[-2.5, 0.72, 0.5], [-2.55, 0.36, 0.02]] };
+  const V = { offer: [[0, 0.5, 0.72], [0, 0.05, -0.02]], drinks: [[X, 0.42, 0.8], [X, 0.08, 0]], shop: [[-2.75, 1.0, 1.35], [-2.75, 0.3, 0]], bulb: [[-2.55, 0.7, 0.42], [-2.62, 0.36, 0.03]], fruit: [[-0.27, 0.26, 0.4], [-0.27, 0.04, 0.08]] };
   let v = V.offer;
   window.__goods = (n) => { v = V[n]; key.position.x = v[1][0] - 0.9; key.target.position.set(v[1][0], 0, 0); };
   window.__goods('offer');

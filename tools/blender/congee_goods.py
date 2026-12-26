@@ -192,6 +192,14 @@ def photo(n):
 # fried dough: one twin stick of the photo, its outline traced by hand in the photo's own pixels
 D0 = (930, 760, 1360, 1280)  # crop
 c = np.asarray(photo('youtiao').crop(D0).resize((512, 512), Image.LANCZOS), np.float32) / 255
+m = ((lum(c) > .37) & (c[..., 0] > c[..., 2] * 1.35)).astype(np.float32)  # what is not dough takes the colour of the dough next to it
+fz = lambda a, r: np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
+for r in (6, 20, 60):
+    q = fz(m, r)[..., None]
+    f = np.stack([fz(c[..., i] * m, r) for i in range(3)], -1) / np.maximum(q, 1e-4)
+    n = (m < .5) & (q[..., 0] > .12)
+    c = np.where(n[..., None], f, c)
+    m = np.maximum(m, n)
 g = lum(c)
 col[1024:1536, 1024:1536] = np.clip(c ** 1.12 * [.92, .90, .92], 0, 1)
 nor[1024:1536, 1024:1536] = bump(g - .8 * np.asarray(Image.fromarray((g * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(22)), np.float32) / 255 + .4, 5)
@@ -254,7 +262,7 @@ def dough(L=.112, nv=26, nu=14):
             z = (hi - lo) * .5 * .86 * h * (1 if a <= 1 else -1)
             cx = 600
             P.append(((x - cx) * k * (.9 + .1 * e), z * k * e, (y - 178) * k))
-            q = px([(x + (600 - x) * .07 * (1 - h) * 2, 30 + (y - 30) * .97 + 4)])[0]
+            q = px([(x + (600 - x) * .09 * (1 - h) * 2, 30 + (y - 30) * .92 + 18)])[0]
             UV.append((.5 + np.clip(q[0], .02, .98) * .25, .5 + np.clip(q[1], .02, .98) * .25))
     for j in range(nv - 1):
         for i in range(n):
@@ -296,8 +304,9 @@ rr = np.stack([np.ones_like(h), .10 + .20 * h, np.zeros_like(h)], -1)  # rice wa
 
 # stainless steel / aluminium: a scratched steel's relief and gloss, colour from the vertices
 sn = np.asarray(Image.open(f'{food}/steel_nor.jpg').convert('RGB'), np.float32) / 255
+sn[..., :2] = np.clip(.5 + (sn[..., :2] - sn[..., :2].mean((0, 1))) * 2.2, 0, 1)  # kitchen steel: years of scouring
 sg = lum(np.asarray(Image.open(f'{food}/steel_rgh.jpg').convert('RGB'), np.float32) / 255)
-ss = np.stack([np.ones_like(sg), np.clip(.33 + (sg - sg.mean()) * 2.4, .12, .8), np.ones_like(sg)], -1)
+ss = np.stack([np.ones_like(sg), np.clip(.31 + (sg - sg.mean()) * 2.6, .12, .8), np.ones_like(sg)], -1)
 
 
 def hand_of_bananas(P, UV, I):
@@ -320,7 +329,7 @@ def hand_of_bananas(P, UV, I):
             Rz = np.array([[math.cos(b), -math.sin(b), 0], [math.sin(b), math.cos(b), 0], [0, 0, 1]])
             Ry = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
             out.append((L * k) @ (Ry @ Rz @ Rx).T + [0, row * .012, t * .0165])
-    base = UV[np.argsort(L[:, 0])[:12]].mean(0)
+    base = UV[np.argsort(L[:, 0])[0]]  # (the black of the cut stem)
     # the crown: a gnarled strip of cut stem the necks grow out of
     m, r = 12, 10
     C = np.array([[(-.004 + .010 * math.cos(q) * (1 + .15 * math.sin(j * 1.7 + q))), .006 + .013 * math.sin(q) * (1 + .12 * math.cos(j * 2.3)), (j / (m - 1) - .5) * .086] for j in range(m) for q in np.linspace(0, 2 * PI, r, endpoint=False)], np.float32)

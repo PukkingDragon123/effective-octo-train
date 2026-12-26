@@ -142,6 +142,7 @@ export class PlayerBodyGLB {
       for (let i = 0; i < p.count; i++) if (part && Math.abs(part.getX(i) - 7) < 0.4 && Math.abs(p.getX(i)) < 0.03 && p.getY(i) < ny - 0.08 && p.getY(i) > ny - 0.22 && p.getZ(i) > best) { best = p.getZ(i); this._chest = i; }
     }
     this._off = engine.onUpdate((dt) => this.update(dt), 15);
+    this._offLean = engine.onUpdate(() => this._leanOver(), 50.5, { always: true }); // after the camera rig
     // eye point relative to the head bone (between the eyes, slightly forward)
     this._eyeLocal = new THREE.Vector3();
     {
@@ -287,7 +288,7 @@ export class PlayerBodyGLB {
     });
   }
 
-  dispose() { this._off?.(); this.base.removeFromParent(); this.humanoid.dispose(); }
+  dispose() { this._off?.(); this._offLean?.(); this.base.removeFromParent(); this.humanoid.dispose(); }
 
   // ---------------------------------------------------------------- update (order 15, before the humanoid)
   update(dt) {
@@ -299,7 +300,6 @@ export class PlayerBodyGLB {
     } else this._vehicleReactions(dt);
     if (this.mode === 'taxi') this._seatClearance(dt);
     this._actionsUpdate(dt);
-    if (h.U?.uFpCut) h.U.uFpCut.value.w = (cameraRig.pitch || 0) < -0.7 ? 1.13 : 0; // his chest, only when he looks down at it
     // head follows the camera look (the body follows the camera on foot)
     const lookPt = _v.copy(cameraRig.lookDirection || _v2.set(0, 0, -1)).multiplyScalar(3);
     this.eye.getWorldPosition(_v2);
@@ -335,17 +335,33 @@ export class PlayerBodyGLB {
       _q.setFromEuler(_e.set(pitch, yaw, 0, 'YXZ'));
       _v2.copy(this._eyeOff).applyQuaternion(_q);
       this.eye.position.copy(this._eyeS).add(_v2);
-      // looking down at himself bends the neck: the eyes come forward, over the chest
-      const k = this.mode !== 'foot' ? clamp((-pitch - 0.5) / 0.45, 0, 1) : 0;
-      if (k > 0) {
-        let z = this.eye.position.z - 0.13;
-        if (this._chest >= 0) z = Math.min(z, h.body.applyBoneTransform(this._chest, _v2.fromBufferAttribute(h.body.geometry.attributes.position, this._chest)).applyMatrix4(h.body.matrixWorld).applyMatrix4(_m).z - 0.045);
-        this.eye.position.z += (Math.max(z, this.eye.position.z - 0.3) - this.eye.position.z) * k * k * (3 - 2 * k) * Math.max(0, Math.cos(yaw));
-      }
     } else {
       _v2.copy(this._eyeLocal).applyMatrix4(hb.matrixWorld).applyMatrix4(_m);
       this.eye.position.copy(_v2);
     }
+  }
+
+  /** Seated and looking down at himself he bends his neck: the eyes come forward until they clear the front of his shirt,
+   * and only then is the shirt drawn (before that it would be seen from inside its collar). */
+  _leanOver() {
+    const h = this.humanoid, cut = h.U?.uFpCut?.value;
+    if (!cut) return;
+    let on = 0;
+    if (this.mode !== 'foot' && this._chest >= 0 && !cameraRig.inCinematic && cameraRig.lookDirection) {
+      this.base.updateWorldMatrix(true, false);
+      _m.copy(this.base.matrixWorld).invert();
+      this.base.getWorldQuaternion(_q);
+      _v2.copy(cameraRig.lookDirection).applyQuaternion(_q.clone().invert()).normalize();
+      const face = Math.max(0, -_v2.z / Math.max(1e-3, Math.hypot(_v2.x, _v2.z))), k = clamp((-Math.asin(clamp(_v2.y, -1, 1)) - 0.45) / 0.42, 0, 1) * smoothstep(0.3, 0.8, face);
+      if (k > 0) {
+        const cam = engine.camera, z = _v.fromBufferAttribute(h.body.geometry.attributes.position, this._chest) && h.body.applyBoneTransform(this._chest, _v).applyMatrix4(h.body.matrixWorld).applyMatrix4(_m).z - 0.05;
+        const d = clamp(_v2.copy(cam.position).applyMatrix4(_m).z - z, 0, 0.36) * k * k * (3 - 2 * k);
+        cam.position.add(_v2.set(0, 0, -d).applyQuaternion(_q));
+        cam.updateMatrixWorld(true);
+        on = k > 0.97 ? 1.13 : 0;
+      }
+    }
+    cut.w = on;
   }
 
   /** Seated in the taxi: settle the hips into the cushion until the hair clears the headliner by 5 cm. */

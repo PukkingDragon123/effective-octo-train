@@ -42,7 +42,7 @@ def hullR(x, cz):
     """radius of the convex outline of the body (hips, both legs) at the height and angle of each point"""
     from scipy.spatial import ConvexHull
     if cz not in _hull:
-        ys = np.arange(.02, 1.12, .015); th = np.linspace(-np.pi, np.pi, 129); G_ = []
+        ys = np.arange(.02, yS - .075, .015); th = np.linspace(-np.pi, np.pi, 129); G_ = []
         for y in ys:
             q = P2[(np.abs(P2[:, 1] - y) < .012) & (np.abs(P2[:, 0]) < .3)][:, [0, 2]] - [0, cz]; h = ConvexHull(q); d = np.c_[np.sin(th), np.cos(th)]; de = d @ h.equations[:, :2].T; G_.append(np.where(de > 1e-6, -h.equations[:, 2] / np.maximum(de, 1e-6), 9.).min(1))
         from scipy.ndimage import gaussian_filter; G_ = gaussian_filter(np.array(G_), (1.5, 1.2), mode=('nearest', 'wrap')); _hull[cz] = (ys, th, G_)
@@ -198,7 +198,10 @@ def g_polo():
     cz = (P2[(np.abs(P2[:, 1] - yP) < .02) & (np.abs(P2[:, 0]) < .05)][:, 2]); cz = (cz.min() + cz.max()) / 2; r = v * [1, 0, 1] - [0, 0, cz]; l = np.linalg.norm(r, axis=1) + 1e-9; y1, y0 = yS - .15, yP - .06; at = lambda y: hullR(np.c_[v[:, 0], np.full(len(v), y), v[:, 2]], cz); a = np.clip((v[:, 1] - y0) / (y1 - y0), 0, 1)
     th = np.arctan2(v[:, 0], v[:, 2] - cz); w = sm(yS - .07, yS - .19, v[:, 1]) * (1 - sl); fold = .0045 * np.sin(th * 9 + 2.2 * np.sin(th * 2 + 1) + v[:, 1] * 3) * sm(yP + .26, yP - .06, v[:, 1]) + .003 * np.sin((v[:, 1] * 1.0 + np.abs(v[:, 0]) * 1.6) * 62 + np.sign(v[:, 0]) + 2 * np.sin(v[:, 1] * 13)) * sm(yP + .02, yP + .2, v[:, 1]) * sm(.05, .13, np.abs(v[:, 0]))
     tgt = np.maximum(hullR(v, cz) + .012, .3 * hullR(v, cz) + .7 * (at(y0) * (1 - a) + at(y1) * a) + .012) + fold; v = v + r / l[:, None] * (np.maximum(tgt - l, 0) * w)[:, None]
-    n = vnormals(v, t); v = v + n * (sl * (.007 + .0028 * np.sin(np.abs(v[:, 0]) * 95 + v[:, 1] * 40) + .004 * (n[:, 1] < 0)))[:, None]; bd[:] = False; v = lap(v, 10); v = push(v, t, .0065 + .004 * sl); v = snap(v, t, f)
+    n = vnormals(v, t); v = v + n * (sl * (.007 + .0028 * np.sin(np.abs(v[:, 0]) * 95 + v[:, 1] * 40) + .004 * (n[:, 1] < 0)))[:, None]; bd[:] = False; v = lap(v, 10); v = push(v, t, .0065 + .004 * sl)
+    # the front hangs from the fullest part of the chest in one broad sheet: running maximum, then mean, of the hull over the height
+    r = v * [1, 0, 1] - [0, 0, cz]; l = np.linalg.norm(r, axis=1) + 1e-9; H9 = np.array([at(v[:, 1] + q) for q in np.linspace(-.10, .14, 13)]); m_ = np.mean([H9[i:i + 7].max(0) for i in range(7)], 0) + .010; k = sm(yS - .02, yS - .09, v[:, 1]) * sm(yS - .36, yS - .27, v[:, 1]) * sm(.0, .05, v[:, 2] - cz) * sm(.185, .15, np.abs(v[:, 0])); v = v + r / l[:, None] * ((m_ - l) * k)[:, None]
+    v = push(lap(v, 12), t, np.full(len(v), .005)); v = snap(v, t, f)
     v, t, s = hem(v, t, np.zeros(len(v), int), .006, .002); save('polo', v, t, s, .55 * loose_hem(v, yP + .12, yP - .09) * (np.abs(v[:, 0]) < .3), 3600)
 do('polo', g_polo)
 def g_trousers(name, y, tri):

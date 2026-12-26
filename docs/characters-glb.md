@@ -52,7 +52,10 @@ python3 tools/characters/textures.py          # skins, hair, parts atlas, eyes -
   hair chains, driven by the final pose of the frame, pushed out by legs and seat; only near the camera; resets on
   teleport, seat change and LOD change. `h.noSoft = true` turns it off, `h.soft.reset()` settles it.
 * `PlayerBody.js`: his own view draws sleeves, hands, trousers and shoes; neck, torso and shirt front are cut per pixel
-  (`MH_FP`, `uFpCut` in the body shader) and appear only when he looks down at himself (pitch < -0.7). Mirrors see all of him.
+  (`MH_FP`, `uFpCut` in the body shader) and appear only when he looks down at himself. Mirrors see all of him.
+  Looking down in a seat, `_leanOver()` moves the camera forward after the rig (order 50.5) until it clears the shirt front,
+  and only then the shirt is drawn. `heldSheet.R.pinch` (wallet, `game/economy/Hand.js`) selects the thumb-and-index grip
+  `solvePinchGrip` in `grip.js`; the MH_FP light limit keeps his hands from burning out under the cabin lamp.
 * `facial.js`: direct face controls (`h.face`): `blink(speed)`, `lids`, `jaw`, `lips`, `viseme`, `chew`, `breath`,
   `gaze`; expressions `pain, tired, held, lateSmile, jawTremor` next to the older ones in `setExpression`.
 

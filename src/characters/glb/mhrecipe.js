@@ -42,7 +42,7 @@ export function garmentsOf(look) {
     const n = (look.seed >>> 3) % 5, f = look.sex === 'f';
     if (o.type === 'tshirt-pants' && n > 2) { c.g = [f || n === 3 ? 'shirtS' : 'shirtT', 'trousers']; c.w = ['poplin', 'twill']; c.p = [f ? FLORAL : n === 3 ? STRIPE : GINGHAM, null]; }
     else if (o.type === 'tshirt-pants' && n === 1) c.p = [STRIPE, null];
-    else if (o.type === 'shirt-slacks' && n < 3) c.p = [n ? STRIPE : GINGHAM, null];
+    else if (o.type === 'shirt-slacks' && n < 2) c.p = [n ? STRIPE : GINGHAM, null];
     else if ((o.type === 'market-vendor' || o.type === 'old-woman-sarong') && n === 2) { c.g = ['polo', 'sarong']; c.w = ['jersey', 'poplin']; c.p = [null, c.p?.[1] || SARONG]; }
   }
   const p = (c.p || []).map((x) => x || [-1, 1, 0]);

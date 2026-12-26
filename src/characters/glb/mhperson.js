@@ -412,10 +412,10 @@ function fitGarment(key, P, N) {
   if (/polo/.test(key)) {
     // a T-shirt hangs from the chest, it does not model it (the skin beneath is not drawn)
     evenOut(fp, px, 45);
-    const free = Float32Array.from(fp), cy = P[MH.meta.landmarks.chin * 3 + 1] - 0.2;
+    const free = Float32Array.from(fp), cy = P[MH.meta.landmarks.chin * 3 + 1] - 0.255;
     lift(fp, px, P, N, 0.007); lift(fp, px, P, N, 0.007);
     for (let i = 0; i < px.nv; i++) {
-      const y = (fp[i * 3 + 1] - cy) / 0.085, k = 0.95 * Math.exp(-y * y * y * y) * sstep(0.02, 0.07, fp[i * 3 + 2]) * (1 - sstep(0.13, 0.17, Math.abs(fp[i * 3])));
+      const y = (fp[i * 3 + 1] - cy) / 0.11, k = 0.95 * Math.exp(-y * y * y * y) * sstep(0.02, 0.07, fp[i * 3 + 2]) * (1 - sstep(0.13, 0.17, Math.abs(fp[i * 3])));
       for (let j = 0; j < 3; j++) fp[i * 3 + j] += (free[i * 3 + j] - fp[i * 3 + j]) * k;
     }
     return fp;
