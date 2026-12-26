@@ -21,6 +21,17 @@ for f in sorted(glob.glob(F + '/g/*_low.npz')):
         fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12; c = v[t].mean(1); rd = c * [1, 0, 1] - [0, 0, .01]; rr = np.linalg.norm(rd, axis=1); k = (fs == 3) | (c[:, 1] > yP - .06) | ((rr > .075) & (np.abs((fn * rd).sum(1)) / rr > .5) & ((c[:, 2] < 0) | (c[:, 1] > .752)))
         for _ in range(3): e = np.r_[t[k][:, [0, 1]], t[k][:, [1, 2]]]; lab = connected_components(csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v),) * 2), False)[1]; ymx = np.full(lab.max() + 1, -9.); np.maximum.at(ymx, lab, v[:, 1]); k &= (ymx[lab[t[:, 0]]] > yP) | (fs == 3)
         t, uv, fs = t[k], uv[k], fs[k]
+    if name.startswith('shirt') or name == 'polo':  # a clean seam where the sleeve is set in: triangles are cut along it, so stripes and checks meet in a line
+        for sd in (1, -1):
+            d = sd * v[:, 0] - (xS + .035); d = np.where(np.abs(d) < 1e-5, 1e-5, d); y_ok = v[t][:, :, 1].min(1) > yP + .12; cr = (np.ptp(np.sign(d[t]), axis=1) > 0) & y_ok; nv0 = len(v); new, ed, tt, uu, ff = [], {}, [t[~cr]], [uv[~cr]], [fs[~cr]]
+            def mid_(a, b):
+                k_ = (min(a, b), max(a, b))
+                if k_ not in ed: a, b = k_; f_ = d[a] / (d[a] - d[b]); ed[k_] = (nv0 + len(new), f_); new.append(v[a] + (v[b] - v[a]) * f_)
+                return ed[k_]
+            for q in np.where(cr)[0]:
+                sg_ = d[t[q]] > 0; o_ = int(np.where(sg_ == (sg_.sum() == 1))[0][0]); a, b, c_ = t[q][[o_, (o_ + 1) % 3, (o_ + 2) % 3]]; ua, ub, uc = uv[q][[o_, (o_ + 1) % 3, (o_ + 2) % 3]]; (m1, f1), (m2, f2) = mid_(a, b), mid_(a, c_); f1 = f1 if a < b else 1 - f1; f2 = f2 if a < c_ else 1 - f2; u1, u2 = ua + (ub - ua) * f1, ua + (uc - ua) * f2
+                tt.append(np.array([[a, m1, m2], [m1, b, c_], [m1, c_, m2]])); uu.append(np.array([[ua, u1, u2], [u1, ub, uc], [u1, uc, u2]])); ff.append(np.repeat(fs[q], 3))
+            t, uv, fs = np.concatenate(tt), np.concatenate(uu), np.concatenate(ff); v = np.concatenate([v, np.array(new).reshape(-1, 3)])
     tube = name in ('sarong', 'skirt', 'gown'); leg = name in ('trousers', 'shorts')
     hn = vnormals(hv, ht); kh = cKDTree(hv); j = kh.query(v)[1]; loose = hi['loose'][j]; vs = hi['slot'][j]; fslot = np.where(fs == 3, 3, np.array([np.bincount(vs[q][vs[q] < 3], minlength=1).argmax() if (vs[q] < 3).any() else 0 for q in t])); vn = vnormals(v, t)
     # weave: metres around / along each tube of cloth, per face so wraps and sleeve seams do not smear

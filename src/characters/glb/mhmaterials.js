@@ -56,6 +56,7 @@ export function makeMHUniforms(t, P) {
     uHead: { value: MH.tex?.head || null },
     uRel: { value: new THREE.Vector4(0.2, 0.6, 1, 0.6) }, // old relief, blood / blotches, pores, brow density
     uBrow: { value: new THREE.Vector4(1, 0, 0, 0) }, // brows: thickness, straightness, lift, distance apart (map units)
+    uRim: { value: new THREE.Vector2(...(P?.geo?.userData.rim || [9, 9])) }, // |x| range in which the scanned hand joins the arm
     // garments: relief array, colours (top, second, bottom, buttons), print (layer or -1, repeats per metre, strength, weave layer), shine
     uGar: { value: MH.tex?.garments || null },
     uPrint: { value: MH.tex?.prints || null },
@@ -165,6 +166,7 @@ flat varying vec2 vGar;
 varying vec2 vWeave;
 varying vec3 vBindN;
 uniform vec4 uRel, uBrow;
+uniform vec2 uRim;
 uniform float uGrey;
 uniform sampler2D uSkinMap;
 uniform sampler2D uHairMap;
@@ -325,6 +327,8 @@ const FRAG_MAP = /* glsl */ `
       c = uSkinCol * hr;
       nail = smoothstep(0.3, 0.9, vHandNail);
     }
+    // the photo of the arm and the scan of the hand meet in the plain tone of the person: no line across the forearm
+    c = mix(uSkinCol * (0.94 + 0.12 * mhNoise(p * 62.0)), c, clamp(max(uRim.x - abs(p.x), abs(p.x) - uRim.y) / 0.035, 0.0, 1.0));
     float headF = vMaskV.w;
     float rootK = 0.0;
     float old = uLook2.x;
@@ -445,6 +449,9 @@ const FRAG_MAP = /* glsl */ `
     wv = mix(wv, 0.5, smoothstep(0.00028, 0.0010, max(length(wDx), length(wDy))));
     wide *= smoothstep(0.0002, 0.0011, max(length(wDx), length(wDy)));
     c = uGarCol[slot];
+#ifdef MH_FP
+    if (slot == 3) c *= 0.3; // dark buttons on his own cuffs
+#endif
     if (pr.x > -0.5 && slot < 3) {
       bool stripe = pr.x > 9.5;
       vec2 pk = stripe ? vec2(pr.y, 0.0) : vec2(pr.y);
@@ -495,7 +502,7 @@ const FRAG_MAP = /* glsl */ `
       alpha *= smoothstep(0.0, 0.008, tip - fract(t.g * 7.3) * 0.022); // strands leave the scalp one by one, never as the straight edge of a card
       c = mhStrand(t.g, 0.12 + 1.15 * t.r * t.r) * mix(uv.x > 0.75 ? 0.82 : 0.45, 1.0, smoothstep(0.0, 0.4, tip)); // short hair: no dark root per card (it read as scales)
       mhRough = 0.5 - 0.12 * t.r;
-      mhHair = 0.06 + 0.34 * t.r * t.r;
+      mhHair = (0.1 + 0.55 * t.r * t.r) * (1.0 - 0.5 * uGhost.z);
       mhDetN = vec2((t.r - 0.6) * 0.9, (t.g - 0.5) * 0.55);
     } else {
       c = vec3(0.012, 0.01, 0.009) * clamp(t.r / 0.31, 0.0, 2.0);
@@ -534,7 +541,7 @@ const FRAG_MAP = /* glsl */ `
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       // waxy and bloodless, grey-yellow; the pores, creases and marks of the living skin stay
       float bl0 = mhNoise(p * 26.0) * 0.55 + mhNoise(p * 71.0 + 5.0) * 0.45;
-      vec3 pc = l * vec3(1.06, 0.98, 0.83) * 1.12 * (0.93 + 0.14 * mhNoise(p * 240.0));
+      vec3 pc = l * vec3(1.05, 1.01, 0.78) * 1.08 * (0.93 + 0.14 * mhNoise(p * 240.0));
       pc *= mix(vec3(1.0), vec3(0.74, 0.69, 0.63), smoothstep(0.5, 0.74, bl0) * 0.7); // blood settled in blotches
       c = mix(c, pc, pale * 0.92 * (1.0 - hairK));
       // lips lose their blood: grey-brown, and the skin round them darkens
@@ -687,7 +694,7 @@ export function mhBodyMaterial(U, opts = {}) {
   const a2c = (settings.get('graphicsPreset') || 'medium') !== 'low';
   m.alphaToCoverage = a2c;
   if (a2c) m.defines = { ...(m.defines || {}), MH_A2C: '' };
-  return patch(m, 'mhBody26' + (a2c ? 'a' : ''), (sh) => {
+  return patch(m, 'mhBody29' + (a2c ? 'a' : ''), (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT)
@@ -729,7 +736,7 @@ ${FRAG_MAP}
 `)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef MH_FP\n  // his own hands right under the cabin lamp: the eye adapts to them, they never burn out\n  float fpL = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), fpK = fpL > 0.16 ? (0.16 + 0.2 * (1.0 - exp(-(fpL - 0.16) / 0.2))) / fpL : 1.0;\n  reflectedLight.directDiffuse = mix(vec3(fpL), reflectedLight.directDiffuse, mix(0.82, 1.0, fpK)) * fpK;\n  reflectedLight.directSpecular *= fpK;\n#endif\n  reflectedLight.directSpecular *= mhHair;\n  reflectedLight.indirectSpecular *= mhHair;');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef MH_FP\n  // his own hands right under the cabin lamp: the eye adapts to them, they never burn out\n  float fpL = dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)), fpE = fpL / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.004), fpK = fpE > 0.18 ? (0.18 + 0.14 * (1.0 - exp(-(fpE - 0.18) / 0.14))) / fpE : 1.0;\n  reflectedLight.directDiffuse = mix(vec3(fpL), reflectedLight.directDiffuse, mix(0.82, 1.0, fpK)) * fpK;\n  reflectedLight.directSpecular *= fpK;\n#endif\n  reflectedLight.directSpecular *= mhHair;\n  reflectedLight.indirectSpecular *= mhHair;');
     // subsurface-like wrap lighting only on skin texels
     f = f.replace('* dlbPaint3.x );', '* dlbPaint3.x * glbSkin );');
     sh.fragmentShader = f;

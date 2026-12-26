@@ -7,7 +7,7 @@ from parts import *
 from salas import slab
 
 TB, TBD = 0xb8a48c, 0x9c8872
-ALU, INOX = 0xa8a6a0, 0x9c9c98
+ALU, INOX = 0xc4c0b8, 0xb8b8b4
 CZ = -2.05  # counter centre
 TOP = .80
 
@@ -24,20 +24,20 @@ def tin(b, p, r=.037, h=.08, col=0xc8c2b4, lid=False, inside=None):
     """Bare tin with rolled seams"""
     pr = [[0, .002], [r - .002, .002], [r, 0], [r + .0015, .003], [r, .006]] + [[r + (.0009 if i % 2 else 0), .02 + i * (h - .04) / 8] for i in range(9)] + [[r, h - .006], [r + .0015, h - .003], [r, h], [r - .002, h - .002]]
     pr += [[r - .003, h - .004], [0, h - .004]] if lid else [[r - .002, .006], [0, .006]]
-    b.add('g:galv', lathe(pr, 28), p, b.u(0, 6), col=col, tint=scuff(.45, 30))
+    b.add('g:inox', lathe(pr, 28), p, b.u(0, 6), col=col, tint=scuff(.45, 30))
     if inside is not None:
         b.add('g:ceramic', lathe([[0, h * .72], [r - .002, h * .70]], 20), p, col=inside, dirt=0)
 
 
 def tumbler(b, p, r=None, down=False):
     """Pressed metal drinking cup, rolled lip"""
-    pr = [[0, .003], [.026, .003], [.028, 0], [.030, .004], [.0345, .05], [.0365, .088], [.0382, .090], [.0378, .093], [.0355, .091], [.0335, .05], [.029, .006], [0, .005]]
-    b.add('g:galv', lathe(pr, 26), p, (PI, b.u(0, 6), 0) if down else (r or 0), col=b.u(.62, .78) * np.ones(3), tint=scuff(.35, 40))
+    pr = [[0, .003], [.022, .0028], [.026, .001], [.028, 0], [.0296, .001], [.0304, .004], [.0325, .026], [.0346, .050], [.0357, .066], [.0364, .0672], [.0360, .0688], [.0364, .0704], [.0361, .0716], [.0368, .086], [.0376, .0884], [.0384, .0900], [.0380, .0918], [.0370, .0922], [.0361, .0905], [.0354, .080], [.0338, .050], [.0296, .007], [.026, .0045], [0, .0045]]
+    b.add('g:inox', lathe(pr, 48), p, (PI, b.u(0, 6), 0) if down else (r or 0), col=srgb([0xc2beb4, 0xb4b6b8][int(b.u(0, 2))]), tint=scuff(.28, 40), deform=dents(.0006, 34))
 
 
 def steel_bowl(b, p, r=.12, h=.07, col=INOX, fill=None, lvl=.8):
     pr = [[0, .004], [r * .55, .004], [r * .62, 0], [r * .68, .006], [r * .9, h * .55], [r, h], [r + .006, h + .002], [r + .005, h - .003], [r - .003, h - .004], [r * .88, h * .55], [r * .64, .008], [0, .006]]
-    b.add('g:galv', lathe(pr, 36), p, b.u(0, 6), col=col, tint=scuff(.3, 20))
+    b.add('g:inox', lathe(pr, 36), p, b.u(0, 6), col=col, tint=scuff(.3, 20))
     if fill:
         fill(p[0], p[1] + h * lvl, p[2], r * (.72 + .22 * lvl))
 
@@ -72,17 +72,17 @@ def rings(b, n):
 def pot(b, p, r, h, soup=None, lid=False, sooty=True):
     """Beaten aluminium stock pot: rolled rim, riveted loop handles, soot and boiled-over streaks"""
     pr = [[0, .012], [r * .86, .008], [r * .97, .022], [r, .05], [r * 1.003, h * .35], [r, h * .7], [r, h - .02], [r + .010, h - .012], [r + .014, h - .004], [r + .010, h + .002], [r + .001, h - .001], [r - .004, h - .02], [r - .004, h * .5], [r - .006, .03], [0, .024]]
-    b.add('g:galv', lathe(pr, 52), p, b.u(0, 6), col=ALU, deform=lambda V: V + noise(V, 11, 2)[:, None] * V * [.010, 0, .010],
+    b.add('g:inox', lathe(pr, 52), p, b.u(0, 6), col=ALU, deform=lambda V: V + noise(V, 11, 2)[:, None] * V * [.010, 0, .010],
           tint=lambda P, C: soot(p[1] - .02, p[1] + h * .55, .8 if sooty else .3)(P, scuff(.35, 14, 4)(P, C)))
     for s in (-1, 1):
         with b.at(p, (0, .35 + PI / 2 * (1 - s), 0)):
             b.add('steel', tube(curve([(r - .002, h * .74, -.055), (r + .035, h * .77, -.05), (r + .046, h * .78, 0), (r + .035, h * .77, .05), (r - .002, h * .74, .055)], 16), .0065, 8), col=0x9a948a)
             for z in (-.055, .055):
-                b.add('g:galv', box(.004, .045, .030, .002, 1), (r + .001, h * .74 - .022, z), col=0xb0aca4)
+                b.add('g:inox', box(.004, .045, .030, .002, 1), (r + .001, h * .74 - .022, z), col=0xb0aca4)
     if soup is not None:
         b.add('g:ceramic', lathe([[0, h * .8], [r - .005, h * .8]], 30), p, col=soup, dirt=0, ao=.4)
     if lid:
-        b.add('g:galv', lathe([[0, .052], [.014, .050], [.018, .040], [.010, .034], [.012, .028], [r * .5, .022], [r * .94, .006], [r + .008, 0], [r + .008, -.010], [r + .004, -.010]], 44), (p[0], p[1] + h + .004, p[2]), (.02, b.u(0, 6), .015), col=ALU, double=True, tint=scuff(.35, 12))
+        b.add('g:inox', lathe([[0, .052], [.014, .050], [.018, .040], [.010, .034], [.012, .028], [r * .5, .022], [r * .94, .006], [r + .008, 0], [r + .008, -.010], [r + .004, -.010]], 44), (p[0], p[1] + h + .004, p[2]), (.02, b.u(0, 6), .015), col=ALU, double=True, tint=scuff(.35, 12))
 
 
 def burner(b, p, r=.20):
@@ -97,7 +97,7 @@ def burner(b, p, r=.20):
 def ladle(b, p, r, L=.34, bowl=.042):
     """Hook-ended kitchen ladle, handle up"""
     with b.at(p, r):
-        b.add('g:galv', lathe([[0, -.024], [bowl * .55, -.020], [bowl * .88, -.008], [bowl, .004], [bowl + .002, .005], [bowl - .001, .006], [bowl * .84, -.006], [bowl * .5, -.017], [0, -.021]], 22), col=INOX, double=True)
+        b.add('g:inox', lathe([[0, -.024], [bowl * .55, -.020], [bowl * .88, -.008], [bowl, .004], [bowl + .002, .005], [bowl - .001, .006], [bowl * .84, -.006], [bowl * .5, -.017], [0, -.021]], 22), col=INOX, double=True)
         b.add('steel', tube(curve([(bowl * .9, .0, 0), (bowl + .012, .03, 0), (bowl + .016, L * .5, 0), (bowl + .014, L * .93, 0), (bowl - .004, L, 0), (bowl - .018, L * .96, 0)], 22), .0032, 6, flat=1.5), col=0xb4b0a8)
 
 
@@ -122,7 +122,7 @@ def counter(b):
             x += w
             i += 1
         t = [(-D / 2 - .02, -.03), (-D / 2 - .026, .0), (-D / 2 - .02, .012), (0, .010), (D / 2 + .02, .012), (D / 2 + .032, .004), (D / 2 + .034, -.03), (D / 2 + .028, -.032), (D / 2 + .024, .0), (0, .004), (-D / 2 - .014, .002)]
-        b.add('g:galv', sweep([(-q[0], q[1]) for q in t], np.stack([np.linspace(-W / 2, W / 2, 26), np.full(26, TOP - .012), np.zeros(26)], 1)), col=INOX,
+        b.add('g:inox', sweep([(-q[0], q[1]) for q in t], np.stack([np.linspace(-W / 2, W / 2, 26), np.full(26, TOP - .012), np.zeros(26)], 1)), col=INOX,
               deform=lambda V: V + noise(V, 2.2, 5)[:, None] * [0, .006, 0], tint=scuff(.55, 7, 3))
         b.leak('drip', .35, .5, (-.75, TOP - .04, .356), 0, 0x4a3828)
         b.leak('run_a', .5, .55, (.55, TOP - .04, .356), 0, 0x4a3828)
@@ -146,29 +146,31 @@ def noodle_table(b, x, z, r, col, W=.95, D=.62, H=.70):
 def caddy(b, p, r=0):
     """Four glass jars in a wire tray: sugar, chilli flakes, chilli vinegar, white pepper"""
     with b.at(p, r):
-        b.add('g:galv', box(.158, .004, .158, .002, .2), (0, .002, 0), col=INOX)
+        b.add('g:inox', box(.158, .004, .158, .002, .2), (0, .002, 0), col=INOX)
         for s in (-1, 1):
             b.wire([(s * .08, .035, -.08), (s * .08, .035, .08)], .0016, 5, col=0xa8a49c, mat='steel')
             b.wire([(-.08, .035, s * .08), (.08, .035, s * .08)], .0016, 5, col=0xa8a49c, mat='steel')
         b.add('steel', tube(curve([(0, .004, 0), (0, .10, 0), (.012, .135, 0), (0, .155, 0), (-.012, .135, 0), (0, .118, 0)], 24), .002, 6), col=0xa8a49c)
-        for (x, z, c, l) in ((-.04, -.04, 0xe2dccb, .036), (.04, -.04, 0x7a1c0c, .030), (-.04, .04, 0xb04a1c, .042), (.04, .04, 0xb8ac94, .034)):
-            b.add('g:ceramic', lathe([[0, .006], [.027, .006], [.029, .012], [.029, l], [0, l + .003]], 20), (x, .003, z), col=c, dirt=0, ao=.5)
-            b.add('g:glass', lathe([[0, .001], [.030, .001], [.0335, .006], [.0335, .058], [.030, .066], [.031, .071]], 24), (x, .003, z), col=0xb8c0bc)
-            b.add('g:galv', lathe([[0, .013], [.008, .012], [.009, .006], [.034, .003], [.036, -.001], [.036, -.006]], 24), (x, .078, z), b.u(0, 6), col=INOX)
+        for x, z in ((-.04, -.04), (.04, -.04), (-.04, .04), (.04, .04)):  # (their contents: src/props/congee/index.js)
+            b.add('g:glass', lathe([[0, .001], [.028, .0008], [.0322, .003], [.0335, .008], [.0338, .032], [.0335, .054], [.0322, .061], [.0305, .066], [.0302, .069], [.0314, .0705], [.0312, .073]], 40), (x, .003, z), col=0xb8c0bc)
+            b.add('g:inox', lathe([[0, .013], [.008, .012], [.009, .006], [.034, .003], [.036, -.001], [.036, -.006]], 24), (x, .078, z), b.u(0, 6), col=INOX)
 
 
 def sauce(b, p, col=0x140a06, cap=0x7a1c14, s=1.0):
-    pr = [[0, .001], [.030, .001], [.033, .006], [.033, .125], [.030, .145], [.016, .175], [.013, .19], [.013, .212], [.015, .214], [.015, .220], [0, .220]]
-    b.add('g:glass_bottle', lathe(pr, 24), p, b.u(0, 6), s, col=col, dirt=.4)
-    b.add('g:plastic', lathe([[.016, 0], [.017, .004], [.0165, .018], [.007, .026], [.004, .042], [0, .043]], 16), (p[0], p[1] + .208 * s, p[2]), None, s, col=cap)
+    """Refilled sauce bottle: thick clear glass, the sauce standing in it, a squeeze cap"""
+    w = b.u(.082, .112)
+    b.add('g:liquid', lathe([[0, .007], [.026, .007], [.0292, .011], [.0298, .020], [.0298, w - .001], [.0302, w + .0008], [.0285, w], [0, w]], 36), p, None, s, col=col, dirt=0, ao=.2)
+    pr = [[0, .003], [.024, .0025], [.028, .0008], [.0306, 0], [.0326, .0022], [.0332, .007], [.0332, .118], [.0322, .131], [.0292, .145], [.0240, .158], [.0186, .169], [.0150, .180], [.0134, .192], [.0131, .206], [.0148, .208], [.0150, .213], [.0138, .215]]
+    b.add('g:glass', lathe(pr, 44), p, b.u(0, 6), s, col=0xb4bcb0, dirt=.25)
+    b.add('g:plastic', lathe([[.0158, -.004], [.0168, -.003], [.0172, .001], [.0168, .014], [.0150, .018], [.0098, .023], [.0066, .031], [.0046, .046], [.0040, .050], [.0026, .051], [0, .0505]], 28), (p[0], p[1] + .206 * s, p[2]), None, s, col=cap)
 
 
 def kettle(b, p, r=0, s=1.0):
     """Dented aluminium kettle, swan-neck spout, arched handle"""
     with b.at(p, r, s):
-        b.add('g:galv', lathe([[0, .006], [.085, .002], [.105, .014], [.112, .05], [.106, .10], [.082, .145], [.058, .160], [.060, .166], [.056, .170], [.030, .182], [.012, .186], [.010, .196], [.014, .206], [.008, .214], [0, .215]], 40), col=ALU, tint=lambda P, C: soot(p[1] - .02, p[1] + .08, .75)(P, scuff(.4, 16)(P, C)), deform=lambda V: V + noise(V, 14)[:, None] * V * [.03, 0, .03])
+        b.add('g:inox', lathe([[0, .006], [.085, .002], [.105, .014], [.112, .05], [.106, .10], [.082, .145], [.058, .160], [.060, .166], [.056, .170], [.030, .182], [.012, .186], [.010, .196], [.014, .206], [.008, .214], [0, .215]], 40), col=ALU, tint=lambda P, C: soot(p[1] - .02, p[1] + .08, .75)(P, scuff(.4, 16)(P, C)), deform=lambda V: V + noise(V, 14)[:, None] * V * [.03, 0, .03])
         P = curve([(.095, .055, 0), (.135, .080, 0), (.150, .125, 0), (.178, .165, 0)], 14)
-        b.add('g:galv', tube(P, np.linspace(.019, .009, 15), 12), col=ALU)
+        b.add('g:inox', tube(P, np.linspace(.019, .009, 15), 12), col=ALU)
         b.add('steel', tube(curve([(-.066, .150, 0), (-.085, .215, 0), (-.045, .275, 0), (.045, .275, 0), (.085, .215, 0), (.066, .150, 0)], 26), .0045, 8), col=0x8a847a)
 
 
@@ -282,26 +284,26 @@ def small_things(b):
     with b.at((-1.06, y + .415, zc + .05), (0, .5, .10)):
         b.beam((-.30, 0, 0), (.36, .02, 0), .024, .014, 'wood', TBD, warp=.002)
         b.beam((-.42, -.004, 0), (-.29, 0, 0), .075, .010, 'wood', TBD, warp=.002)
-    for i, (f, h) in enumerate(((shreds(b, 0xd2b878, 110, .030, .0009), .055), (rings(b, 120), .055), (shreds(b, 0xb08a62, 44, .020, .0055, .03, 'g:ceramic'), .06))):
+    for i, (f, h) in enumerate(((shreds(b, 0xd2b878, 110, .030, .0009), .055), (rings(b, 120), .055), (None, .06))):
         steel_bowl(b, (.02 + i * .235, y, CZ + .20 - (i % 2) * .02), .105, h, fill=f, lvl=.85)
     steel_bowl(b, (.16, y, CZ - .13), .15, .075)
     tin(b, (.86, y, CZ + .22), .040, .085, inside=0xe6d8b4)
     tin(b, (.95, y, CZ + .14), .040, .085, lid=True)
     # coffee: kettle, cloth filter in its enamel jug, powder jar, glasses upside down on a tray
     kettle(b, (.72, y, CZ - .15), 2.6)
-    b.add('g:ceramic', lathe([[0, .002], [.05, .002], [.055, .008], [.060, .14], [.064, .146], [.060, .148], [.056, .14], [.05, .01], [0, .008]], 32), (.93, y, CZ - .12), col=0xb8b4a4)
+    b.add('g:glaze', lathe([[0, .002], [.05, .002], [.055, .008], [.060, .14], [.064, .146], [.060, .148], [.056, .14], [.05, .01], [0, .008]], 32), (.93, y, CZ - .12), col=0xb8b4a4)
     b.add('g:cloth_static', lathe([[.064, .152], [.060, .158], [.052, .14], [.04, .03], [.02, .012], [0, .010]], 26), (.93, y, CZ - .12), col=0x3a2010, double=True)
     b.add('steel', tube(curve([(.055, .152, 0), (.12, .16, 0), (.17, .165, 0)], 8), .004, 6), (.93, y, CZ - .12), .8, col=0x8a847a)
     b.add('g:glass', lathe([[0, 0], [.040, 0], [.043, .01], [.043, .10], [.034, .118], [.036, .125]], 26), (1.05, y, CZ - .02), col=0xb8c0bc)
-    b.add('g:ceramic', lathe([[0, .004], [.039, .004], [.040, .07], [0, .076]], 22), (1.05, y, CZ - .02), col=0x1c0e06, dirt=0)
-    b.add('g:galv', lathe([[0, .014], [.030, .012], [.040, .010], [.040, -.006]], 24), (1.05, y + .122, CZ - .02), col=INOX)
+    b.add('g:ash', lathe([[0, .004], [.039, .004], [.040, .07], [0, .076]], 22), (1.05, y, CZ - .02), col=0x1c0e06, dirt=0)
+    b.add('g:inox', lathe([[0, .014], [.030, .012], [.040, .010], [.040, -.006]], 24), (1.05, y + .122, CZ - .02), col=INOX)
     # ---- shelf at the back
     s = -3.98 + .17
     for i in range(4):
         jx = -.62 + i * .13
         b.add('g:glass', lathe([[0, 0], [.044, 0], [.047, .01], [.047, .12], [.036, .14], [.038, .15]], 24), (jx, 1.142, s), col=0xb8c0bc)
-        b.add('g:ceramic', lathe([[0, .004], [.043, .004], [.043, .05 + .02 * (i % 3)], [0, .055 + .02 * (i % 3)]], 18), (jx, 1.142, s), col=[0x8a5a2c, 0xcabfa4, 0x5a1c10, 0x3a2a1c][i], dirt=0)
-        b.add('g:galv', lathe([[0, .014], [.030, .012], [.042, .010], [.042, -.006]], 22), (jx, 1.290, s), col=0xb8a888)
+        b.add('g:ash', lathe([[0, .004], [.043, .004], [.043, .05 + .02 * (i % 3)], [0, .055 + .02 * (i % 3)]], 18), (jx, 1.142, s), col=[0x8a5a2c, 0xcabfa4, 0x5a1c10, 0x3a2a1c][i], dirt=0)
+        b.add('g:inox', lathe([[0, .014], [.030, .012], [.042, .010], [.042, -.006]], 22), (jx, 1.290, s), col=0xb8a888)
     for i, (x, c, k) in enumerate(((.02, 0x120804, 0x7a1c14), (.10, 0x3a1c08, 0xb8a060), (.19, 0x120804, 0x20303c), (1.1, 0x5a2c10, 0x7a1c14))):
         sauce(b, (x, 1.142, s + b.u(-.03, .03)), c, k)
     tin(b, (1.24, 1.142, s), .05, .13, 0xb0a48c, True)
@@ -310,7 +312,7 @@ def small_things(b):
     ty = .02 + .70
     caddy(b, (-1.42, ty, -.10), .2)
     sauce(b, (-1.26, ty, -.20))
-    b.add('g:galv', lathe([[0, .002], [.034, .002], [.036, .008], [.038, .11], [.040, .112], [.036, .112], [.034, .01], [0, .008]], 24), (-.70, ty, -.16), col=INOX, tint=scuff(.3, 30))
+    b.add('g:inox', lathe([[0, .003], [.031, .0025], [.0345, 0], [.0362, .003], [.0368, .012], [.0382, .092], [.0376, .0936], [.0384, .0952], [.0386, .107], [.0398, .1095], [.0396, .1118], [.0382, .1120], [.0372, .110], [.0352, .012], [0, .006]], 52), (-.70, ty, -.16), col=INOX, tint=scuff(.25, 30), deform=dents(.0007, 30))
     caddy(b, (1.62, ty, -.42), -.3)
     sauce(b, (1.78, ty, -.36), 0x3a1c08, 0xb8a060)
     # ---- drinks stand: cooler on a crate, water jug and cups on a tray at the counter end
@@ -329,12 +331,25 @@ def small_things(b):
     b.group = 'main'
 
 
+def dents(k=.0007, f=26):
+    """Knocks and hand-worn waves in thin sheet metal"""
+    return lambda V: V + noise(V, f, 7)[:, None] * k * V / np.maximum(np.linalg.norm(V, axis=1, keepdims=True), .02)
+
+
 def jug(b, p, r=0):
-    """Pressed-steel water jug with a wire-bound ear"""
+    """Two-litre stainless water jug: spun body, a spout pulled out of the lip, a hollow strap handle"""
+    def spout(V):
+        V = dents(.0011, 21)(V)
+        g = np.exp(-(np.arctan2(V[:, 2], V[:, 0]) / .40) ** 2) * smooth(.146, .201, V[:, 1])
+        return V + np.stack([g * .027, g * .009, V[:, 2] * g * -.16], 1)
     with b.at(p, r):
-        b.add('g:galv', lathe([[0, .003], [.050, .003], [.054, 0], [.058, .006], [.068, .06], [.066, .12], [.054, .165], [.052, .19], [.060, .215], [.062, .217], [.058, .217], [.049, .19], [.050, .165], [.062, .12], [.064, .06], [.052, .01], [0, .008]], 40), col=INOX, tint=scuff(.35, 22),
-              deform=lambda V: V + np.stack([np.maximum(0, V[:, 0]) * smooth(.185, .217, V[:, 1]) * .35, np.maximum(0, V[:, 0]) * smooth(.185, .217, V[:, 1]) * .12, V[:, 2] * -.12 * smooth(.185, .217, V[:, 1]) * (V[:, 0] > 0)], 1))
-        b.add('steel', tube(curve([(-.056, .20, 0), (-.095, .19, 0), (-.108, .13, 0), (-.090, .075, 0), (-.066, .065, 0)], 20), .005, 8, flat=1.6), col=0xb0aca4)
+        b.add('g:inox', lathe([[0, .006], [.044, .005], [.050, .0015], [.056, 0], [.0595, .002], [.0615, .008], [.0628, .020], [.0640, .050], [.0641, .072], [.0633, .0735], [.0641, .075], [.0636, .100], [.0614, .126], [.0572, .148], [.0530, .163], [.0512, .174],
+                               [.0514, .185], [.0534, .195], [.0552, .1995], [.0560, .2008], [.0552, .2022], [.0538, .2012], [.0520, .195], [.0500, .185], [.0498, .174], [.0516, .163], [.0558, .148], [.0600, .126], [.0622, .100], [.0626, .050], [.0600, .010], [0, .008]], 72), col=INOX, tint=scuff(.22, 30), deform=spout)
+        b.add('g:liquid', lathe([[0, .118], [.0610, .118]], 40), col=0x10161a, dirt=0, ao=.3)
+        P = curve([(-.049, .186, 0), (-.066, .194, 0), (-.088, .186, 0), (-.099, .158, 0), (-.098, .118, 0), (-.086, .080, 0), (-.068, .062, 0), (-.061, .060, 0)], 34)
+        b.add('g:inox', tube(P, .0048, 14, flat=2.3), col=INOX, tint=scuff(.2, 40))
+        for y, x in ((.186, -.0525), (.061, -.0632)):
+            b.add('g:inox', box(.0022, .026, .024, .001, 1), (x, y - .013, 0), col=INOX)
 
 
 def build(n='congee'):
@@ -345,8 +360,8 @@ def build(n='congee'):
     roof(b)
     back(b)
     counter(b)
-    noodle_table(b, -1.05, -.05, .06, 0xb4a48c)
-    noodle_table(b, 1.75, -.30, -.10, 0x8c9ca4)
+    noodle_table(b, -1.05, -.05, .06, 0x85745e)
+    noodle_table(b, 1.75, -.30, -.10, 0x707c80)
     washing(b)
     kerb(b)
     small_things(b)

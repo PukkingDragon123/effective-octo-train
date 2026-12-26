@@ -2,14 +2,14 @@
 // transform (so set pieces merge hundreds of small things into a few draw calls).
 // Convention: o.p position, o.r yaw|euler, o.s scale; object origin at its base, front +Z.
 import * as THREE from 'three';
-import { Kit, makeMatrix, bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, blob, makeRng, noise } from './kit.js';
-import { mat, glowMat } from './materials.js';
+import { Kit, makeMatrix, bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, blob, extrude, makeRng, noise } from './kit.js';
+import { mat, glowMat, leafMat } from './materials.js';
 import { dancerGeo } from './figures.js';
 import { shellLOD } from './farmesh.js';
 import { zebraGeometry, zebraMaterial, zebraInstances } from './zebraFigurine.js';
 import { addAsset, hasAsset, assetSize } from './assets.js';
 import { addBuilding, hasBuilding } from './buildings.js';
-import { labelBand } from './print.js';
+import { findPrint, printMat } from './print.js';
 import { flowerHead, flowerCard, flowerMat, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
 import { garlandGeo } from './blooms.js';
 
@@ -96,85 +96,101 @@ export function mossCap(k, w, d, o = {}) {
 // ---------------------------------------------------------------------------
 // Bottles, cans, cups, plates
 // ---------------------------------------------------------------------------
-const BOTTLE_PROFILES = {
-  soda: [[0, 0], [0.028, 0], [0.031, 0.008], [0.031, 0.1], [0.026, 0.14], [0.013, 0.17], [0.012, 0.2], [0.014, 0.205], [0, 0.207]],
-  beer: [[0, 0], [0.03, 0], [0.033, 0.01], [0.033, 0.15], [0.02, 0.19], [0.012, 0.215], [0.012, 0.24], [0.014, 0.245], [0, 0.246]],
-  whisky: [[0, 0], [0.04, 0], [0.042, 0.01], [0.042, 0.17], [0.03, 0.2], [0.014, 0.215], [0.014, 0.25], [0, 0.25]],
-  oil: [[0, 0], [0.05, 0], [0.052, 0.01], [0.052, 0.18], [0.03, 0.22], [0.016, 0.24], [0.016, 0.27], [0, 0.27]],
-  water: [[0, 0], [0.034, 0], [0.036, 0.01], [0.036, 0.2], [0.024, 0.24], [0.014, 0.255], [0.014, 0.27], [0, 0.27]],
-  small: [[0, 0], [0.018, 0], [0.019, 0.006], [0.019, 0.07], [0.012, 0.09], [0.008, 0.1], [0.008, 0.115], [0, 0.115]],
-};
 /** Smooth a lathe profile (Catmull-Rom through the control points; the axis ends stay exact). */
 function smoothProfile(prof, n = 40) {
   const inner = prof.slice(1, -1).map(([r, y]) => new THREE.Vector2(r, y));
   const pts = new THREE.SplineCurve(inner).getPoints(n).map((v) => [v.x, v.y]);
   return [prof[0], ...pts, prof[prof.length - 1]];
 }
-
-const _clearGlass = new THREE.Color(0x4a5048);
+// real sections: [radius, height] of the glass outside; fill = usual level
+const BOTTLES = {
+  soda: { p: [[0, 0.004], [0.02, 0.0035], [0.0262, 0.0008], [0.0288, 0], [0.0306, 0.0022], [0.0312, 0.008], [0.0312, 0.05], [0.0311, 0.092], [0.03, 0.108], [0.0266, 0.127], [0.0214, 0.146], [0.0168, 0.162], [0.014, 0.178], [0.013, 0.19], [0.0129, 0.196], [0.0144, 0.1975], [0.0146, 0.201], [0.0136, 0.2032], [0.0134, 0.207], [0.0122, 0.2085]], fill: 0.14, glass: 'glass', tint: 0xa8b4a8, label: [0.03, 0.078, 0.052] },
+  beer: { p: [[0, 0.005], [0.022, 0.004], [0.028, 0.001], [0.0308, 0], [0.0328, 0.0026], [0.0334, 0.009], [0.0334, 0.146], [0.0326, 0.158], [0.0296, 0.172], [0.0242, 0.187], [0.0188, 0.2], [0.0156, 0.213], [0.0137, 0.228], [0.0132, 0.236], [0.0146, 0.2375], [0.0148, 0.241], [0.0138, 0.2434], [0.0135, 0.2475], [0.0122, 0.249]], fill: 0.1, glass: 'glass_bottle', tint: 0x2c1606 },
+  whisky: { p: [[0, 0.007], [0.027, 0.006], [0.036, 0.0014], [0.0392, 0], [0.0416, 0.003], [0.0422, 0.01], [0.0422, 0.158], [0.0412, 0.17], [0.0376, 0.182], [0.029, 0.193], [0.0204, 0.201], [0.0162, 0.209], [0.015, 0.219], [0.0148, 0.23], [0.016, 0.2315], [0.0161, 0.2355], [0.0148, 0.237], [0.0147, 0.25], [0.0136, 0.2515]], fill: 0.09, glass: 'glass', tint: 0xb4b8ac },
+  water: { p: [[0, 0.007], [0.018, 0.004], [0.0262, 0.0008], [0.0296, 0], [0.032, 0.0026], [0.033, 0.009], [0.0331, 0.03], [0.0318, 0.034], [0.0331, 0.038], [0.0331, 0.05], [0.0318, 0.054], [0.0331, 0.058], [0.0332, 0.07], [0.0318, 0.074], [0.0331, 0.078], [0.0332, 0.118], [0.0318, 0.122], [0.0331, 0.126], [0.0326, 0.146], [0.0286, 0.17], [0.0218, 0.189], [0.0154, 0.2015], [0.0134, 0.208], [0.0132, 0.2125], [0.0162, 0.2132], [0.0162, 0.2152], [0.0126, 0.2162]], fill: 0.07, glass: 'glass', tint: 0xb8c6cc },
+  small: { p: [[0, 0.003], [0.013, 0.0025], [0.0168, 0], [0.0186, 0.0018], [0.019, 0.006], [0.019, 0.066], [0.0178, 0.074], [0.0136, 0.0815], [0.0102, 0.087], [0.0098, 0.094], [0.0112, 0.0955], [0.0112, 0.099], [0.0098, 0.1]], fill: 0.045, glass: 'glass_bottle', tint: 0x3c1c06 },
+};
+const LIQUID = { soda: PAL.sodaRed, beer: 0x2a1402, whisky: 0x4a2206, water: 0x8a989a, small: 0x140a04 };
+/** The part of a section below height y, moved in by the glass: what the bottle holds. */
+function fillProfile(p, y, wall) {
+  const out = [[0, p[0][1] + wall]];
+  for (const [r, h] of p.slice(1)) {
+    if (h > y) break;
+    if (h > p[0][1] + wall) out.push([r - wall, h]);
+    else if (r > 0.6 * p[5][0] && out.length === 1) out.push([r - wall * 1.6, p[0][1] + wall]);
+  }
+  const r = out[out.length - 1][0];
+  return [...out, [r, y - 0.0007], [r - 0.0012, y], [0, y]];
+}
+/** A drink's printed paper / tin label by the colour of the drink (photo catalogue). */
+function drinkPrint(color) {
+  const c = new THREE.Color(color);
+  const re = c.g > c.r ? /soda_green/ : c.r > c.g * 2.6 ? /soda_red/ : c.b > c.r ? /energy_red/ : /^energy$/;
+  const p = findPrint([['drink_label', re]]);
+  return p && printMat(p.kind, p.opts);
+}
+/** Glass / PET bottle: kind soda|beer|whisky|water|small. o { color (of the drink), straw, strawYaw, label:false } */
 export function bottle(k, o = {}) {
-  const kind = o.kind || 'soda';
-  // smooth shoulders / neck, 28 sides, real glass for the glass bottles
-  const g = G('bottle2:' + kind, () => lathe(smoothProfile(BOTTLE_PROFILES[kind], 44), 28));
-  const col = o.color ?? (kind === 'soda' ? PAL.sodaRed : kind === 'beer' ? 0x3a2a10 : kind === 'whisky' ? 0x8a5a1a : kind === 'oil' ? 0xc8a020 : 0xa8c0c0);
+  const kind = BOTTLES[o.kind] ? o.kind : 'soda', B = BOTTLES[kind], top = B.p[B.p.length - 1][1];
+  const lying = Array.isArray(o.r) && Math.abs(o.r[0] || 0) > 1; // what has fallen over has run out
+  const some = 0.75 + 0.4 * Math.abs(Math.sin((o.p?.[0] ?? 0) * 91 + (o.p?.[2] ?? 0) * 57));
   k.at(o.p, o.r, o.s, () => {
-    // half-drunk by the sun: clear dusty glass above the liquid line
-    const fill = 0.13 + (Math.abs(Math.sin((o.p?.[0] ?? 0) * 91 + (o.p?.[2] ?? 0) * 57)) * 0.05);
-    k.add(mat(kind === 'oil' || kind === 'water' ? 'plastic' : 'glass_bottle'), g, {
-      color: col, w: { grime: 0.45, grimeH: 0.1, dust: 0.25, vary: 0.25 },
-      colorFn: kind === 'soda' ? (p, nn, c, lp) => { if (lp.y > fill) c.lerp(_clearGlass, 0.86); else c.multiplyScalar(0.55 + 0.45 * Math.min(1, lp.y / 0.08)); } : undefined,
-    });
-    // label band
-    if (o.label !== false && kind !== 'small') {
-      const r0 = BOTTLE_PROFILES[kind][2][0] + 0.0015;
-      const ly = kind === 'soda' ? 0.04 : 0.06, lh = kind === 'soda' ? 0.055 : 0.07;
-      // printed (photobashed) label wrapped round the bottle when the texture library has one
-      const re = { soda: /red_soda|soda/, water: /water/, beer: /beer/, whisky: /whisky/, oil: /coffee|energy|oil/ }[kind];
-      if (!labelBand(k, r0, lh, ly + lh / 2, { re, seed: Math.round((o.p?.[0] ?? 0) * 100 + (o.p?.[2] ?? 0) * 37), yaw: o.labelYaw ?? 0 })) {
-        const lc = o.labelColor ?? (kind === 'soda' ? 0xe8e0d0 : kind === 'beer' ? 0xd8c070 : 0xe0d8c0);
-        k.add(mat('paper'), G('label2:' + kind, () => cyl(r0, r0, 0.05, 28, 0, 1, false)), { p: [0, ly, 0], color: lc, w: { grime: 0.2, vary: 0.25 } });
-      }
+    k.add(mat(B.glass), G('bottle3:' + kind, () => lathe(B.p, 36)), { color: B.tint, w: { grime: 0.3, grimeH: 0.06, dust: 0.25, vary: 0.1 } });
+    if (!lying) {
+      const y = Math.round(B.fill * some * 100) / 100;
+      k.add(mat(kind === 'water' ? 'glass' : 'liquid'), G(`fill:${kind}:${y}`, () => lathe(fillProfile(B.p, y, 0.0022), 30)), { color: (kind !== 'beer' && kind !== 'water' && o.color) || LIQUID[kind], w: false });
     }
-    // cap
-    const top = BOTTLE_PROFILES[kind].at(-1)[1];
-    // crimped crown cap: fluted skirt + domed top
-    k.add(mat('galv'), G('cap2', () => {
-      const prof = [[0, 0.013], [0.009, 0.0128], [0.0138, 0.011], [0.0146, 0.008], [0.0152, 0.0005], [0.0145, 0]];
-      const c = lathe(prof, 28);
-      const pa = c.attributes.position;
-      for (let i = 0; i < pa.count; i++) {
-        const x = pa.getX(i), z = pa.getZ(i), y = pa.getY(i);
-        if (y < 0.009) {
-          const f = 1 + 0.06 * Math.max(0, Math.cos(Math.atan2(z, x) * 21));
-          pa.setX(i, x * f);
-          pa.setZ(i, z * f);
-        }
-      }
-      c.computeVertexNormals();
-      return c;
-    }), { p: [0, top - 0.006, 0], color: o.capColor ?? 0xc8b060, w: { grime: 0.2, streak: 0.3 } });
-    if (o.straw) {
-      const sp = G('straw', () => tube([V(0, 0, 0), V(0, 0.12, 0), V(0.01, 0.15, 0.0), V(0.035, 0.16, 0)], 0.0035, 4));
-      k.add(mat('plastic'), sp, { p: [0, top - 0.05, 0], r: o.strawYaw ?? 0, color: o.strawColor ?? 0xe86a9a, w: false });
+    const lm = o.label !== false && B.label && drinkPrint(o.color ?? LIQUID[kind]);
+    if (lm) k.add(lm, G('label3:' + kind, () => new THREE.CylinderGeometry(B.p[6][0] + 0.0004, B.p[6][0] + 0.0004, B.label[2], 36, 1, true)), { p: [0, 0.054, 0], r: o.labelYaw ?? 0, color: 0xd8d4cc, uv: 'keep', w: { vary: 0.15, grime: 0.25 } });
+    if (o.straw) { // open, a bent straw leaning in the neck
+      k.add(mat('glaze'), G('straw3', () => tube(smoothPath([V(-0.006, 0.02, 0), V(0.004, 0.13, 0), V(0.0102, 0.216, 0), V(0.0125, 0.232, 0), V(0.021, 0.243, 0), V(0.046, 0.25, 0)], 18), 0.0028, 9)), { r: o.strawYaw ?? 0, color: o.strawColor ?? 0xc86a86, w: false });
+      return;
     }
+    if (kind === 'water' || kind === 'small') k.add(mat('plastic'), G('screwcap:' + kind, () => {
+      const r = kind === 'water' ? 0.0152 : 0.0125, g = lathe([[r * 0.93, 0], [r, 0.0006], [r, 0.011], [r * 0.95, 0.0132], [r * 0.6, 0.014], [0, 0.0138]], 60), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) if (q.getY(i) < 0.0115) { const f = 1 + (i % 2 ? 0.018 : -0.012); q.setX(i, q.getX(i) * f); q.setZ(i, q.getZ(i) * f); }
+      g.computeVertexNormals();
+      return g;
+    }), { p: [0, top - 0.0105, 0], color: o.capColor ?? (kind === 'water' ? 0x2f5a8a : 0x15130f), w: { grime: 0.2 } });
+    else k.add(mat('inox'), G('crown3', () => { // crown cork: domed top, 21 crimped teeth
+      const g = lathe([[0, 0.0072], [0.0095, 0.007], [0.0128, 0.006], [0.0139, 0.0042], [0.0146, 0.002], [0.0158, 0.0002], [0.0152, 0], [0.0138, 0.0022]], 84), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        const x = q.getX(i), z = q.getZ(i), f = 1 + 0.055 * Math.cos(Math.atan2(z, x) * 21) * Math.max(0, 1 - q.getY(i) / 0.0045);
+        q.setX(i, x * f);
+        q.setZ(i, z * f);
+      }
+      g.computeVertexNormals();
+      return g;
+    }), { p: [0, top - 0.0045, 0], color: o.capColor ?? 0xb08a4a, w: { grime: 0.25, streak: 0.2 } });
   });
 }
 
+/** Drink can with its printed tin (0.12 m), or a ribbed food / paint tin; rust: a scanned rusty one. */
 export function can(k, o = {}) {
-  const h = o.h ?? 0.12, r = o.rad ?? 0.033;
+  const h = o.h ?? 0.12, r = o.rad ?? 0.033, c = new THREE.Color(o.color ?? 0xb0a080);
   if (o.rust && useAsset(k, 'can_rusted', o, { fit: { h }, color: 0xffffff, w: { grime: 0.3, grimeH: h * 0.4 } })) return;
   k.at(o.p, o.r, o.s, () => {
-    // drawn tin: domed base ring, beaded body ribs, necked shoulder and a rolled double-seam rim
-    k.add(mat(o.rust ? 'rust' : 'galv'), G(`can2:${h}:${r}`, () => {
-      const prof = [[0, 0.004], [r * 0.7, 0.0015], [r * 0.86, 0], [r * 0.97, 0.004], [r, 0.012]];
-      for (let i = 1; i <= 7; i++) {
-        const y = 0.012 + ((h - 0.03) * i) / 8;
-        prof.push([r * 1.004, y - 0.004], [r * 0.992, y], [r * 1.004, y + 0.004]);
-      }
-      prof.push([r, h - 0.016], [r * 0.9, h - 0.006], [r * 0.9, h - 0.002], [r * 0.93, h], [r * 0.86, h - 0.001], [r * 0.82, h - 0.004], [0, h - 0.004]);
-      return lathe(prof, 32);
-    }), { color: o.color ?? 0xb0a080, w: { grime: 0.3, grimeH: h * 0.4, streak: 0.4 } });
-    if (o.spout) k.add(mat('galv'), G('spout2', () => lathe([[0, 0], [0.012, 0], [0.012, 0.004], [0.009, 0.01], [0.007, 0.046], [0.008, 0.05], [0, 0.05]], 16)), { p: [r * 0.5, h - 0.004, 0], color: 0x888070 });
+    const print = !o.rad && !o.rust && drinkPrint(o.color ?? 0xa02a1a);
+    if (print) {
+      const f = h / 0.12; // 330 ml: necked at both ends, stepped lid with its tab, domed foot
+      k.add(mat('inox'), G('drinkcan', () => lathe([[0, 0.009], [0.014, 0.0076], [0.021, 0.0036], [0.0235, 0.0004], [0.0248, 0], [0.026, 0.0012], [0.0285, 0.0062], [0.032, 0.0112], [0.033, 0.0165], [0.033, 0.103], [0.0322, 0.1075], [0.0286, 0.1142], [0.027, 0.1166], [0.0274, 0.1186], [0.0268, 0.12], [0.0258, 0.1192], [0.0246, 0.1152], [0.0236, 0.1146], [0.0225, 0.1158], [0, 0.1158]], 48)), { s: f, color: 0xc8c8c4, w: { grime: 0.35, grimeH: 0.05 } });
+      k.add(print, G('canprint', () => new THREE.CylinderGeometry(0.0333, 0.0333, 0.0845, 48, 1, true)), { p: [0, 0.0598 * f, 0], s: f, r: (o.p?.[0] ?? 0) * 40, color: 0xcac6be, uv: 'keep', w: { vary: 0.15, grime: 0.35, grimeH: 0.05 } });
+      k.add(mat('inox'), G('cantab', () => {
+        const s = new THREE.Shape().absellipse(0, 0, 0.0076, 0.0125, 0, Math.PI * 2);
+        s.holes.push(new THREE.Path().absellipse(0, -0.0055, 0.0044, 0.0042, 0, Math.PI * 2));
+        return extrude(s, 0.0007, 0.0003, 14).rotateX(-Math.PI / 2);
+      }), { p: [0, 0.1163 * f, 0.003], s: f, color: 0xb8b8b4, w: false });
+      return;
+    }
+    const paint = c.r > c.b * 1.9 || c.b > c.r * 1.4; // a painted tin, else bare metal
+    k.add(mat(paint ? 'metal' : 'inox'), G(`tin3:${h.toFixed(3)}:${r.toFixed(3)}`, () => {
+      const prof = [[0, 0.0032], [r * 0.93, 0.0032], [r * 0.965, 0.001], [r * 0.985, 0], [r * 1.012, 0.0012], [r * 1.012, 0.0032], [r, 0.0042]];
+      const n = Math.max(5, Math.round((h - 0.03) / 0.0085));
+      for (let i = 0; i <= n * 4; i++) prof.push([r * (1 - 0.013 * (0.5 - 0.5 * Math.cos((i / 4) * Math.PI * 2))), 0.014 + ((h - 0.028) * i) / (n * 4)]);
+      prof.push([r, h - 0.0045], [r * 1.012, h - 0.0033], [r * 1.012, h - 0.001], [r * 0.985, h], [r * 0.965, h - 0.001], [r * 0.955, h - 0.004], [r * 0.7, h - 0.0036], [0, h - 0.004]);
+      return lathe(prof, 48);
+    }), { color: paint ? c : 0xb4b0a4, w: { grime: 0.4, grimeH: h * 0.4, streak: 0.5 } });
+    if (o.spout) k.add(mat('plastic'), G('spout3', () => lathe([[0, 0], [0.0125, 0], [0.013, 0.004], [0.0098, 0.0085], [0.0085, 0.02], [0.0062, 0.044], [0.0066, 0.046], [0.0052, 0.0475], [0, 0.046]], 24)), { p: [r * 0.5, h - 0.004, 0], color: 0x9c2a1c });
   });
 }
 
@@ -182,31 +198,55 @@ export function can(k, o = {}) {
 export function oilCan(k, o = {}) {
   // real (CC0) scans first: a rectangular oil tin or a squeeze oiler / leather-care can
   const pick = o.asset ?? ['oil_tin', 'small_oil_can_01', 'leather_cleaner_can'][Math.abs(Math.round((o.p?.[0] ?? 0) * 97 + (o.p?.[2] ?? 0) * 31)) % 3];
-  if (useAsset(k, pick, o, { fit: { h: pick === 'oil_tin' ? 0.2 : 0.17 }, w: { grime: 0.3, grimeH: 0.08, dust: 0.4 } })) return;
-  k.at(o.p, o.r, o.s, () => {
-    k.add(mat('metal'), G('oilcan', () => bbox(0.12, 0.2, 0.07, 0.008, 0.1)), { color: o.color ?? 0x2a5a8a, w: { grime: 0.5, grimeH: 0.1, streak: 0.5 } });
-    k.add(mat('plastic'), G('oilcap', () => cyl(0.015, 0.015, 0.02, 8, 0.002)), { p: [0.03, 0.2, 0], color: 0xd0c020 });
-    k.add(mat('metal'), G('oilhandle', () => tube([V(-0.04, 0, 0), V(-0.03, 0.03, 0), V(0.0, 0.035, 0), V(0.01, 0, 0)], 0.006, 4)), { p: [-0.01, 0.2, 0], color: o.color ?? 0x2a5a8a });
-  });
+  useAsset(k, pick, o, { fit: { h: pick === 'oil_tin' ? 0.2 : 0.17 }, w: { grime: 0.3, grimeH: 0.08, dust: 0.4 } });
 }
 
+/** Enamelled plate (จานสังกะสี): turned lip, a painted line at the edge, chipped to the iron here and there. */
 export function plate(k, o = {}) {
-  const r = o.rad ?? 0.1;
-  k.at(o.p, o.r, o.s, () => k.add(mat('ceramic'), G('plate:' + r, () => lathe([[0, 0], [r * 0.6, 0], [r * 0.65, 0.008], [r, 0.02], [r * 0.97, 0.022], [r * 0.6, 0.011], [0, 0.011]], 16)), { color: o.color ?? 0xece6d8, w: { grime: 0.1, grimeH: 0.02, vary: 0.1 } }));
+  const r = o.rad ?? 0.1, n = r * 173;
+  k.at(o.p, o.r, o.s, () => k.add(mat('glaze'), G('plate3:' + r, () => lathe([[0, 0.0026], [r * 0.5, 0.0024], [r * 0.56, 0], [r * 0.6, 0.0008], [r * 0.7, 0.0052], [r * 0.82, 0.0112], [r * 0.975, 0.0192], [r * 0.996, 0.0188], [r, 0.0202], [r * 0.99, 0.0216], [r * 0.965, 0.0208], [r * 0.82, 0.0132], [r * 0.7, 0.0074], [r * 0.6, 0.0048], [0, 0.0046]], 64)), {
+    color: o.color ?? 0xd8d2c4, w: { grime: 0.15, grimeH: 0.02, vary: 0.08 },
+    colorFn: (p, nn, c, lp) => {
+      const q = Math.hypot(lp.x, lp.z) / r;
+      if (q > 0.972) c.setHex(noise.noise3D(lp.x * n, lp.y * n, lp.z * n) > 0.52 ? 0x1c1612 : 0x2c4468);
+    },
+  }));
 }
 export function bowl(k, o = {}) {
-  const r = o.rad ?? 0.08;
-  k.at(o.p, o.r, o.s, () => k.add(mat(o.metal ? 'galv' : 'ceramic'), G('bowl:' + r, () => lathe([[0, 0], [r * 0.45, 0], [r * 0.5, 0.008], [r * 0.85, r * 0.45], [r, r * 0.7], [r * 0.95, r * 0.7], [r * 0.8, r * 0.47], [0, r * 0.15]], 14)), { color: o.color ?? 0xece8dc, w: { grime: 0.1, grimeH: 0.03 } }));
+  const r = o.rad ?? 0.08, h = r * 0.72;
+  k.at(o.p, o.r, o.s, () => k.add(mat(o.metal ? 'inox' : 'glaze'), G('bowl3:' + r, () => lathe([[0, 0.003], [r * 0.4, 0.0028], [r * 0.43, 0], [r * 0.49, 0], [r * 0.51, 0.0042], [r * 0.64, h * 0.13], [r * 0.8, h * 0.33], [r * 0.91, h * 0.58], [r * 0.97, h * 0.86], [r * 1.005, h * 0.98], [r, h], [r * 0.975, h * 0.995], [r * 0.93, h * 0.86], [r * 0.865, h * 0.58], [r * 0.75, h * 0.36], [r * 0.56, h * 0.2], [0, h * 0.15]], 56)), {
+    color: o.color ?? 0xdcd6c8, w: { grime: 0.12, grimeH: 0.03 },
+    colorFn: o.metal ? undefined : (p, n, c, lp) => { if (lp.y > h * 0.985) c.setHex(0x5a4430); else if (lp.y < 0.003) c.multiplyScalar(0.55); },
+  }));
 }
-export function cup(k, o = {}) {
-  k.at(o.p, o.r, o.s, () => k.add(mat(o.mat || 'ceramic'), G('cup', () => lathe([[0, 0], [0.025, 0], [0.03, 0.06], [0.027, 0.06], [0.022, 0.006], [0, 0.006]], 10)), { color: o.color ?? 0xe8e2d4, w: { grime: 0.15, grimeH: 0.03 } }));
-}
+const TEACUP = [[0, 0.0022], [0.0125, 0.002], [0.0135, 0], [0.0152, 0], [0.0156, 0.0025], [0.0196, 0.0082], [0.0226, 0.0165], [0.0243, 0.0262], [0.0254, 0.0325], [0.0251, 0.0335], [0.0243, 0.0328], [0.0231, 0.0262], [0.0212, 0.0165], [0.018, 0.009], [0.0135, 0.0055], [0, 0.0048]];
+/** Small handleless Chinese tea cup, a mouthful of tea left in it. */
 export function teacup(k, o = {}) {
-  k.at(o.p, o.r, o.s, () => k.add(mat('ceramic'), G('teacup', () => lathe([[0, 0], [0.015, 0], [0.024, 0.03], [0.021, 0.03], [0.013, 0.004], [0, 0.004]], 10)), { color: o.color ?? 0xe8e4d0, w: false }));
+  k.at(o.p, o.r, o.s, () => {
+    k.add(mat('glaze'), G('teacup3', () => lathe(TEACUP, 44)), { color: o.color ?? 0xdedacb, w: false, colorFn: (p, n, c, lp) => { if (lp.y > 0.0322) c.setHex(0x6a4a2c); else if (lp.y < 0.0022) c.multiplyScalar(0.5); } });
+    k.add(mat('liquid'), G('tea3', () => lathe([[0, 0.0212], [0.0222, 0.0212], [0.0226, 0.0218]], 36)), { color: 0x4a1f06, w: false });
+  });
 }
+/** Taller everyday cup of the same ware. */
+export function cup(k, o = {}) {
+  k.at(o.p, o.r, o.s, () => k.add(mat(o.mat || 'glaze'), G('cup3', () => lathe([[0, 0.003], [0.021, 0.0028], [0.0225, 0], [0.0248, 0.0004], [0.0262, 0.004], [0.0292, 0.03], [0.031, 0.058], [0.0308, 0.0602], [0.0297, 0.0602], [0.0284, 0.05], [0.0266, 0.02], [0.0238, 0.0065], [0, 0.0055]], 44)), { color: o.color ?? 0xdcd6c8, w: { grime: 0.15, grimeH: 0.03 } }));
+}
+/** Water in a pressed glass: thick foot, a few flutes, filled for the spirits. */
 export function glassWater(k, o = {}) {
   k.at(o.p, o.r, o.s, () => {
-    k.add(mat('ceramic'), G('glassw', () => cyl(0.03, 0.025, 0.09, 10, 0.002)), { color: 0xb8c8c8, w: false });
+    k.add(mat('glass'), G('tumbler3', () => {
+      const g = lathe([[0, 0.0105], [0.0205, 0.0108], [0.0235, 0.014], [0.0262, 0.05], [0.0292, 0.0905], [0.0301, 0.0918], [0.031, 0.0905], [0.0302, 0.08], [0.0284, 0.056], [0.0272, 0.034], [0.0258, 0.006], [0.0248, 0.0012], [0.0235, 0], [0.019, 0.001], [0, 0.003]], 60), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) { // ten flutes pressed into the lower half
+        const x = q.getX(i), z = q.getZ(i), y = q.getY(i), r = Math.hypot(x, z);
+        if (y > 0.055 || r < 0.0245) continue;
+        const f = 1 - 0.05 * Math.abs(Math.cos(Math.atan2(z, x) * 5)) * Math.min(1, (0.056 - y) / 0.012);
+        q.setX(i, x * f);
+        q.setZ(i, z * f);
+      }
+      g.computeVertexNormals();
+      return g;
+    }), { color: 0xb8c4c4, w: false });
+    k.add(mat('glass'), G('water3', () => lathe([[0.0232, 0.014], [0.0262, 0.052], [0.0279, 0.0735], [0.0287, 0.0744], [0.0276, 0.0738], [0, 0.0738]], 40)), { color: 0x8fa3a6, w: false });
   });
 }
 
@@ -463,28 +503,22 @@ export function incensePot(k, o = {}) {
   });
 }
 
-/** Fruit plate: oranges / bananas / apples. */
+/** Offering plate of fruit: tangerines, a hand of bananas (scans, congee/goods.glb), lychees, pears (Poly Haven). */
 export function fruitPlate(k, o = {}) {
-  const rng = makeRng(o.seed ?? 9);
+  const rng = makeRng(o.seed ?? 9), kind = o.kind ?? 'orange', Y = 0.0052;
   k.at(o.p, o.r, o.s, () => {
-    plate(k, { rad: 0.09, color: o.plateColor ?? 0xd8c8a0 });
-    const kind = o.kind ?? 'orange';
-    if (kind === 'lychee' && hasAsset('food_lychee_01')) {
-      // a heap of real (CC0) lychees
-      const pos = [[0, 0.004, 0], [0.04, 0.004, 0.02], [-0.04, 0.004, 0.015], [0.015, 0.004, -0.04], [-0.02, 0.004, -0.03], [0.045, 0.004, -0.03], [0.005, 0.036, 0.0], [-0.02, 0.034, 0.02]];
-      for (const p of pos) useAsset(k, 'food_lychee_01', { p, r: [(rng() - 0.5) * 0.6, rng() * 6, (rng() - 0.5) * 0.6] }, { fit: { h: 0.034 }, w: { vary: 0.15 } });
-      return;
-    }
-    if (kind === 'pear' && useAsset(k, 'food_pears_asian_01', { p: [0, 0.004, 0], r: rng() * 6 }, { fit: { w: 0.16 }, w: { vary: 0.15 } })) return;
-    if (kind === 'banana') {
+    plate(k, { rad: 0.09, color: o.plateColor });
+    if (kind === 'lychee') {
+      const pos = [[0, Y, 0], [0.036, Y, 0.014], [-0.034, Y, 0.016], [0.016, Y, -0.034], [-0.02, Y, -0.03], [0.004, Y, 0.038], [-0.052, 0.009, -0.012], [0.048, 0.008, -0.022], [0.012, Y + 0.027, 0.014], [-0.016, Y + 0.027, -0.006], [0.018, Y + 0.026, -0.014]];
+      for (const p of pos) useAsset(k, 'food_lychee_01', { p, r: [(rng() - 0.5) * 1.2, rng() * 6, (rng() - 0.5) * 1.2] }, { fit: { h: 0.034 }, w: { vary: 0.15 } });
+    } else if (kind === 'pear') useAsset(k, 'food_pears_asian_01', { p: [0, Y, 0], r: rng() * 6 }, { fit: { w: 0.135 }, w: { vary: 0.15 } });
+    else if (kind === 'banana') useAsset(k, 'cg_bananas', { p: [0, Y + 0.004, 0], r: rng() * 6 }, { w: { grime: 0.1, vary: 0.12 } });
+    else {
+      const a0 = rng() * 6;
       for (let i = 0; i < 5; i++) {
-        const g = G('banana', () => tube(smoothPath([V(0, 0, -0.07), V(0, 0.02, -0.02), V(0, 0.022, 0.03), V(0, 0.005, 0.075)], 8), (t) => 0.012 * Math.sin(Math.PI * Math.min(0.97, 0.12 + t * 0.85)) + 0.003, 5));
-        k.add(mat('plastic'), g, { p: [-0.03 + i * 0.015, 0.02, 0], r: [0, (i - 2) * 0.12, 0], color: rng() < 0.3 ? 0x9aa030 : 0xd8b030, w: { grime: 0.2, grimeH: 0.03, vary: 0.25 } });
+        const a = a0 + i * 1.5708, up = i === 4;
+        useAsset(k, 'cg_tangerine', { p: up ? [0.002, Y + 0.036, -0.001] : [Math.cos(a) * 0.0445, Y, Math.sin(a) * 0.0445], r: [(rng() - 0.5) * 0.5, rng() * 6, (rng() - 0.5) * 0.5], s: 0.95 + rng() * 0.1 }, { w: { grime: 0.08, vary: 0.12 } });
       }
-    } else {
-      const col = kind === 'apple' ? 0xa01a14 : 0xe07a10;
-      const pos = [[0, 0.03, 0], [0.045, 0.03, 0.02], [-0.045, 0.03, 0.015], [0.01, 0.03, -0.045], [0, 0.072, 0.0]];
-      for (const p of pos) k.add(mat('plastic'), G('fruit', () => sphere(0.03, 8, 6)), { p, s: [1, 0.92, 1], color: col, w: { grime: 0.1, vary: 0.2 } });
     }
   });
 }
@@ -587,26 +621,51 @@ export function dancers(k, o = {}) {
   });
 }
 
-/** Tray (พาน) with a stacked banana-leaf baisri cone and flowers. */
+// One "finger" of a baisri: a strip of banana leaf rolled to a point, its free edge lapping over (length 1, base radius 1).
+function leafFinger() {
+  const n = 15, m = 7, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+    const t = j / m, u = i / n, a = u * Math.PI * 2.35 - 0.6, r = (1 - t) ** 0.72 * (1 + 0.13 * u) * (1 - 0.12 * Math.sin(t * 3)) + 0.02;
+    pos.push(Math.cos(a) * r, t, Math.sin(a) * r);
+    uv.push(0.185 + u * 0.13 * (1 - t * 0.6), 0.66 + t * 0.27); // inside the blade of the leaf scan
+  }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const p = j * (n + 1) + i; idx.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** Tray (พาน) with a baisri: tiers of rolled banana-leaf points round a cone, jasmine on top, flowers at the foot. */
 export function offeringTray(k, o = {}) {
+  const rng = makeRng(o.seed ?? 23);
   k.at(o.p, o.r, o.s, () => {
-    const tg = G('paan', () => lathe([[0, 0], [0.05, 0], [0.04, 0.03], [0.03, 0.06], [0.11, 0.075], [0.12, 0.09], [0.11, 0.09], [0, 0.085]], 16));
-    k.add(mat('gold'), tg, { color: 0xe0b860, w: { grime: 0.2, grimeH: 0.05 } });
-    // baisri cone: stacked leaf rings
-    for (let i = 0; i < 5; i++) {
-      const r = 0.075 - i * 0.013;
-      k.add(mat('flower'), G('baisri:' + i, () => cyl(r * 0.85, r, 0.04, 12, 0.004, 1, true)), { p: [0, 0.09 + i * 0.035, 0], color: i % 2 ? 0x3a7a2a : 0x2a5a22, w: { vary: 0.2, grime: 0 } });
+    // spun brass: ringed foot, waisted stem, a wide dish with a pie-crust edge
+    k.add(mat('inox'), G('paan3', () => {
+      const g = lathe([[0.034, 0.004], [0.05, 0], [0.0545, 0.0012], [0.0552, 0.0046], [0.0515, 0.0078], [0.0498, 0.0112], [0.0425, 0.0172], [0.0338, 0.0262], [0.0288, 0.0368], [0.0285, 0.0425], [0.0318, 0.0452], [0.0318, 0.0482], [0.0288, 0.051], [0.0338, 0.0572], [0.052, 0.0638], [0.08, 0.0712], [0.1015, 0.0818], [0.113, 0.0925], [0.1185, 0.0945], [0.1192, 0.0962], [0.1165, 0.0966], [0.11, 0.0935], [0.0985, 0.0846], [0.078, 0.0752], [0.05, 0.0702], [0, 0.0698]], 96), q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        const x = q.getX(i), z = q.getZ(i), r = Math.hypot(x, z);
+        if (r > 0.1) { const f = Math.cos(Math.atan2(z, x) * 24) * ((r - 0.1) / 0.019); q.setY(i, q.getY(i) + f * 0.0016); q.setX(i, x * (1 + f * 0.012)); q.setZ(i, z * (1 + f * 0.012)); }
+      }
+      g.computeVertexNormals();
+      return g;
+    }), { color: 0xc09046, w: { grime: 0.35, grimeH: 0.06, vary: 0.1 } });
+    const leaf = leafMat('leaf_tropical', { wind: 'none', roughness: 0.42 });
+    k.add(leaf, G('baisriCone', () => { const g = new THREE.ConeGeometry(0.056, 0.2, 28, 6, true); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 0.185 + u.getX(i) * 0.13, 0.66 + u.getY(i) * 0.27); return g; }), { p: [0, 0.168, 0], color: 0x3c5628, w: false });
+    for (let j = 0; j < 7; j++) {
+      const n = 17 - j * 2, y = 0.074 + j * 0.0235, R = 0.066 - j * 0.0083, L = 0.058 - j * 0.0035, w = 0.0088 - j * 0.0005;
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2 + rng() * 0.05, lean = 0.36 + rng() * 0.08, t = 0.62 + rng() * 0.3;
+        k.at([Math.cos(a) * R, y + rng() * 0.002, Math.sin(a) * R], [0, -a, 0], null, () => k.add(leaf, G('leafFinger', leafFinger), { r: [0, rng() * 1.2 - 0.6, -lean], s: [w, L * (0.95 + rng() * 0.1), w], color: new THREE.Color(0.62 * t, 0.86 * t, 0.4 * t), w: false }));
+        if (j % 2 === 0) flowerHead(k, 'jasmine_bud', { p: [Math.cos(a) * (R + L * 0.33), y + L * 0.93, Math.sin(a) * (R + L * 0.33)], dir: [Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4], size: 0.011, sides: 1 });
+      }
     }
-    flowerHead(k, 'jasmine', { p: [0, 0.29, 0], dir: [0, 1, 0], size: 0.045 });
-    flowerHead(k, 'jasmine_bud', { p: [0, 0.31, 0], dir: [0, 1, 0], size: 0.03, sides: 2 });
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const dir = [Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5];
-      flowerHead(k, i % 2 ? 'marigold' : 'rose_red', { p: [Math.cos(a) * 0.09, 0.1, Math.sin(a) * 0.09], dir, size: 0.036, spin: a });
-    }
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      flowerHead(k, 'crown_purple', { p: [Math.cos(a) * 0.055, 0.2, Math.sin(a) * 0.055], dir: [Math.cos(a), 0.4, Math.sin(a)], size: 0.026, sides: 1 });
+    flowerHead(k, 'jasmine', { p: [0, 0.27, 0], dir: [0, 1, 0], size: 0.036 });
+    flowerHead(k, 'jasmine_bud', { p: [0, 0.284, 0], dir: [0, 1, 0], size: 0.024, sides: 2 });
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2;
+      flowerHead(k, i % 2 ? 'marigold' : 'rose_red', { p: [Math.cos(a) * 0.094, 0.09, Math.sin(a) * 0.094], dir: [Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5], size: 0.034, spin: a });
     }
   });
 }

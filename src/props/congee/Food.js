@@ -2,20 +2,22 @@
 //   new Congee(seed)                     object; level 1..0; surfaceAt(x, z); dig(x, z) -> { amount, yolk }; update(dt)
 //   createSpoon()                        { object, tip, fill(k, yolk), drip(k) }   bowl of the spoon at -Z, handle +Z
 //   createCup('water' | 'coffee')        { object, level, update(dt) }             the liquid stays level when the cup tilts
-// The porridge is a height field over the bowl's own inside profile: a spoon leaves a hole that closes slowly,
+// The porridge is a height field over the bowl's own inside profile, wearing the photo of real rice porridge, with
+// swollen broken grains standing in it and thin rice water between them: a spoon leaves a hole that closes slowly,
 // the level sinks, a film stays on the wall. The yolk breaks when the spoon touches it and runs into the rice.
 import * as THREE from 'three';
 import { mat } from '../lib/materials.js';
 import { assetParts } from '../lib/assets.js';
 import { lathe } from '../lib/kit.js';
+import { paintedMaterial } from '../../render/index.js';
 import { makeRng, noise, clamp, smoothstep, lerp } from '../../core/math.js';
 
 // inside of the bowl: height -> radius
-const PROFILE = [[0.0102, 0.004], [0.0112, 0.03], [0.0125, 0.0439], [0.0185, 0.0607], [0.025, 0.0662], [0.0315, 0.0706], [0.038, 0.0728], [0.0445, 0.0741], [0.051, 0.0748], [0.0575, 0.0758]];
-const FULL = 0.0525, EMPTY = 0.0112, N = 40, SIZE = 0.16;
+const PROFILE = [[0.0102, 0.004], [0.0112, 0.03], [0.0127, 0.0425], [0.0186, 0.0572], [0.0258, 0.0637], [0.0334, 0.0682], [0.0408, 0.0711], [0.0482, 0.073], [0.0558, 0.0743], [0.0655, 0.0757]];
+const FULL = 0.0465, EMPTY = 0.0112, N = 40, SIZE = 0.16;
 const NA = 60, NR = 20, UV = 1 / 0.1;
 const YOLK = new THREE.Color(0.74, 0.34, 0.045);
-const BASE = [0.46, 0.44, 0.395]; // the photo is bright: porridge in lamp light keeps its grain
+const BASE = [0.74, 0.725, 0.68];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _e = new THREE.Euler();
 
 const radiusAt = (y) => {
@@ -30,24 +32,28 @@ const one = (id) => {
   return g;
 };
 const white = (geo, c = 1) => { geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(c), 3)); return geo; };
-// the everyday bowl: heavy cream glaze, bare turned foot, a rolled lip; the inside is PROFILE
+// the everyday deep bowl: heavy cream glaze, bare turned foot, two blue bands, a worn brown lip; the inside is PROFILE
 export const bowlGeometry = (seg = 72) => {
-  const out = [[0, 0.0045], [0.0285, 0.004], [0.03, 0.0005], [0.0345, 0], [0.0355, 0.0035], [0.0365, 0.008], [0.05, 0.0115], [0.0605, 0.0175], [0.0672, 0.0245], [0.0725, 0.033], [0.0757, 0.042], [0.0778, 0.052], [0.0792, 0.0585], [0.0798, 0.0612], [0.0788, 0.0632], [0.0772, 0.0626]];
+  const out = [[0, 0.0045], [0.0285, 0.004], [0.03, 0.0005], [0.0345, 0], [0.0355, 0.0035], [0.0365, 0.008], [0.0485, 0.0115], [0.0575, 0.0172], [0.0642, 0.0248], [0.0692, 0.0335], [0.0727, 0.0425], [0.0751, 0.052], [0.0752, 0.0524], [0.0755, 0.0534], [0.0756, 0.0538], [0.0759, 0.0552], [0.076, 0.0556], [0.0762, 0.0562], [0.0763, 0.0566], [0.0779, 0.0655], [0.0786, 0.0688], [0.0789, 0.0702], [0.0782, 0.0712], [0.077, 0.0708]];
   const geo = white(lathe([...out, ...PROFILE.map(([y, r]) => [r, y]).reverse(), [0, 0.0102]], seg)), P = geo.attributes.position, C = geo.attributes.color;
-  for (let i = 0; i < P.count; i++) { // a thin iron line under the lip, the unglazed foot, use at the bottom
-    const y = P.getY(i), r = Math.hypot(P.getX(i), P.getZ(i)), foot = y < 0.004 && r > 0.027;
-    C.setXYZ(i, ...(foot ? [0.3, 0.22, 0.15] : y > 0.0625 ? [0.34, 0.27, 0.2] : [0.62, 0.6, 0.54]));
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i), x = P.getX(i), z = P.getZ(i), r = Math.hypot(x, z), foot = y < 0.004 && r > 0.027, outer = r > 0.0745, n = noise.noise2D(x * 60, z * 60) * 0.12;
+    const band = outer && ((y > 0.0523 && y < 0.0536) || (y > 0.0555 && y < 0.0563));
+    C.setXYZ(i, ...(foot ? [0.3, 0.22, 0.15] : y > 0.0698 ? [0.26 + n, 0.17 + n * 0.8, 0.1 + n * 0.6] : band ? [0.1 + n * 0.5, 0.17 + n * 0.5, 0.36 + n * 0.5] : [0.7, 0.68, 0.61]));
   }
   return geo;
 };
-const riceMat = () => assetParts('cg_rice')?.[0].mat || mat('ceramic');
+const riceMat = () => assetParts('cg_rice')?.[0].mat || mat('glaze');
+// rice water: thin, cloudy, wet
+let _water = null;
+const waterMat = () => (_water ||= paintedMaterial({ color: 0xcfc8b6, roughness: 0.05, transparent: true, opacity: 0.2, depthWrite: false, brush: 0, dirt: 0, puddles: 0, name: 'riceWater' }));
 
 export class Congee {
   constructor(seed = 1) {
     const rng = (this.rng = makeRng(seed * 31 + 7));
     this.object = new THREE.Group();
     this.object.name = 'congee';
-    const bowl = new THREE.Mesh(bowlGeometry(), mat('ceramic'));
+    const bowl = new THREE.Mesh(bowlGeometry(), mat('glaze'));
     bowl.castShadow = bowl.receiveShadow = true;
     this.object.add(bowl);
     this.level = 1;
@@ -70,6 +76,13 @@ export class Congee {
     this.surface.receiveShadow = true;
     this.surface.frustumCulled = false;
     this.object.add(this.surface);
+    // the water stands a little lower than the grains and climbs the glaze at the edge
+    const wg = new THREE.RingGeometry(0.0001, 1, NA, 14).rotateX(-Math.PI / 2);
+    this.water = new THREE.Mesh(wg, waterMat());
+    this.water.renderOrder = 1;
+    this.water.receiveShadow = true;
+    this.water.frustumCulled = false;
+    this.object.add(this.water);
     this._film();
     this._egg();
     this._toppings(rng);
@@ -84,7 +97,7 @@ export class Congee {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((NA + 1) * M * 2), 2));
-    white(geo, 0.42);
+    white(geo, 0.6);
     geo.setIndex(idx);
     this.film = new THREE.Mesh(geo, riceMat());
     this.film.receiveShadow = true;
@@ -94,12 +107,13 @@ export class Congee {
   }
 
   _egg() {
-    // the yolk: a low dome wearing the photo of a real one; the white: a thin ragged skirt under it
+    // one photo of a real egg over both: the yolk a low dome, the white a thin ragged skirt under it
+    const eggUV = (x, z) => [0.375 + x * 0.119, 0.375 + z * 0.119];
     const pos = [], uv = [], idx = [], K = 26, L = 9;
     for (let i = 0; i <= L; i++) for (let j = 0; j < K; j++) {
       const a = (j / K) * Math.PI * 2, b = (i / L) * Math.PI * 0.5, r = Math.sin(b);
       pos.push(Math.cos(a) * r, Math.cos(b) ** 0.8, Math.sin(a) * r);
-      uv.push(0.75 + 0.0625 + Math.cos(a) * r * 0.055, 0.5 + 0.0625 + Math.sin(a) * r * 0.055);
+      uv.push(...eggUV(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55));
     }
     for (let i = 0; i < L; i++) for (let j = 0; j < K; j++) { const p = i * K + j, q = i * K + ((j + 1) % K); idx.push(p, q, p + K, q, q + K, p + K); }
     const dome = new THREE.BufferGeometry();
@@ -108,56 +122,73 @@ export class Congee {
     dome.setIndex(idx);
     dome.computeVertexNormals();
     white(dome);
-    this.yolkMesh = new THREE.Mesh(dome, assetParts('cg_egg')?.[0].mat || mat('ceramic'));
+    this.yolkMesh = new THREE.Mesh(dome, assetParts('cg_egg')?.[0].mat || mat('glaze'));
     this.yolkMesh.castShadow = true;
     this.object.add(this.yolkMesh);
-    const wp = [0, 1, 0], wi = [], W = 48, rows = 5;
+    const wp = [0, 1, 0], wu = [...eggUV(0, 0)], wi = [], W = 56, rows = 8;
     for (let i = 1; i <= rows; i++) for (let j = 0; j < W; j++) {
       const a = (j / W) * Math.PI * 2, e = 1 + noise.noise2D(Math.cos(a) * 1.4 + 3, Math.sin(a) * 1.4) * 0.34 + noise.noise2D(Math.cos(a) * 4, Math.sin(a) * 4) * 0.12, r = (i / rows) * e;
-      wp.push(Math.cos(a) * r, (1 - (i / rows) ** 2.4) * (0.8 + 0.3 * noise.noise2D(Math.cos(a) * r * 3, Math.sin(a) * r * 3)), Math.sin(a) * r);
+      const u = i / rows, v = u < 0.55 ? u : 0.55 + (u - 0.55) * 0.55; // (the photo's white ends at 0.8)
+      wu.push(...eggUV(Math.cos(a) * v, Math.sin(a) * v));
+      wp.push(Math.cos(a) * r, (1 - (i / rows) ** 3) * (0.8 + 0.3 * noise.noise2D(Math.cos(a) * r * 3, Math.sin(a) * r * 3)), Math.sin(a) * r);
     }
     for (let j = 0; j < W; j++) { wi.push(0, 1 + ((j + 1) % W), 1 + j); for (let i = 0; i < rows - 1; i++) { const p = 1 + i * W + j, q = 1 + i * W + ((j + 1) % W); wi.push(p, q, p + W, q, q + W, p + W); } }
     const skirt = new THREE.BufferGeometry();
     skirt.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
-    skirt.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((wp.length / 3) * 2), 2));
+    skirt.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
     skirt.setIndex(wi);
     skirt.computeVertexNormals();
-    white(skirt, 0.6);
-    this.white = new THREE.Mesh(skirt, mat('ceramic'));
+    white(skirt, 0.85);
+    this.white = new THREE.Mesh(skirt, this.yolkMesh.material);
     this.white.receiveShadow = true;
     this.object.add(this.white);
   }
 
   _toppings(rng) {
-    const strand = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.012, 0, 0), new THREE.Vector3(-0.004, 0.0024, 0.0016), new THREE.Vector3(0.005, 0.0018, -0.001), new THREE.Vector3(0.012, -0.0008, 0.001)]), 7, 0.00062, 4);
-    const ring = lathe([[0.0021, 0], [0.0036, 0.0001], [0.0037, 0.0031], [0.0022, 0.0032], [0.0021, 0]], 9);
-    const mk = (geo, n, cols, R, m = mat('flower')) => {
-      const im = new THREE.InstancedMesh(white(geo), m, n);
+    // ginger: split matchsticks, a little curled
+    const strand = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.0125, 0, 0), new THREE.Vector3(-0.004, 0.0024, 0.0016), new THREE.Vector3(0.005, 0.0018, -0.001), new THREE.Vector3(0.0125, -0.0006, 0.0012)]), 10, 0.00082, 4);
+    // spring onion: a hollow ring cut across, dark skin outside, pale and wet inside
+    const ring = lathe([[0.0021, 0], [0.0029, 0.0001], [0.0036, 0.0002], [0.0037, 0.0014], [0.0036, 0.0028], [0.0029, 0.003], [0.0021, 0.0029], [0.002, 0.0015], [0.0021, 0]], 16);
+    white(ring);
+    for (let i = 0; i < ring.attributes.position.count; i++) { const q = clamp((Math.hypot(ring.attributes.position.getX(i), ring.attributes.position.getZ(i)) - 0.002) / 0.0017), l = lerp(1.75, 0.62, q); ring.attributes.color.setXYZ(i, l * lerp(1.25, 1, q), l, l * lerp(1.7, 1, q)); }
+    // a grain of rice boiled until it burst: short, waisted, split
+    const grain = new THREE.SphereGeometry(1, 9, 6), gp = grain.attributes.position;
+    for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), w = 0.8 + 0.25 * Math.cos(x * 2.6 + 0.4) - 0.16 * Math.exp(-(z * z) * 22) * Math.max(0, y); gp.setXYZ(i, x * 0.00265 + z * z * 0.0004, y * 0.00105 * w, z * 0.00128 * w); }
+    grain.computeVertexNormals();
+    const mk = (geo, n, cols, [cx, cz, R], m, scale, tilt = 1, up = 0.004) => {
+      const im = new THREE.InstancedMesh(tinted(geo), m, n);
       im.receiveShadow = true;
       im.frustumCulled = false;
       const list = [];
       for (let i = 0; i < n; i++) {
         const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R;
-        let x = Math.cos(a) * r - 0.018, z = Math.sin(a) * r + 0.012;
-        if (Math.hypot(x, z) > 0.066) { x *= 0.8; z *= 0.8; }
-        list.push({ x, z, up: rng() * 0.004, q: new THREE.Quaternion().setFromEuler(_e.set((rng() - 0.5) * 1.1, rng() * 6.28, (rng() - 0.5) * 0.7)), s: 0.75 + rng() * 0.5, on: true });
-        im.setColorAt(i, _c.set(cols[i % cols.length]).multiplyScalar(0.8 + rng() * 0.4));
+        let x = Math.cos(a) * r + cx, z = Math.sin(a) * r + cz;
+        const f = Math.hypot(x, z);
+        if (f > 0.066) { x *= 0.062 / f; z *= 0.062 / f; }
+        list.push({ x, z, up: rng() * up, q: new THREE.Quaternion().setFromEuler(_e.set((rng() - 0.5) * 1.1 * tilt, rng() * 6.28, (rng() - 0.5) * 0.7 * tilt)), s: scale(rng), on: true, soak: up < 0.001 });
+        im.setColorAt(i, _c.set(cols[i % cols.length]).multiplyScalar(0.85 + rng() * 0.3));
       }
       im.userData.list = list;
       this.object.add(im);
       return im;
     };
-    this.tops = [mk(strand, 26, [0xd9bd72, 0xe2cb8c, 0xcfae62], 0.024), mk(ring, 34, [0x54782c, 0x86a552, 0xc3cf9c, 0x3f6322], 0.042)];
-    // sliced cruller
-    const dough = assetParts('cg_dough');
-    if (dough) {
-      const im = new THREE.InstancedMesh(tinted(dough[0].geo), dough[0].mat, 4);
+    this.tops = [
+      mk(strand, 30, [0xe2cc92, 0xeadba8, 0xd8c07c], [-0.012, 0.03, 0.02], mat('flower'), (q) => 0.7 + q() * 0.55),
+      mk(ring, 52, [0x5f8a2e, 0x86ab4e, 0x4a7426, 0x9dbb68], [0.004, 0.012, 0.05], mat('flower'), (q) => { const w = 0.6 + q() * 0.75; return [w * (0.8 + q() * 0.4), 0.5 + q() * q() * 2.2, w]; }),
+      mk(grain, 380, [0xf4f1e6, 0xe9e6da, 0xfaf8f0], [0, 0, 0.069], riceMat(), (q) => { const w = 0.62 + q() * 0.6; return [w * (0.65 + q() * 0.6), w, w]; }, 0.42, 0.0004),
+    ];
+    // minced pork in pinches, half sunk; sliced cruller
+    const put = (id, at, m = assetParts(id)) => {
+      if (!m) return;
+      const im = new THREE.InstancedMesh(tinted(m[0].geo), m[0].mat, at.length);
       im.castShadow = im.receiveShadow = true;
       im.frustumCulled = false;
-      im.userData.list = [[-0.043, -0.026, 0.4], [-0.05, 0.002, 1.7], [-0.033, -0.047, 2.6], [-0.022, -0.036, 0.9]].map(([x, z, a], i) => ({ x, z, up: 0.0005 + (i === 3 ? 0.006 : 0), q: new THREE.Quaternion().setFromEuler(_e.set((rng() - 0.5) * 0.5, a, (rng() - 0.5) * 0.4)), s: [0.62, 0.5, 0.26], on: true, big: true }));
+      im.userData.list = at.map(([x, z, a, up, s]) => ({ x, z, up, q: new THREE.Quaternion().setFromEuler(_e.set((rng() - 0.5) * 0.5, a, (rng() - 0.5) * 0.4)), s, on: true, big: true }));
       this.object.add(im);
       this.tops.push(im);
-    }
+    };
+    put('cg_pork', [[-0.026, 0.004, 0.4, -0.0085, 0.0115], [-0.008, -0.008, 2.1, -0.0075, 0.0098], [-0.036, 0.022, 3.3, -0.0075, 0.0095], [0.03, 0.026, 1.2, -0.008, 0.0108], [0.042, 0.008, 5.1, -0.0068, 0.0088], [0.012, 0.046, 4.2, -0.007, 0.009], [-0.052, 0.004, 0.9, -0.006, 0.0078]]);
+    put('cg_dough', [[-0.04, -0.032, 0.4, 0.0005, 0.5], [-0.022, -0.05, 2.6, 0.0005, 0.42], [-0.027, -0.034, 0.9, 0.0065, 0.4]].map((q) => [...q.slice(0, 4), [q[4], q[4], q[4] * 0.5]]));
   }
 
   get y0() { return lerp(EMPTY, FULL, this.shown); }
@@ -191,7 +222,7 @@ export class Congee {
     const Y = this.yolk, near = Math.hypot(Y.x - x, Y.z - z);
     if (near < 0.034 && !Y.broken) { Y.broken = true; yk = 1; }
     if (near < 0.026 && Y.broken) Y.left = Math.max(0, Y.left - 0.34);
-    for (const im of this.tops) for (const q of im.userData.list) if (q.on && Math.hypot(q.x - x, q.z - z) < (q.big ? 0.02 : 0.014)) q.on = false;
+    for (const im of this.tops) for (const q of im.userData.list) if (q.on && !q.soak && Math.hypot(q.x - x, q.z - z) < (q.big ? 0.017 : 0.013)) q.on = false;
     this.dirty = 6;
     return { amount: got, yolk: Math.max(yk, near < 0.03 ? 0.8 : 0) };
   }
@@ -241,6 +272,14 @@ export class Congee {
     fp.needsUpdate = fu.needsUpdate = true;
     F.computeVertexNormals();
     this.film.visible = this.shown < 0.985;
+    // rice water: level over the grains, sagging into the spoon's hole, a meniscus on the glaze
+    const W = this.water.geometry.attributes.position, Rw = R + 0.0006;
+    for (let n = 0; n < W.count; n++) {
+      const q = Math.floor(n / (NA + 1)) / 14, a = ((n % (NA + 1)) / NA) * Math.PI * 2, r = q ** 0.8 * Rw, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      W.setXYZ(n, x, y + 0.0002 + Math.min(0, this._cell(this.d, x, z) + 0.0006) * 0.9 + smoothstep(0.93, 1, r / Rw) ** 2 * 0.0021, z);
+    }
+    W.needsUpdate = true;
+    this.water.geometry.computeVertexNormals();
     // egg
     const Y = this.yolk, k = Y.k, ys = this.surfaceAt(Y.x, Y.z), on = Y.left > 0.02 && this.shown > 0.06;
     this.yolkMesh.visible = this.white.visible = on;
@@ -249,21 +288,22 @@ export class Congee {
       this.yolkMesh.position.set(Y.x, ys - 0.0012, Y.z);
       this.yolkMesh.scale.set(0.0165 * lerp(1, 1.25, k) * l, 0.0098 * lerp(1, 0.2, k), 0.0165 * lerp(1, 1.12, k) * l);
       this.white.position.set(Y.x, ys - 0.0006, Y.z);
-      this.white.scale.set(0.031 * l, 0.0026, 0.029 * l);
+      this.white.scale.set(0.031 * l, 0.0036, 0.029 * l);
     }
     for (const im of this.tops) {
       im.userData.list.forEach((q, i) => {
         const R1 = R - 0.004, r = Math.hypot(q.x, q.z), f = r > R1 ? R1 / r : 1, x = q.x * f, z = q.z * f;
         if (Array.isArray(q.s)) _s.set(q.s[0], q.s[1], q.s[2]); else _s.setScalar(q.s);
         if (!q.on) _s.setScalar(0);
-        im.setMatrixAt(i, _m.compose(_v.set(x, this.surfaceAt(x, z) + q.up, z), q.q, _s));
+        const top = this.surfaceAt(x, z);
+        im.setMatrixAt(i, _m.compose(_v.set(x, top + q.up, z), q.q, _s));
       });
       im.instanceMatrix.needsUpdate = true;
     }
   }
 
   dispose() {
-    for (const m of [this.surface, this.film, this.yolkMesh, this.white, ...this.tops.slice(0, 2)]) m.geometry.dispose();
+    for (const m of [this.surface, this.water, this.film, this.yolkMesh, this.white, ...this.tops.slice(0, 3)]) m.geometry.dispose();
     for (const m of this.tops) m.dispose();
     this.object.removeFromParent();
   }
@@ -285,14 +325,14 @@ export function createSpoon() {
   heap.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   heap.setIndex(idx);
   heap.computeVertexNormals();
-  white(heap, 0.46);
+  white(heap, 0.74);
   const load = new THREE.Mesh(heap, riceMat());
   load.castShadow = load.receiveShadow = true;
   load.position.set(0, 0.0075, -0.0535);
   load.visible = false;
   object.add(load);
   // the string that hangs from it and thins until it lets go
-  const drip = new THREE.Mesh(white(lathe([[0, 0], [0.55, 0.02], [0.85, 0.07], [0.6, 0.16], [0.34, 0.3], [0.28, 0.5], [0.36, 0.75], [0.8, 0.95], [1.3, 1]], 9), 0.44), riceMat());
+  const drip = new THREE.Mesh(white(lathe([[0, 0], [0.55, 0.02], [0.85, 0.07], [0.6, 0.16], [0.34, 0.3], [0.28, 0.5], [0.36, 0.75], [0.8, 0.95], [1.3, 1]], 9), 0.74), riceMat());
   drip.visible = false;
   object.add(drip);
   return {
@@ -322,16 +362,22 @@ export function createSpoon() {
 export function createCup(kind = 'water') {
   const object = new THREE.Group(), coffee = kind === 'coffee';
   object.name = 'cup_' + kind;
-  const r = 0.0335, H = 0.088, base = 0.006;
-  // pressed steel for water, chipped cream enamel for coffee
-  const wall = [[0, 0.003], [0.026, 0.003], [0.028, 0], [0.03, 0.004], [0.0345, 0.05], [0.0365, H], [0.0382, H + 0.002], [0.0378, H + 0.005], [0.0355, H + 0.003], [0.0335, 0.05], [0.029, 0.006], [0, 0.005]];
-  const shell = new THREE.Mesh(white(lathe(wall, 40), coffee ? 0.6 : 0.75), mat(coffee ? 'ceramic' : 'galv'));
+  // pressed steel for water, a chipped enamel mug (scan-textured model, docs/credits/props.md) for coffee
+  const mug = coffee && assetParts('cg_mug'), [r, r0, H, base] = mug ? [0.0372, 0.0372, 0.0705, 0.004] : [0.0355, 0.0296, 0.0905, 0.0045];
+  const wall = [[0, 0.003], [0.022, 0.0028], [0.026, 0.001], [0.028, 0], [0.0296, 0.001], [0.0304, 0.004], [0.0325, 0.026], [0.0346, 0.05], [0.0357, 0.066], [0.0364, 0.0672], [0.036, 0.0688], [0.0364, 0.0704], [0.0361, 0.0716], [0.0368, 0.086], [0.0376, 0.0884], [0.0384, 0.09], [0.038, 0.0918], [0.037, 0.0922], [0.0361, 0.0905], [0.0354, 0.08], [0.0338, 0.05], [0.0296, 0.007], [0.026, 0.0045], [0, 0.0045]];
+  let shell;
+  if (mug) {
+    shell = new THREE.Mesh(tinted(mug[0].geo), mug[0].mat);
+    const b = new THREE.Box3().setFromBufferAttribute(mug[0].geo.attributes.position); // (packed centred on body + ear)
+    shell.position.set(-(b.min.x + b.max.z), 0, 0).applyAxisAngle(_v.set(0, 1, 0), 0.9);
+    shell.rotation.y = 0.9; // its ear away from the hand that closes round it
+  } else shell = new THREE.Mesh(white(lathe(wall, 64), 0.6), mat('inox'));
   shell.castShadow = shell.receiveShadow = true;
   object.add(shell);
   // the liquid: a disc held level in the world
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 36).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: coffee ? 0x1b120b : 0x0e1214, roughness: coffee ? 0.1 : 0.03, metalness: 0, transparent: !coffee, opacity: coffee ? 1 : 0.55, envMapIntensity: 0.5 }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 44).rotateX(-Math.PI / 2), paintedMaterial({ color: coffee ? 0x1b120b : 0x0c1012, roughness: coffee ? 0.09 : 0.03, transparent: !coffee, opacity: coffee ? 1 : 0.5, brush: 0, dirt: 0, puddles: 0, name: 'drink' }));
   object.add(disc);
-  const at = (y) => lerp(0.029, r, y / H), dark = new THREE.Color(0x1b120b), sweet = new THREE.Color(0x4a3823);
+  const at = (y) => lerp(r0, r, y / H), dark = new THREE.Color(0x1b120b), sweet = new THREE.Color(0x4a3823);
   const api = {
     object, kind, level: 1, mix: 0, stirred: false,
     update(dt) {
@@ -350,7 +396,7 @@ export function createCup(kind = 'water') {
       disc.position.y = y + Math.sin(tilt) * 0.004;
       disc.scale.set(w, 1, w);
     },
-    dispose() { shell.geometry.dispose(); disc.geometry.dispose(); disc.material.dispose(); object.removeFromParent(); },
+    dispose() { if (!mug) shell.geometry.dispose(); disc.geometry.dispose(); disc.material.dispose(); object.removeFromParent(); },
   };
   api.update(0.001);
   return api;

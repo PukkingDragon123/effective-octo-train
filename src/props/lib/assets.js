@@ -14,6 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { paintedMaterial, streamGLTF, dropParser, streamVariant } from '../../render/index.js';
 import { loadBuildings } from './buildings.js';
+import { setInox } from './materials.js';
 
 /**
  * Model list: id -> { tint (greyscale the albedo so the vertex colour sets the hue), grade
@@ -111,7 +112,7 @@ const PACKED = {
   statue_kneel: { opaque: true, brush: 0.25, grade: 'sepia(0.35) saturate(1.1) brightness(1.35)' },
   statue_lady: { opaque: true, brush: 0.25, grade: 'sepia(0.3) brightness(0.78)' },
   statue_buddha: { opaque: true, brush: 0.25, grade: 'saturate(0.7) brightness(1.25)' },
-  ...Object.fromEntries(['ginger', 'egg', 'basin', 'spoon', 'pepper', 'fan', 'fan_blades', 'dough', 'rice'].map((n) => ['cg_' + n, { opaque: true, brush: 0.08, grade: 'saturate(0.88) contrast(1.03)' }])), // congee/goods.glb
+  ...Object.fromEntries(['ginger', 'egg', 'basin', 'spoon', 'pepper', 'fan', 'fan_blades', 'dough', 'rice', 'inox', 'mug', 'tangerine', 'bananas', 'pork', 'chilli', 'sugar'].map((n) => ['cg_' + n, { opaque: true, brush: 0.08, grade: 'saturate(0.9) contrast(1.03)' }])), // congee/goods.glb
   zebra_statue_lo: { brush: 0.3, grade: 'saturate(0.6) contrast(0.92) brightness(0.86)' },
 };
 
@@ -254,6 +255,7 @@ function prepare(id, gltf) {
     p.geo.computeBoundingSphere();
   }
   const size = box.getSize(new THREE.Vector3());
+  if (id === 'cg_inox') setInox(parts[0].mat);
   ready.set(id, { parts, size, shelves: findShelves(parts, size) });
 }
 
@@ -327,7 +329,7 @@ export function assetShelves(id) {
  */
 // Models only needed further along the ride (the congee shop, roadside crates): fetched after the
 // boot set, while the menu is up; the world's background build waits for them (propAssetsLateReady).
-const LATE = new Set(['pot_enamel_01', 'wicker_basket_01', 'wicker_basket_02', 'wooden_cutting_board', 'food_lime_01', 'ceramic_pot', 'plastic_bottle_gallon', 'wooden_crate_02', 'plastic_crate_03', 'carved_wooden_elephant']);
+const LATE = new Set(['pot_enamel_01', 'wicker_basket_01', 'wicker_basket_02', 'wooden_cutting_board', 'food_lime_01', 'ceramic_pot', 'wooden_crate_02', 'plastic_crate_03', 'carved_wooden_elephant']);
 let lateLoading = null;
 
 function loadIds(ids, base, onProgress) {

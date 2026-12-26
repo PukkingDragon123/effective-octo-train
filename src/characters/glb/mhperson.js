@@ -227,12 +227,60 @@ function fitProxy(px, P) {
   return out;
 }
 /**
+ * Hair keeps its shape and follows the skin nearest to every point of a lock (not only its root: a lock hung from one scalp
+ * triangle sinks into a wider cheek and stands off a narrower one), and stays outside of it.
+ */
+function fitHair(px, P, N) {
+  const B = dec().b0, K = 5, C = 0.03, out = new Float32Array(px.nv * 3);
+  let H = px.near;
+  if (!H) {
+    // once per style: the K nearest body vertices of every point on the base body
+    const { bi, bwd: bw, offd: off } = px, q = new Float32Array(px.nv * 3), grid = new Map(), key = (x, y, z) => (Math.floor(x / C) + 512) * 1048576 + (Math.floor(y / C) + 512) * 1024 + Math.floor(z / C) + 512;
+    let lo = 9;
+    for (let i = 0; i < px.nv; i++) for (let k = 0; k < 3; k++) {
+      q[i * 3 + k] = B[bi[i * 3] * 3 + k] * bw[i * 3] + B[bi[i * 3 + 1] * 3 + k] * bw[i * 3 + 1] + B[bi[i * 3 + 2] * 3 + k] * bw[i * 3 + 2] + off[i * 3 + k];
+      if (k === 1) lo = Math.min(lo, q[i * 3 + 1]);
+    }
+    for (let v = 0; v < B.length / 3; v++) if (B[v * 3 + 1] > lo - 0.05 && Math.abs(B[v * 3]) < 0.3) { const g = key(B[v * 3], B[v * 3 + 1], B[v * 3 + 2]); (grid.get(g) || grid.set(g, []).get(g)).push(v); }
+    H = px.near = { q, id: new Uint32Array(px.nv * K), w: new Float32Array(px.nv * K) };
+    for (let i = 0; i < px.nv; i++) {
+      const x = q[i * 3], y = q[i * 3 + 1], z = q[i * 3 + 2];
+      let best = [];
+      for (let r = 1; r < 9; r++) {
+        best = [];
+        for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) for (const v of grid.get(key(x + a * C, y + b * C, z + c * C)) || []) best.push([Math.hypot(B[v * 3] - x, B[v * 3 + 1] - y, B[v * 3 + 2] - z), v]);
+        best.sort((m, n) => m[0] - n[0]);
+        if (best.length >= K && best[K - 1][0] < r * C) break;
+      }
+      let t = 0;
+      for (let k = 0; k < K; k++) { const e = best[k] || best[0] || [1, 0], w = 1 / (e[0] + 0.006) ** 2; H.id[i * K + k] = e[1]; H.w[i * K + k] = w; t += w; }
+      for (let k = 0; k < K; k++) H.w[i * K + k] /= t;
+    }
+  }
+  const { q, id, w } = H;
+  for (let i = 0; i < px.nv; i++) {
+    let dx = 0, dy = 0, dz = 0, g0 = 9, g1 = 9, nx = 0, ny = 0, nz = 0, near = 9;
+    const o = i * 3;
+    for (let k = 0; k < K; k++) { const v = id[i * K + k] * 3, a = w[i * K + k]; dx += (P[v] - B[v]) * a; dy += (P[v + 1] - B[v + 1]) * a; dz += (P[v + 2] - B[v + 2]) * a; nx += N[v] * a; ny += N[v + 1] * a; nz += N[v + 2] * a; }
+    out[o] = q[o] + dx; out[o + 1] = q[o + 1] + dy; out[o + 2] = q[o + 2] + dz;
+    for (let k = 0; k < K; k++) {
+      const v = id[i * K + k] * 3;
+      g0 = Math.min(g0, (q[o] - B[v]) * N[v] + (q[o + 1] - B[v + 1]) * N[v + 1] + (q[o + 2] - B[v + 2]) * N[v + 2]);
+      g1 = Math.min(g1, (out[o] - P[v]) * N[v] + (out[o + 1] - P[v + 1]) * N[v + 1] + (out[o + 2] - P[v + 2]) * N[v + 2]);
+      near = Math.min(near, Math.hypot(q[o] - B[v], q[o + 1] - B[v + 1], q[o + 2] - B[v + 2]));
+    }
+    const d = Math.min(g0, 0.004) - g1;
+    if (d > 0 && near < 0.03) { out[o] += nx * d; out[o + 1] += ny * d; out[o + 2] += nz * d; }
+  }
+  return out;
+}
+/**
  * Clothing shells sit only 1–3 mm off the skin in places (shoulders, armpits, chest): under joint
  * compression the skin then pokes through or z-fights. Push every shell vertex out along the body
  * normal at its binding point to at least `minGap` (the shells share the body's skin weights, so the gap
  * survives animation).
  */
-function enforceGap(fp, px, P, N, minGap, reach = 9) { // reach: leaves points further from their place on the skin alone (hanging hair)
+function enforceGap(fp, px, P, N, minGap) {
   const bi = px.bi, bw = px.bwd;
   for (let i = 0; i < px.nv; i++) {
     let bx = 0, by = 0, bz = 0, nx = 0, ny = 0, nz = 0;
@@ -245,7 +293,7 @@ function enforceGap(fp, px, P, N, minGap, reach = 9) { // reach: leaves points f
     if (l < 1e-12) continue;
     nx /= l; ny /= l; nz /= l;
     const gap = (fp[i * 3] - bx) * nx + (fp[i * 3 + 1] - by) * ny + (fp[i * 3 + 2] - bz) * nz;
-    if (gap < minGap && Math.hypot(fp[i * 3] - bx, fp[i * 3 + 1] - by, fp[i * 3 + 2] - bz) < reach) {
+    if (gap < minGap) {
       const d = minGap - gap;
       fp[i * 3] += nx * d; fp[i * 3 + 1] += ny * d; fp[i * 3 + 2] += nz * d;
     }
@@ -361,6 +409,17 @@ function severHead({ index, pos, nor, uv, si, swt, apart, amask, amorph, nbv, ba
 function fitGarment(key, P, N) {
   const px = proxyData(key), fp = fitProxy(px, P);
   if (/sabai/.test(key)) { evenOut(fp, px, 6); lift(fp, px, P, N, 0.01); lift(fp, px, P, N, 0.01); return fp; } // free sheets that span hollows
+  if (/polo/.test(key)) {
+    // a T-shirt hangs from the chest, it does not model it (the skin beneath is not drawn)
+    evenOut(fp, px, 45);
+    const free = Float32Array.from(fp), cy = P[MH.meta.landmarks.chin * 3 + 1] - 0.2;
+    lift(fp, px, P, N, 0.007); lift(fp, px, P, N, 0.007);
+    for (let i = 0; i < px.nv; i++) {
+      const y = (fp[i * 3 + 1] - cy) / 0.085, k = 0.95 * Math.exp(-y * y * y * y) * sstep(0.02, 0.07, fp[i * 3 + 2]) * (1 - sstep(0.13, 0.17, Math.abs(fp[i * 3])));
+      for (let j = 0; j < 3; j++) fp[i * 3 + j] += (free[i * 3 + j] - fp[i * 3 + j]) * k;
+    }
+    return fp;
+  }
   const gap = /tank|trousers|shorts/.test(key) ? 0.002 : 0.0045;
   enforceGap(fp, px, P, N, gap);
   evenOut(fp, px, 3);
@@ -480,7 +539,6 @@ function whole(w) {
   for (let i = 0; i < w.length; i += 4) { const s = w[i] + w[i + 1] + w[i + 2] + w[i + 3]; if (s > 0) for (let k = 0; k < 4; k++) w[i + k] /= s; }
   return w;
 }
-const LONG_HAIR = /^hair_(long|bob|veil)/;
 const isGarment = (key) => /^gar_/.test(key || '');
 /** body normals on the base vertices (area-weighted face sums, unnormalised) */
 function baseNormals(P) {
@@ -734,9 +792,8 @@ export function buildPerson(recipe) {
   for (const pt of parts) {
     const px = pt.px;
     if (pt.mouth && mouthStart < 0) mouthStart = index.length;
-    const fp = pt.key === topKey ? over : isGarment(pt.key) ? fitGarment(pt.key, P, baseN) : fitProxy(px, P);
+    const fp = pt.key === topKey ? over : isGarment(pt.key) ? fitGarment(pt.key, P, baseN) : pt.part === PART.hair ? fitHair(px, P, baseN) : fitProxy(px, P);
     if (isShell(pt.key)) enforceGap(fp, px, P, baseN, CLOTH_GAP);
-    else if (LONG_HAIR.test(pt.key)) enforceGap(fp, px, P, baseN, 0.0016, 0.02); // no lock runs inside a high forehead
     let drop = belt && isGarment(pt.key) && !px.bottom ? tuckTop(fp, px, P, baseN, belt) : null;
     if (pt.key === topKey) drop = overDrop;
     if (under?.hem && px.bottom && !recipe.fineHands) drop = coveredBottom(fp, px, under); // (Ton sees his own lap)
@@ -782,6 +839,7 @@ export function buildPerson(recipe) {
   geo.setAttribute('amorph', new THREE.BufferAttribute(amorph, 1));
   geo.setIndex(total > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
   geo.userData.tris = index.length / 3;
+  if (HD) { const bt = d.body.base; let x0 = 9, x1 = 0; for (const t of HD.inHand) for (let k = 0; k < 3; k++) { const v = bt[t * 3 + k]; if (HD.rim[v]) { const x = Math.abs(P[v * 3]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } } geo.userData.rim = [x0, x1]; } // where the scanned hand joins the arm
   geo.userData.mouthStart = mouthStart < 0 ? index.length : mouthStart;
   // ---- morph texture
   let morphTex = null;
@@ -947,10 +1005,9 @@ export function personLod(person) {
   const belt = r.tucked ? beltOf(r.shells, person.P) : null, under = r.tucked ? null : underOf(r.shells, person.P, N);
   const topKey = under && (r.shells || []).find((k) => isGarment(k) && !proxyData(k)?.bottom), over = topKey ? fitGarment(topKey, person.P, N) : null, overDrop = over ? layerOver(over, proxyData(topKey), under) : null;
   for (const pt of parts) {
-    const fp = pt.key === topKey && over ? over : isGarment(pt.key) ? fitGarment(pt.key, person.P, N) : fitProxy(pt.px, person.P);
+    const fp = pt.key === topKey && over ? over : isGarment(pt.key) ? fitGarment(pt.key, person.P, N) : pt.part === 2 ? fitHair(pt.px, person.P, N) : fitProxy(pt.px, person.P);
     if (isGarment(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.006);
     else if (isShell(pt.key)) enforceGap(fp, pt.px, person.P, N, CLOTH_GAP);
-    else if (LONG_HAIR.test(pt.key)) enforceGap(fp, pt.px, person.P, N, 0.0016, 0.02);
     let drop = belt && isGarment(pt.key) && !pt.px.bottom ? tuckTop(fp, pt.px, person.P, N, belt) : null, ws = pt.px;
     if (over && pt.key === topKey) { drop = overDrop; ws = under; }
     if (over && pt.px.bottom) drop = coveredBottom(fp, pt.px, under);

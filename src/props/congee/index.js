@@ -6,7 +6,7 @@
 // Local frame: +Z faces the road; the taxi's bay is z 3.6..5.6 (parking = its middle, forward along the road).
 // Geometry: tools/blender/buildings/congee.py (keep its numbers and these anchors together), scans: congee/goods.glb.
 import * as THREE from 'three';
-import { Kit } from '../lib/kit.js';
+import { Kit, lathe } from '../lib/kit.js';
 import { addBuilding } from '../lib/buildings.js';
 import { addAsset, assetParts } from '../lib/assets.js';
 import { lightSpec } from '../lib/lights.js';
@@ -54,7 +54,7 @@ export function createCongeeShop(opts = {}) {
   plasticStool(k, { p: [2.76, 0.075, 0.755], r: 0.62, color: red });
   plasticChair(k, { p: [1.62, 0.03, -1.3], r: 0.12, color: 0x7f9aa6 });
   k.details(() => {
-    const A = (id, p, r = 0, fit = null) => addAsset(k, id, { p, r, fit: fit ? { fit } : undefined, w: false, ...(fit || {}) });
+    const A = (id, p, r = 0, o = {}) => addAsset(k, id, { p, r, w: false, ...o });
     const bowl = bowlGeometry(28);
     // crockery and food on the counter: one egg tray's worth in a bowl, a hand of ginger, crullers in a basket
     for (const [dx, dy, dz, r] of [[0, 0.018, 0, 0.3], [0.055, 0.02, 0.02, 1.9], [-0.05, 0.02, 0.03, 4], [0.01, 0.02, -0.055, 2.6], [0.005, 0.052, 0.0, 5.2]]) A('cg_egg', [0.16 + dx, TOP + dy, CZ - 0.13 + dz], r);
@@ -64,8 +64,18 @@ export function createCongeeShop(opts = {}) {
     useAsset(k, 'wicker_basket_02', { p: [-0.12, TOP, CZ - 0.18], r: 0.5 }, { fit: { w: 0.27 }, w: { grime: 0.2 } });
     for (let i = 0; i < 9; i++) k.at([-0.12 + (rng() - 0.5) * 0.12, TOP + 0.035 + (i > 4 ? 0.028 : 0) + rng() * 0.01, CZ - 0.18 + (rng() - 0.5) * 0.12], [0.25 * (rng() - 0.5), rng() * 6, (rng() - 0.5) * 0.5], null, () => A('cg_dough', [0, 0, 0]));
     // bowls: a stack by the pot, more on the shelf, one upside down
-    for (let i = 0; i < 6; i++) k.add(mat('ceramic'), bowl, { p: [-0.72 + (rng() - 0.5) * 0.006, TOP + i * 0.022, CZ + 0.235], r: rng() * 6 });
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 5 - j; i++) k.add(mat('ceramic'), bowl, { p: [-1.38 + j * 0.2, SHELF + i * 0.022, -3.81 + (j % 2) * 0.02], r: rng() * 6 });
+    for (let i = 0; i < 6; i++) k.add(mat('glaze'), bowl, { p: [-0.72 + (rng() - 0.5) * 0.006, TOP + i * 0.022, CZ + 0.235], r: rng() * 6 });
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5 - j; i++) k.add(mat('glaze'), bowl, { p: [-1.38 + j * 0.2, SHELF + i * 0.022, -3.81 + (j % 2) * 0.02], r: rng() * 6 });
+    // the condiment jars: sugar, chilli flakes, chilli in vinegar, ground white pepper (jars: tools/blender/buildings/congee.py)
+    for (const [x, z, yaw] of [[-1.42, -0.1, 0.2], [1.62, -0.42, -0.3]]) k.at([x, TY + 0.0042, z], yaw, null, () => {
+      A('cg_sugar', [-0.04, 0, -0.04], rng() * 6, { s: [1, 1.15, 1] });
+      A('cg_chilli', [0.04, 0, -0.04], rng() * 6);
+      A('cg_chilli', [-0.04, 0, 0.04], rng() * 6, { s: [0.99, 0.5, 0.99] });
+      k.add(mat('liquid'), lathe([[0, 0.014], [0.0291, 0.014], [0.0293, 0.036], [0.0286, 0.0353], [0, 0.0353]], 32), { p: [-0.04, 0, 0.04], color: 0x4a2208, w: false });
+      A('cg_sugar', [0.04, 0, 0.04], rng() * 6, { s: [1, 0.8, 1], color: 0xa08a66 });
+    });
+    // minced pork, rolled and waiting
+    for (let i = 0; i < 15; i++) { const a = i * 2.4, r = 0.021 * Math.sqrt(i); A('cg_pork', [0.49 + Math.cos(a) * r * 0.95, TOP + 0.052 - r * 0.1, CZ + 0.2 + Math.sin(a) * r * 0.95], rng() * 6, { s: 0.0125 + rng() * 0.003, color: 0xe2b8ac }); }
     // spoons standing in the table's cup, white pepper, a second shaker
     for (const [x, z, n] of [[-0.7, -0.16, 5]]) for (let i = 0; i < n; i++) { const a = rng() * 6; k.at([x + Math.cos(a) * 0.012, TY + 0.082, z + Math.sin(a) * 0.012], [PI / 2 - 0.12 + rng() * 0.1, a, 0, 'YXZ'], null, () => A('cg_spoon', [0, 0, 0])); }
     A('cg_pepper', [-1.2, TY, -0.04], 1.2);
@@ -78,7 +88,7 @@ export function createCongeeShop(opts = {}) {
     useAsset(k, 'wicker_basket_01', { p: [-0.2, 0.29, CZ + 0.02], r: -0.3 }, { fit: { w: 0.36 }, w: { grime: 0.3 } });
     A('cg_basin', [-2.45, 0.02, -3.35], 0.4);
     A('cg_basin', [-2.42, 0.02, -2.72], 1.3);
-    for (const [x, y, z, rx] of [[-2.5, 0.06, -2.76, 0.5], [-2.36, 0.07, -2.66, -0.7], [-2.44, 0.1, -2.7, 0.2]]) k.at([x, y, z], [rx, rng() * 6, 0.3], null, () => k.add(mat('ceramic'), bowl, { p: [0, 0, 0] }));
+    for (const [x, y, z, rx] of [[-2.5, 0.06, -2.76, 0.5], [-2.36, 0.07, -2.66, -0.7], [-2.44, 0.1, -2.7, 0.2]]) k.at([x, y, z], [rx, rng() * 6, 0.3], null, () => k.add(mat('glaze'), bowl, { p: [0, 0, 0] }));
     // fan on two crates blowing at the sleeper, cooler's crate, rubbish behind
     crate(k, { p: [FAN.x, 0.02, FAN.z], kind: 'plastic', color: 0x6a5648, r: 0.1 });
     crate(k, { p: [FAN.x, 0.32, FAN.z], kind: 'plastic', color: 0x52606a, r: 0.2 });
@@ -107,7 +117,7 @@ export function createCongeeShop(opts = {}) {
   out.fanAnchor = anchor(group, 'fan', FAN.x, FAN.y + 0.315, FAN.z, FAN.yaw + PI);
   out.lampAnchor = anchor(group, 'bulb', -0.42, 1.9, 0.12);
   out.lampAnchors = [out.lampAnchor];
-  out.lights = [lightSpec('bulb', out.lampAnchor, { intensity: 9.5, distance: 15, priority: 3 })];
+  out.lights = [lightSpec('bulb', out.lampAnchor, { intensity: 7, distance: 15, priority: 3 })];
   out.lightSpec = out.lights[0];
   // the counter, the tables, the posts' cement feet, the crates, the back wall
   out.colliders.push(
@@ -147,7 +157,7 @@ export function createShopLife(shop) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0.55), 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0.78), 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     soup = new THREE.Mesh(geo, rice[0].mat);

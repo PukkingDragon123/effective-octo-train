@@ -1,0 +1,51 @@
+// Small goods and food up close under one warm lamp.  ?sandbox=goods ; window.__goods(view): offer | drinks | shop | bulb
+import * as THREE from 'three';
+import { Kit } from '../props/lib/kit.js';
+import * as S from '../props/lib/small.js';
+import { loadPropAssets, propAssetsLateReady } from '../props/index.js';
+import { createShopRack } from '../props/economy/shop.js';
+import { preloadTextures } from '../textures/index.js';
+import { paintedMaterial } from '../render/index.js';
+import { tex } from '../textures/index.js';
+
+export default async function ({ engine }) {
+  await Promise.all([preloadTextures(), loadPropAssets()]);
+  await propAssetsLateReady();
+  const s = engine.scene;
+  s.background = new THREE.Color(0x0a0a0c);
+  s.fog = null;
+  s.add(new THREE.HemisphereLight(0x8a8f98, 0x2a221c, 0.3));
+  const key = new THREE.SpotLight(0xffd9a8, 9, 6, 0.9, 0.6, 1.8);
+  key.position.set(-0.9, 1.7, 1.0);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 0.2;
+  key.shadow.bias = -0.0006;
+  s.add(key, key.target);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(14, 4).rotateX(-Math.PI / 2), paintedMaterial({ color: 0x8a7a68, map: tex('wood_old', { repeat: [3, 3] }) }));
+  board.receiveShadow = true;
+  s.add(board);
+  const k = new Kit(5, { grime: 0.2 });
+  ['orange', 'banana', 'lychee', 'pear'].forEach((kind, i) => S.fruitPlate(k, { kind, p: [-0.42 + i * 0.24, 0, 0.12], seed: 4 + i }));
+  S.offeringTray(k, { p: [-0.32, 0, -0.16] });
+  S.glassWater(k, { p: [-0.08, 0, -0.08] });
+  S.glassWater(k, { p: [0.0, 0, -0.14], s: 0.9 });
+  for (let i = 0; i < 3; i++) S.teacup(k, { p: [0.12 + i * 0.075, 0, -0.06 - (i % 2) * 0.03] });
+  S.bowl(k, { p: [0.42, 0, -0.08], rad: 0.055, color: 0xe6e0d0 });
+  const X = 3;
+  ['soda', 'soda', 'water', 'whisky', 'beer', 'small'].forEach((kind, i) => S.bottle(k, { kind, p: [X - 0.42 + i * 0.1, 0, -0.1], straw: i < 2, color: i === 1 ? S.PAL.sodaGreen : undefined }));
+  [[0xa02a1a, 0.12], [0x2a5aa0, 0.12], [0xc8b040, 0.12], [0x8a7448, 0.085]].forEach(([color, h], i) => S.can(k, { p: [X - 0.4 + i * 0.12, 0, 0.12], color, h, r: i }));
+  S.can(k, { p: [X + 0.08, 0.034, 0.16], r: [Math.PI / 2, 0.6, 0], color: 0xa02a1a, h: 0.12 });
+  S.oilCan(k, { p: [X + 0.28, 0, -0.05] });
+  S.oilCan(k, { p: [X + 0.42, 0, -0.05] });
+  S.oilCan(k, { p: [X + 0.25, 0, 0.12] });
+  s.add(k.build({ name: 'goods', detailDistance: 50 }));
+  const rack = createShopRack();
+  rack.object.position.set(-3, 0, 0);
+  s.add(rack.object);
+  const V = { offer: [[0, 0.5, 0.72], [0, 0.05, -0.02]], drinks: [[X, 0.42, 0.8], [X, 0.08, 0]], shop: [[-2.75, 1.0, 1.35], [-2.75, 0.3, 0]], bulb: [[-2.5, 0.72, 0.5], [-2.55, 0.36, 0.02]] };
+  let v = V.offer;
+  window.__goods = (n) => { v = V[n]; key.position.x = v[1][0] - 0.9; key.target.position.set(v[1][0], 0, 0); };
+  window.__goods('offer');
+  engine.onUpdate(() => { const c = engine.camera; c.position.set(...v[0]); c.fov = 46; c.near = 0.02; c.updateProjectionMatrix(); c.lookAt(...v[1]); }, 999);
+}

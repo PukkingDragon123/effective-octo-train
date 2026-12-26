@@ -66,6 +66,12 @@ const DEFS = {
   rubber: { map: 'rubber_worn', normalMap: 'rubber_worn_normal', roughnessMap: 'rubber_worn_rough', rough: 0.92, eff: 0.6, uv: 3.0, dirt: 0.2 },
   // glazed ceramic: crazing, pinholes, glaze runs, grime
   ceramic: { map: 'ceramic', normalMap: 'ceramic_normal', roughnessMap: 'ceramic_rough', hi: true, rough: 0.28, eff: 1.0, uv: 2.5, brush: 0.3 },
+  // table ware, enamel: the same glaze without the relief, which reads as rough plaster on something as small as a cup
+  glaze: { map: 'ceramic', roughnessMap: 'ceramic_rough', hi: true, rough: 0.2, eff: 1.0, uv: 2.5, brush: 0.06, dirt: 0.1 },
+  // smooth stainless steel / aluminium with fine scratches: maps from congee/goods.glb (setInox)
+  inox: { map: null, roughness: 0.32, metalness: 0.9, uv: 4, brush: 0.05, dirt: 0.15 },
+  // what stands in a bottle, a jar or a glass
+  liquid: { map: null, roughness: 0.06, uvMode: 'keep', brush: 0, shadows: false },
   // painted plaster / resin figures: the ceramic set, matte
   statue: { map: 'ceramic', normalMap: 'ceramic_normal', roughnessMap: 'ceramic_rough', hi: true, rough: 0.6, eff: 0.5, uv: 1.5, brush: 0.5 },
   cloth: { map: 'fabric_cotton', normalMap: 'fabric_cotton_normal', roughness: 1, uv: 1.5, side: THREE.DoubleSide, wind: 'cloth', windStrength: 0.6, shadows: false },
@@ -81,8 +87,8 @@ const DEFS = {
   leather: { map: 'leather_seat', normalMap: 'leather_seat_normal', roughnessMap: 'leather_seat_rough', rough: 0.6, uv: 1.5 },
   // leaf bits, vine stems, broom straw: plant-fibre scan (vertex colours carry the hue)
   flower: { map: 'stem_fibre', normalMap: 'stem_fibre_normal', eff: 1.0, roughness: 0.8, uv: 2.0, side: THREE.DoubleSide, translucency: 0.4, shadows: false },
-  glass: { map: null, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, shadows: false, uvMode: 'keep' },
-  glass_bottle: { map: null, roughness: 0.12, transparent: true, opacity: 0.78, uv: 1.0, shadows: false },
+  glass: { map: null, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, shadows: false, uvMode: 'keep', glass: true },
+  glass_bottle: { map: null, roughness: 0.12, transparent: true, opacity: 0.62, uv: 1.0, shadows: false, glass: true },
   // cables, black plastic, dark insides: the rubber scan at full brightness (vertex colours make it dark)
   dark: { map: 'rubber_worn', normalMap: 'rubber_worn_normal', roughnessMap: 'rubber_worn_rough', rough: 0.9, eff: 1.0, uv: 3.0 },
   // small clutter seen from more than a few metres: vertex colours only (see FAR_TINT)
@@ -93,7 +99,7 @@ const DEFS = {
 // a tin can no longer be seen, so the far level of a prop's clutter (lib/farmesh.js) multiplies it into the
 // vertex colours and draws all of them as one mesh.
 const FAR_TINT = {
-  ash: 0.34, ceramic: 1.0, dark: 1.0, galv: 0.4, bronze: [0.42, 0.34, 0.22], plastic: 0.5, rubber: 0.6, paper: 0.6, flower: 1.0, glass_bottle: 0.7, lacquer: [0.30, 0.05, 0.035],
+  ash: 0.34, ceramic: 1.0, dark: 1.0, galv: 0.4, bronze: [0.42, 0.34, 0.22], plastic: 0.5, rubber: 0.6, paper: 0.6, flower: 1.0, glass_bottle: 0.7, glaze: 1.0, inox: 0.5, liquid: 1.0, lacquer: [0.30, 0.05, 0.035],
 };
 /** Allow a material to be flattened into the shared far material; tint = its mean colour (linear). */
 export function farTint(m, tint) {
@@ -108,6 +114,26 @@ const ROUGH_MEAN = {
   galv_rough: 0.47, wood_old_rough: 0.84, roof_tiles_rough: 0.92, plastic_worn_rough: 0.71, rubber_worn_rough: 0.77,
   ceramic_rough: 0.3, fabric_silk_rough: 0.5, paper_worn_rough: 0.85, soil_rough: 0.82, moss_rough: 0.61, leather_seat_rough: 0.65,
 };
+
+// Glass: clear in the middle, denser at its edges, and a highlight is as bright as on anything solid.
+const GLASS = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+  {
+    float gF = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 2.4);
+    vec3 gS = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    float gA = mix(diffuseColor.a, max(diffuseColor.a, 0.62), gF), gO = clamp(gA + max(gS.r, max(gS.g, gS.b)), 0.0, 1.0);
+    gl_FragColor = vec4(((outgoingLight - gS) * gA + gS) / max(gO, 0.001), gO);
+  }`);
+};
+
+/** The scratched steel that comes with the congee shop's goods becomes the 'inox' of every prop. */
+export function setInox(m) {
+  m.userData.uvMode = 'box';
+  m.userData.uvScale = DEFS.inox.uv;
+  m.metalness = 0.92;
+  farTint(m, 0.5);
+  cache.set('inox', m);
+}
 
 /** Shared painted material by key (see DEFS). */
 export function mat(key) {
@@ -134,6 +160,7 @@ export function mat(key) {
     translucency: d.translucency ?? 0,
     name: 'props_' + key,
   };
+  if (d.glass) Object.assign(o, { _patch: GLASS, _key: 'propGlass' });
   if (d.map) o.map = safeTex(d.map, d.hi);
   if (d.normalMap) o.normalMap = safeTex(d.normalMap, d.hi);
   if (d.roughnessMap) o.roughnessMap = safeTex(d.roughnessMap, d.hi);

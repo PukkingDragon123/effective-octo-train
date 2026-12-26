@@ -134,6 +134,13 @@ export class PlayerBodyGLB {
     fpMat.userData = { ...h.materials.body.userData };
     h.materials.fpBody = fpMat;
     h.body.material = fpMat;
+    // the front of the shirt over the breastbone: looking down, the eyes come forward until they clear it
+    {
+      const p = h.body.geometry.attributes.position, part = h.body.geometry.attributes.apart, ny = h.t.Gp[h.t.index.neck_01].y;
+      let best = -9;
+      this._chest = -1;
+      for (let i = 0; i < p.count; i++) if (part && Math.abs(part.getX(i) - 7) < 0.4 && Math.abs(p.getX(i)) < 0.03 && p.getY(i) < ny - 0.08 && p.getY(i) > ny - 0.22 && p.getZ(i) > best) { best = p.getZ(i); this._chest = i; }
+    }
     this._off = engine.onUpdate((dt) => this.update(dt), 15);
     // eye point relative to the head bone (between the eyes, slightly forward)
     this._eyeLocal = new THREE.Vector3();
@@ -292,7 +299,7 @@ export class PlayerBodyGLB {
     } else this._vehicleReactions(dt);
     if (this.mode === 'taxi') this._seatClearance(dt);
     this._actionsUpdate(dt);
-    if (h.U?.uFpCut) h.U.uFpCut.value.w = (cameraRig.pitch || 0) < -0.7 ? 1.24 : 0; // his chest, only when he looks down at it
+    if (h.U?.uFpCut) h.U.uFpCut.value.w = (cameraRig.pitch || 0) < -0.7 ? 1.13 : 0; // his chest, only when he looks down at it
     // head follows the camera look (the body follows the camera on foot)
     const lookPt = _v.copy(cameraRig.lookDirection || _v2.set(0, 0, -1)).multiplyScalar(3);
     this.eye.getWorldPosition(_v2);
@@ -329,7 +336,12 @@ export class PlayerBodyGLB {
       _v2.copy(this._eyeOff).applyQuaternion(_q);
       this.eye.position.copy(this._eyeS).add(_v2);
       // looking down at himself bends the neck: the eyes come forward, over the chest
-      if (this.mode !== 'foot') { const k = clamp((-pitch - 0.55) / 0.5, 0, 1); this.eye.position.z -= 0.13 * k * k * (3 - 2 * k) * Math.max(0, Math.cos(yaw)); }
+      const k = this.mode !== 'foot' ? clamp((-pitch - 0.5) / 0.45, 0, 1) : 0;
+      if (k > 0) {
+        let z = this.eye.position.z - 0.13;
+        if (this._chest >= 0) z = Math.min(z, h.body.applyBoneTransform(this._chest, _v2.fromBufferAttribute(h.body.geometry.attributes.position, this._chest)).applyMatrix4(h.body.matrixWorld).applyMatrix4(_m).z - 0.045);
+        this.eye.position.z += (Math.max(z, this.eye.position.z - 0.3) - this.eye.position.z) * k * k * (3 - 2 * k) * Math.max(0, Math.cos(yaw));
+      }
     } else {
       _v2.copy(this._eyeLocal).applyMatrix4(hb.matrixWorld).applyMatrix4(_m);
       this.eye.position.copy(_v2);

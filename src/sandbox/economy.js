@@ -50,7 +50,7 @@ export default async function ({ engine, params }) {
   } else if (view === 'shop') {
     const { loadPropAssets } = await import('../props/index.js');
     const { createShopRack, createBurnTin } = await import('../props/economy/shop.js');
-    await loadPropAssets({ ids: ['oil_tin', 'plastic_jerrycan', 'metal_jerrycan', 'lightbulb_01', 'wooden_crate_01', 'ceramic_pot'] });
+    await loadPropAssets({ ids: ['oil_tin', 'plastic_bottle_gallon', 'metal_jerrycan', 'lightbulb_01', 'wooden_crate_01', 'ceramic_pot'] });
     s.remove(cloth);
     const a = createShopRack().object, b = createBurnTin().object, w = new THREE.Group();
     a.position.x = -0.3;

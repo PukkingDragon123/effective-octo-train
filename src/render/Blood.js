@@ -89,7 +89,13 @@ export function bloodDecalMaterial(opts = {}) {
 let _wet = null;
 /** Bare liquid for real geometry: hanging drops, runs, strings. Shared. */
 export function bloodLiquidMaterial() {
-  return (_wet ||= paintedMaterial({ color: 0x3a0406, roughness: 0.06, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 1, name: 'bloodLiquid' }));
+  if (!_wet) {
+    _wet = paintedMaterial({ color: 0x3a0406, roughness: 0.06, metalness: 0, brush: 0, wet: 0, puddles: 0, envReflect: 1, name: 'bloodLiquid' });
+    _wet.polygonOffset = true; // runs lie over the stains
+    _wet.polygonOffsetFactor = -4;
+    _wet.polygonOffsetUnits = -16000;
+  }
+  return _wet;
 }
 
 /**

@@ -193,13 +193,23 @@ export function oldManCorner(k, group, out, seed, rng, tx, tz) {
     foldTable(k, { w: 0.9, d: 0.62, h: 0.72, color: 0xd8b8a0 });
     k.details(() => {
       // tea set + glass ashtray with butts + newspaper + a pack of cigarettes
-      k.add(mat('ceramic'), G('teapot', () => lathe([[0, 0], [0.05, 0], [0.07, 0.04], [0.065, 0.08], [0.03, 0.1], [0.02, 0.12], [0, 0.12]], 12)), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
-      k.add(mat('ceramic'), tube([V(0.07, 0.04, 0), V(0.12, 0.08, 0), V(0.14, 0.1, 0)], 0.009, 5), { p: [0.25, 0.72, -0.1], color: 0xc8b890, w: false });
+      k.at([0.25, 0.72, -0.1], 0.5, null, () => { // brown clay pot, its glaze worn at the handle
+        const clay = { color: 0x5a3422, w: { grime: 0.15, vary: 0.12 } }, m = mat('glaze');
+        k.add(m, G('teapot3', () => lathe([[0, 0.003], [0.033, 0.0026], [0.036, 0], [0.041, 0.0006], [0.043, 0.004], [0.056, 0.018], [0.064, 0.036], [0.0655, 0.05], [0.061, 0.067], [0.049, 0.081], [0.036, 0.0875], [0.0345, 0.0905], [0.0372, 0.0918], [0.0362, 0.0945], [0.026, 0.1005], [0.012, 0.1045], [0.007, 0.1062], [0.0064, 0.1092], [0.0102, 0.114], [0.0104, 0.1185], [0.006, 0.1218], [0, 0.1224]], 60)), clay);
+        k.add(m, G('teapotSpout3', () => tube(smoothPath([V(0.052, 0.034, 0), V(0.078, 0.042, 0), V(0.091, 0.064, 0), V(0.1, 0.086, 0), V(0.112, 0.094, 0)], 18), (t) => 0.0165 - 0.0105 * Math.min(1, t * 1.35) + 0.0008 * t, 16)), clay);
+        k.add(m, G('teapotEar3', () => tube(smoothPath([V(-0.05, 0.078, 0), V(-0.075, 0.088, 0), V(-0.097, 0.074, 0), V(-0.096, 0.048, 0), V(-0.078, 0.03, 0), V(-0.058, 0.028, 0)], 22), (t) => 0.0056 - 0.0012 * Math.sin(t * Math.PI), 12)), clay);
+      });
       teacup(k, { p: [0.08, 0.72, -0.05] });
       useAsset(k, 'vintage_electric_kettle', { p: [0.36, 0.72, 0.16], r: -2.3 }, { fit: { h: 0.22 }, w: { grime: 0.2, dust: 0.3 } });
       teacup(k, { p: [0.12, 0.72, 0.12] });
-      k.add(mat('glass_bottle'), G('ashtray', () => lathe([[0, 0], [0.06, 0], [0.065, 0.025], [0.05, 0.025], [0.045, 0.008], [0, 0.008]], 14)), { p: [-0.2, 0.72, 0.05], color: 0x8a9a90, w: false });
-      for (let i = 0; i < 6; i++) k.add(mat('ceramic'), G('butt', () => cyl(0.004, 0.004, 0.025, 5, 0).rotateZ(Math.PI / 2)), { p: [-0.2 + (rng() - 0.5) * 0.06, 0.733, 0.05 + (rng() - 0.5) * 0.06], r: rng() * 6, color: rng() < 0.5 ? 0xd8c890 : 0xe8e4dc, w: false });
+      k.add(mat('glass'), G('ashtray3', () => { // pressed glass, four rests in the rim
+        const g = lathe([[0, 0.0015], [0.046, 0], [0.056, 0.0012], [0.0605, 0.006], [0.0645, 0.022], [0.0642, 0.0262], [0.061, 0.028], [0.0535, 0.0278], [0.0505, 0.0255], [0.047, 0.013], [0.042, 0.0085], [0, 0.0075]], 72), q = g.attributes.position;
+        for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), y = q.getY(i); if (y > 0.018) q.setY(i, y - 0.0075 * Math.exp(-((Math.sin(Math.atan2(z, x) * 2) * 5.5) ** 2)) * ((y - 0.018) / 0.01)); }
+        g.computeVertexNormals();
+        return g;
+      }), { p: [-0.2, 0.72, 0.05], color: 0x9aa8a0, w: false });
+      k.add(mat('ash'), G('ashbed3', () => lathe([[0, 0.0105], [0.02, 0.0112], [0.034, 0.0092], [0.0425, 0.0088]], 28)), { p: [-0.2, 0.72, 0.05], color: 0x6a665e, w: false });
+      for (let i = 0; i < 6; i++) k.at([-0.2 + (rng() - 0.5) * 0.06, 0.7345, 0.05 + (rng() - 0.5) * 0.06], [Math.sin(i * 5.1) * 0.15, rng() * 6, Math.sin(i * 3.7) * 0.2], null, () => k.add(mat('paper'), G('butt3', () => lathe([[0, 0], [0.0036, 0.0002], [0.0039, 0.001], [0.0039, 0.018], [0.0036, 0.0212], [0.0028, 0.0238], [0, 0.0245]], 12).rotateZ(Math.PI / 2).translate(0.012, 0, 0)), { color: rng() < 0.5 ? 0xb08a50 : 0xc8c0ae, w: false, colorFn: (p, n, c, lp) => { if (Math.abs(lp.x) > 0.0105 && lp.x < 0) c.setHex(0x14100c); } }));
       const news = findPrint([['newspaper']], rng);
       if (!(news && card(k, news.kind, news.opts, { p: [-0.18, 0.727, -0.15], r: [-Math.PI / 2, 0, -0.3, 'XYZ'], scale: 0.8, fold: 0.08, seed: 4, wt: { vary: 0.3, dust: 0.2 } })))
         k.add(mat('paper'), G('newspaper', () => bevelBox(0.38, 0.012, 0.28, 0.003, 0.1)), { p: [-0.18, 0.725, -0.15], r: -0.3, color: 0xc8c0a8, w: { vary: 0.3 }, colorFn: (p, n, c, lp) => { if (n.y > 0.5 && Math.abs(Math.sin(lp.z * 120)) > 0.7 && Math.abs(lp.x) < 0.16) c.multiplyScalar(0.55); } });
