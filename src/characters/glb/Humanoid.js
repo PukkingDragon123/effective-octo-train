@@ -19,6 +19,8 @@ import { Soft } from './soft.js';
 import { Facial, EXTRA_EXPR } from './facial.js';
 import { accessoryMaterial } from './materials.js';
 import { wornAccessoryGeometry, heldGeometry, heldMaterial } from './accessories.js';
+import { Life } from './life.js';
+import { STRIDES } from './anim.js';
 import { AnimController } from './anim.js';
 import { Cigarette } from './cigarette.js';
 import { buildPhone } from './phone.js';
@@ -33,6 +35,7 @@ import { solveTubeGrip, solveSheetGrip, solvePinchGrip, heldSheet, handSize, fle
 import { makeMHUniforms, mhBodyMaterial, mhEyeMaterial, driveMHFace, MORPH_CHANNELS } from './mhmaterials.js';
 import { sharedMHClips } from './assets.js';
 
+const _sheetM = new THREE.Matrix4(), _sheetR = new THREE.Matrix4();
 const _ikWas = new THREE.Vector3(); // last hand target, world space
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -303,6 +306,11 @@ export class HumanoidGLB {
   // ======================================================================= public API
   setMode(mode, opts = {}) {
     const SEAT = ['sit', 'sitCar', 'drive', 'ride'];
+    if (this._out && !this._out.up) {
+      // still turning on the car seat (_climbOut): he gets up when his feet are out of the door
+      if (['stand', 'idle', 'walk', 'run'].includes(mode)) { this.mode = mode; this._out.next = [mode, opts]; return; }
+      this._out = null;
+    }
     // rising from a seat: lean forward over the feet, push up, settle (a real stand-up, not a morph)
     if (SEAT.includes(this.mode) && !SEAT.includes(mode) && mode !== 'lie' && !opts.instant) this._rise = { t: 0, dur: 0.85, kind: 'up' };
     this.mode = mode;
@@ -315,7 +323,7 @@ export class HumanoidGLB {
     const target = pos.isVector3 ? pos.clone() : new THREE.Vector3(pos.x, pos.y ?? 0, pos.z);
     const run = !!opts.run;
     const gait = opts.gait || (run ? 'run' : 'walk');
-    const base = gait === 'sprint' ? 6.5 : run ? 3.2 : 1.25 * (1 - this.look.old * 0.35) * (1 - this.look.child * 0.1);
+    const base = gait === 'sprint' ? 6.5 : run ? 3.2 : (this.look.old > 0.4 ? 0.6 : this.look.posture === 'slouch' ? 0.75 : 1.08) * (1 - this.look.child * 0.1);
     return new Promise((resolve) => {
       this.walk = { target, speed: opts.speed ?? base, run, onArrive: opts.onArrive, faceAtEnd: opts.faceAtEnd, resolve, gait };
       this.setMode(this._walkMode(this.walk), { gait });
@@ -413,10 +421,40 @@ export class HumanoidGLB {
 
   detach(parent = engine.scene) {
     this.root.updateWorldMatrix(true, false);
+    // out of a car the game puts him beside the door at once: he is seen climbing out to there (_climbOut)
+    if (this._seated && this.anim.mode === 'sitCar' && !this.noThrottle && this._shownInTree()) this._out = { t: -1, dur: 1.35, up: false, next: null, p: this.root.getWorldPosition(new THREE.Vector3()), q: this.root.getWorldQuaternion(new THREE.Quaternion()) };
     parent.attach(this.root);
     _e.setFromQuaternion(this.root.quaternion, 'YXZ');
     this.root.rotation.set(0, _e.y, 0);
     this._seated = null;
+  }
+
+  /** the body eases from the car seat to where the root already stands, ducking under the roof, feet first */
+  _climbOut(dt) {
+    const O = this._out, r = this.root, I = this.inner, HOLD = 0.42;
+    const rise = () => {
+      O.up = true;
+      if (!O.next) return;
+      if (O.t >= 0) this._rise = { t: 0, dur: (O.dur - HOLD) * 1.1, kind: 'duck' };
+      this.anim.setMode(...O.next);
+    };
+    if (O.t < 0) {
+      r.updateWorldMatrix(true, false);
+      const d = _v.setFromMatrixPosition(r.matrixWorld).distanceTo(O.p);
+      if (d < 0.25 || d > 2.4 || this._seated) { rise(); this._out = null; return; }
+      O.t = 0;
+    }
+    O.t += dt;
+    if (!O.up && O.t > HOLD) rise();
+    I.rotation.y = Math.PI;
+    if (O.t >= O.dur) { this._out = null; I.position.x = I.position.z = 0; return; }
+    // on the seat: a turn to the door and a slide to its edge; then out and up
+    const a = smoothstep(0, HOLD * 1.2, O.t), b = smoothstep(HOLD * 0.8, O.dur, O.t), e = 0.25 * a + 0.75 * b;
+    r.getWorldQuaternion(_q);
+    const off = _v.copy(O.p).sub(_v2.setFromMatrixPosition(r.matrixWorld)).applyQuaternion(_q3.copy(_q).invert()).divideScalar(Math.max(0.01, r.scale.y));
+    I.position.x = off.x * (1 - e); I.position.z = off.z * (1 - e); I.position.y += off.y * (1 - smoothstep(0.1, 0.7, b));
+    const f = _v2.set(0, 0, -1).applyQuaternion(_q3.multiply(O.q)); // the way he sat, seen from the root now
+    I.rotation.y = Math.PI + Math.atan2(-f.x, -f.z) * (1 - a);
   }
 
   setTalking(talking, amplitude = 1) {
@@ -725,18 +763,25 @@ export class HumanoidGLB {
     this._posture(dt);
     this.actions.applyPose(dt);
     this.ghostLayer.applyPose(dt);
-    if (this.bodyLean) {
+    const life = (this.life ||= new Life(this));
+    life.pose(dt);
+    // a lurch given by the game; a passenger already thrown further by the car itself does not get both
+    if (this.bodyLean && !(!this.isPlayerBody && !this.noThrottle && Math.abs(life.pit.x) + Math.abs(life.rol.x) > (Math.abs(this.bodyLean.x) + Math.abs(this.bodyLean.y)) * 0.8)) {
       const I = this.t.index;
       this.rig.addEuler(I.spine_02, this.bodyLean.y * 0.5, 0, this.bodyLean.x * 0.5);
       this.rig.addEuler(I.spine_03, this.bodyLean.y * 0.6, 0, this.bodyLean.x * 0.6);
       this.rig.addEuler(I.Head, -this.bodyLean.y * 0.4, 0, -this.bodyLean.x * 0.5);
     }
-    this.inner.position.y = (this.ghostLayer.levitate + (this._yOffset || 0)) / Math.max(0.01, this.root.scale.y);
+    if (this._sole === undefined) this._sole = this.person?.recipe?.shells?.includes('shell_sandal') ? 0.009 : 0;
+    const up = (this._soleW = damp(this._soleW ?? 1, this._seated || this._seatMove ? 0 : 1, 6, dt)) * this._sole; // the feet stand on their soles
+    this.inner.position.y = (this.ghostLayer.levitate + (this._yOffset || 0)) / Math.max(0.01, this.root.scale.y) + up;
+    if (this._out) this._climbOut(dt);
     this.inner.updateMatrixWorld(true);
     this._rootInv.copy(this.inner.matrixWorld).invert();
     // ---- 3. look-at, IK
     this.actions.applyIK(dt);
     this._cigRestIK(dt);
+    life.ik();
     this._extraReqs(dt);
     this._look(dt);
     this._legIK(dt);
@@ -748,11 +793,11 @@ export class HumanoidGLB {
     this._updateMouth(dt);
     this._heldProps(dt);
     this._applyFingers(dt);
-    this._idleLife(dt);
     if (this.ghostLayer.v.stutter > 0.01) this._stutter(dt);
     this.inner.updateMatrixWorld(true);
     this.soft.update(dt);
     this._outputs();
+    if (this.noThrottle) (this._rootWas ||= new THREE.Matrix4()).copy(this.root.matrixWorld);
   }
 
   /** Ease every finger joint toward this frame's accumulated curl target (≈ 80 ms), then apply it. */
@@ -760,6 +805,13 @@ export class HumanoidGLB {
     const acc = this._fAcc || (this._fAcc = new Map());
     const cur = this._fCur || (this._fCur = new Map());
     const k = dt > 0 ? 1 - Math.exp(-dt / 0.08) : 1;
+    // hands nobody poses hang open and loose (closed on the handle of what they carry)
+    for (const s of ['L', 'R']) {
+      if (this._fingerSet?.[s]) continue;
+      let carry = false, own = false;
+      for (const n in this.held) if (this.held[n].side === s) { if (n === 'phone' || n === 'cigarette') own = true; else carry = true; }
+      if (!own) this._fingers(s, carry ? 'grip' : 'rest', carry ? 0.92 : 1);
+    }
     for (const [key, e] of acc) if (!cur.has(key)) cur.set(key, { i: e.i, axis: e.axis, a: 0 });
     for (const [key, c] of cur) {
       const target = acc.get(key)?.a ?? 0;
@@ -776,22 +828,6 @@ export class HumanoidGLB {
       G.live = false;
       if (G.w > 0.001) for (const e of G.set) this.rig.bones[e.i].quaternion.slerp(e.q, G.w);
      }
-    }
-  }
-
-  /**
-   * Idle life for NPCs left alone (not the player, not ghosts, nothing scripted): every 10-24 s a glance
-   * around (the lookAround action), on top of the breathing, weight shifts and saccades. Anything gameplay
-   * does (an action, a walk, a look target) pauses it.
-   */
-  _idleLife(dt) {
-    if (this.idleLife === false || this.noThrottle || this.isDouble || this.look?.ghost || dt <= 0) return;
-    if (this.walk || this.actions.list.length || this.lookS.target) { this._idleT = Math.max(this._idleT ?? 0, 4); return; }
-    if (!['stand', 'sit', 'sitCar', 'idle'].includes(this.mode)) return;
-    this._idleT = (this._idleT ?? 6 + Math.random() * 8) - dt;
-    if (this._idleT <= 0) {
-      this._idleT = 10 + Math.random() * 14;
-      this.play('lookAround');
     }
   }
 
@@ -889,6 +925,7 @@ export class HumanoidGLB {
   }
 
   _updateWalk(dt) {
+    if (this._out && this._out.t < this._out.dur * 0.75) return; // (still getting out)
     const w = this.walk;
     if (!w) return;
     const r = this.root;
@@ -936,7 +973,7 @@ export class HumanoidGLB {
       // footsteps from the locomotion phase
       const a = this.anim.acts.get(this.anim.clip);
       if (a && this.anim.moving > 0.5 && this.onFootstep) {
-        const ph = (a.time / a.getClip().duration) % 1;
+        const ph = ((a.time / a.getClip().duration) * (STRIDES[this.anim.clip] || 1)) % 1;
         const half = ph < 0.5 ? 0 : 1;
         if (this._lastHalf !== undefined && half !== this._lastHalf) this.onFootstep(half ? 'R' : 'L');
         this._lastHalf = half;
@@ -950,7 +987,7 @@ export class HumanoidGLB {
   _posture(dt) {
     const rig = this.rig, t = this.t, I = t.index, L = this.look;
     const tm = this.time;
-    const old = L.old, mode = this.anim.mode;
+    const mode = this.anim.mode, rec = /_Old$|_Tired$/.test(this.anim.clip) ? 0.35 : 1, old = L.old * rec; // (a recorded old or tired body stoops by itself)
     const seated = mode === 'sit' || mode === 'sitCar' || mode === 'drive' || mode === 'ride';
     // elderly stoop: rounded upper back, head forward and up to keep the gaze level
     if (old > 0) {
@@ -962,11 +999,12 @@ export class HumanoidGLB {
       for (const s of ['l', 'r']) rig.addEuler(I['clavicle_' + s], 0.06 * old, 0, 0);
     }
     if (L.child > 0) { rig.addEuler(I.Head, 0.04 * L.child, 0, 0); }
-    // the UAL idle stance is wide for everyday Thai passengers: bring the feet under the hips
-    if (mode === 'stand') {
-      const k = (1 - this.anim.moving) * (this.look.sex === 'f' ? 0.05 : 0.08);
-      rig.addEuler(I.thigh_l, 0, 0, -k); rig.addEuler(I.thigh_r, 0, 0, k);
-      rig.addEuler(I.foot_l, 0, 0, k); rig.addEuler(I.foot_r, 0, 0, -k);
+    // the arms hang beside a loose shirt, not inside it
+    if (this._armOut === undefined) this._armOut = this.person?.hipHalf ? clamp((0.75 * (this.person.hipHalf + 0.03 - t.Gp[I.upperarm_l].x)) / 0.48, 0, 0.22) : 0;
+    const ao = (this._armOutW = damp(this._armOutW || 0, seated || mode === 'lie' ? 0 : 1, 5, dt)) * this._armOut;
+    if (ao > 0.001) {
+      rig.addEuler(I.upperarm_l, 0, 0, ao); rig.addEuler(I.upperarm_r, 0, 0, -ao);
+      rig.addEuler(I.lowerarm_l, 0, 0, -ao * 0.5); rig.addEuler(I.lowerarm_r, 0, 0, ao * 0.5);
     }
     // breathing: chest rise, clavicles, subtle belly; faster when afraid
     const fear = this.faceS.expr.fear;
@@ -1000,8 +1038,8 @@ export class HumanoidGLB {
     const pst = L.posture;
     if (pst === 'slouch') {
       const sw = noise.noise2D(tm * 0.35, 9.1);
-      rig.addEuler(I.spine_02, 0.1, 0, 0); rig.addEuler(I.spine_03, 0.12, 0, sw * 0.05);
-      rig.addEuler(I.neck_01, 0.12, 0, 0); rig.addEuler(I.Head, -0.06, 0, sw * 0.08);
+      rig.addEuler(I.spine_02, 0.1 * rec, 0, 0); rig.addEuler(I.spine_03, 0.12 * rec, 0, sw * 0.05);
+      rig.addEuler(I.neck_01, 0.12 * rec, 0, 0); rig.addEuler(I.Head, -0.06, 0, sw * 0.08);
       rig.addEuler(I.clavicle_l, 0.08, 0, 0); rig.addEuler(I.clavicle_r, 0.08, 0, 0);
       if (!seated) rig.addEuler(I.pelvis, 0, 0, sw * 0.04);
     } else if (pst === 'upright') {
@@ -1164,6 +1202,7 @@ export class HumanoidGLB {
       if (L.sacT <= 0) { L.sacT = 0.4 + Math.random() * 2.2; L.sacY = (Math.random() - 0.5) * 0.35; L.sacP = (Math.random() - 0.5) * 0.18 - 0.03; }
       ty = L.sacY; tp = L.sacP;
     }
+    if (this.life) { ty = clamp(ty + this.life.eyeYaw, -0.6, 0.6); tp = clamp(tp + this.life.eyePitch, -0.5, 0.42); }
     if (this.ghostLayer.stare > 0) { ty *= 1 - this.ghostLayer.stare; tp *= 1 - this.ghostLayer.stare; }
     const st = Math.min(1, this.faceS.expr.held || 0);
     if (st > 0) { ty *= 1 - st; tp *= 1 - st; }
@@ -1219,20 +1258,30 @@ export class HumanoidGLB {
     this.req[side] = m;
   }
 
+  /** elbow hint of a hand held up in front of the eyes: hanging by the ribs, so the forearm comes up from below */
+  _lowElbow(sd) {
+    const I = this.t.index;
+    this.boneFrame(I.spine_03, _q);
+    return this.rig.worldPos(I[sd === 'L' ? 'upperarm_l' : 'upperarm_r'], new THREE.Vector3()).add(_v3.set(sd === 'L' ? 0.16 : -0.16, -0.8, 0.1).applyQuaternion(_q));
+  }
+
   /** where a hand takes the sheet held up to read (world): { pos, along, palm }, or null */
   _sheetEdge(sd) {
     const S = heldSheet, a = S[sd];
     if (!a || !S.root?.visible || !this.isMH) return null;
     S.root.updateWorldMatrix(true, false);
-    const pos = a.pos.clone().applyMatrix4(S.root.matrixWorld);
-    S.root.getWorldQuaternion(_fq1);
+    // the sheet was laid before the eyes at the end of the last frame: since then the car took the body along (28 cm a frame at 60 km/h)
+    const M = _sheetM.copy(S.root.matrixWorld);
+    if (this._rootWas && _v.setFromMatrixPosition(this._rootWas).distanceTo(_v2.setFromMatrixPosition(this.root.matrixWorld)) < 3) M.premultiply(_sheetR.copy(this.root.matrixWorld).multiply(_m.copy(this._rootWas).invert()));
+    const pos = a.pos.clone().applyMatrix4(M);
+    M.decompose(_v, _fq1, _v2);
     if (a.pinch) {
       // a banknote between thumb and index: the whole hand is turned so that the pads lie flat on both of its faces
       const G = (this._pinchS || (this._pinchS = {}))[sd] || (this._pinchS[sd] = { ...solvePinchGrip(this.t, sd), w: 0 }), m = sd === 'L' ? 1 : -1;
       const n = a.normal.clone().applyQuaternion(_fq1).normalize(), d = a.along.clone().applyQuaternion(_fq1), sub = (v, k) => v.addScaledVector(k, -v.dot(k)).normalize();
       sub(d, n);
       const rot = new THREE.Matrix4().makeBasis(d, n, new THREE.Vector3().crossVectors(d, n)).multiply(new THREE.Matrix4().makeBasis(G.d, G.n, new THREE.Vector3().crossVectors(G.d, G.n)).transpose());
-      return { pos: pos.sub(G.C.clone().multiplyScalar(this.scale).applyMatrix4(rot)), along: new THREE.Vector3(m, 0, 0).applyMatrix4(rot), palm: new THREE.Vector3(0, -1, 0).applyMatrix4(rot), fingers: 'note' };
+      return { pos: pos.sub(G.C.clone().multiplyScalar(this.scale).applyMatrix4(rot)), along: new THREE.Vector3(m, 0, 0).applyMatrix4(rot), palm: new THREE.Vector3(0, -1, 0).applyMatrix4(rot), fingers: 'note', pole: this._lowElbow(sd) };
     }
     const palm = new THREE.Vector3(0, 0, 1).applyQuaternion(_fq1), along = a.along.clone().applyQuaternion(_fq1);
     return { pos, along, palm };
@@ -1280,7 +1329,9 @@ export class HumanoidGLB {
   _footLock(dt) {
     const FL = this._fl || (this._fl = { w: 0, L: { has: false, p: new THREE.Vector3(), yaw: 0, step: 0, s0: new THREE.Vector3() }, R: { has: false, p: new THREE.Vector3(), yaw: 0, step: 0, s0: new THREE.Vector3() } });
     const gv = this.ghostLayer.v;
-    const on = (this.mode === 'stand' || this.mode === 'idle') && !this.walk && this._lod === 'hi' && !this._seatMove && !this.req.FL && !this.req.FR &&
+    const sat = this.mode === 'sit' || this.mode === 'sitCar';
+    this._satT = sat && !this._seatMove ? (this._satT || 0) + dt : 0;
+    const on = (this.mode === 'stand' || this.mode === 'idle' || (sat && this._satT > 1.5)) && !this.walk && this._lod === 'hi' && !this._seatMove && !this.req.FL && !this.req.FR &&
       !this.ik.foot.L.target && !this.ik.foot.R.target && gv.levitate < 0.01 && !(gv.glide > 0.5) && !this.isPlayerBody && this.footLock !== false;
     FL.w = damp(FL.w, on ? 1 - this.anim.moving : 0, on ? 4 : 12, dt);
     if (FL.w < 0.01) { FL.L.has = FL.R.has = false; return; }
@@ -1321,9 +1372,31 @@ export class HumanoidGLB {
     }
   }
 
+  /** a long sarong or gown lets no heel fly up behind: the feet pass low, a hand's width over the ground */
+  _hemStep(dt) {
+    if (this._longHem === undefined) this._longHem = !!this.person?.recipe?.shells?.some((k) => /^gar_(sarong|gown|robe)$/.test(k));
+    if (!this._longHem) return;
+    const on = this.walk && this.ghostLayer.levitate < 0.02 && !(this.ghostLayer.v.crawl > 0.01);
+    const w = (this._hemW = damp(this._hemW || 0, on ? 1 : 0, 8, dt));
+    if (w < 0.01) return;
+    const rig = this.rig, I = this.t.index, y0 = _v2.setFromMatrixPosition(this.inner.matrixWorld).y;
+    for (const s of ['L', 'R']) {
+      if (this.req['F' + s]) continue;
+      const k = s === 'L' ? 'l' : 'r', a = I['foot_' + k], b = I['ball_' + k] ?? I['toe_' + k] ?? I['toes_' + k], q = ((this._hemReq ||= {})[s] ||= { pos: new THREE.Vector3(), footFwd: new THREE.Vector3(), w: 0 });
+      rig.worldPos(a, q.pos);
+      const rest = this.t.Gp[a].y * this.scale, h = q.pos.y - y0 - rest;
+      if (h < 0.02) continue;
+      if (b !== undefined) { rig.worldPos(b, q.footFwd).sub(q.pos); const d = this.t.Gp[b].y * this.scale - rest; q.footFwd.y = (q.footFwd.y - d) * 0.35; q.footFwd.normalize(); } else q.footFwd = null;
+      q.pos.y = y0 + rest + 0.02 + (h - 0.02) * 0.3;
+      q.w = w * smoothstep(0.02, 0.05, h);
+      this.req['F' + s] = q;
+    }
+  }
+
   _legIK(dt) {
     const rig = this.rig;
     this._footLock(dt);
+    this._hemStep(dt);
     for (const s of ['L', 'R']) {
       const slot = this.ik.foot[s];
       const req = this.req['F' + s];
@@ -1557,7 +1630,14 @@ export class HumanoidGLB {
     switch (preset) {
       case 'grip': for (const f of F) curl(f, 1.05, 1.25, 0.8); thumb(0.5, 0.4, 0.4); break;
       case 'point': curl('index', -0.05, -0.05, 0); for (const f of F.slice(1)) curl(f, 1.3, 1.4, 0.9); thumb(0.4, 0.5, 0.4); break;
-      case 'flat': case 'wai': for (const f of F) curl(f, -0.15, -0.15, -0.1); thumb(-0.1, -0.1, 0); break;
+      // an idle hand: every finger a little more bent than the one before it, never quite still
+      case 'rest': case 'press': {
+        const L = this.life, c = preset === 'press' ? 0.25 : 1 + 2.2 * (L?.fist(s) || 0), tm = this.time * 0.23 + (L?.fseed || 0) + (s === 'L' ? 40 : 0);
+        F.forEach((f, i) => { const n = c * (1 + 0.16 * noise.noise2D(tm, i * 3.7)); curl(f, (0.2 + 0.08 * i) * n, (0.36 + 0.06 * i) * n, (0.2 + 0.03 * i) * n); });
+        thumb(0.22 * c, 0.16 * c, 0.12 * c);
+        break;
+      }
+      case 'flat': case 'wai': for (const f of F) curl(f, 0.02, 0.03, 0.02); thumb(preset === 'wai' ? 0.12 : 0, 0, 0); break;
       // cigarette between index and middle: those two relaxed and nearly straight, ring and pinky softly
       // curled, the thumb loose
       case 'cig': curl('index', 0.22, 0.28, 0.14); curl('middle', 0.26, 0.3, 0.14); curl('ring', 0.6, 0.65, 0.4); curl('pinky', 0.7, 0.62, 0.38); thumb(0.25, 0.2, 0.12); break;
@@ -1567,7 +1647,7 @@ export class HumanoidGLB {
         thumb(0.2, 0.2, 0.1);
         break;
       }
-      case 'spread': for (const f of F) curl(f, -0.3, -0.2, -0.1); break;
+      case 'spread': for (const f of F) curl(f, -0.12, 0.05, 0.05); break;
       case 'claw': for (const f of F) curl(f, 0.3, 0.9, 1.0); thumb(0.3, 0.5, 0.6); break;
       case 'phone': for (const f of F) curl(f, 0.85, 0.75, 0.35); thumb(0.35, 0.15, 0.05); break;
       case 'sheet': {
@@ -1578,6 +1658,8 @@ export class HumanoidGLB {
         break;
       }
       case 'note': if (this._pinchS?.[s]) Object.assign(this._pinchS[s], { w, live: true }); break;
+      // a spoon lies on the middle finger, held there by the thumb and the index
+      case 'spoon': curl('index', 0.72, 0.62, 0.3); curl('middle', 0.86, 0.78, 0.42); curl('ring', 1.0, 0.95, 0.5); curl('pinky', 1.05, 0.95, 0.5); thumb(0.62, 0.32, 0.26); break;
       case 'pinch': curl('index', 0.6, 0.6, 0.4); for (const f of F.slice(1)) curl(f, 0.9, 1.0, 0.7); thumb(0.5, 0.3, 0.3); break;
       default: break;
     }

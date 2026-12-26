@@ -302,20 +302,23 @@ function enforceGap(fp, px, P, N, minGap) {
 }
 const CLOTH_GAP = 0.004;
 /** height of the waistband all around (24 directions) of the fitted bottom garment, or null */
-function beltOf(keys, P) {
+function beltOf(keys, P, N) {
   const key = (keys || []).find((k) => BOTTOMS.test(k)), px = key && proxyData(key);
   if (!px) return null;
-  const fp = fitProxy(px, P), y = new Float32Array(24).fill(-1);
-  let top = -1;
-  const box = [9, -9, 9, -9];
-  for (let i = 0; i < px.nv; i++) top = Math.max(top, fp[i * 3 + 1]);
-  for (let i = 0; i < px.nv; i++) if (fp[i * 3 + 1] > top - 0.05) for (let j = 0; j < 3; j += 2) { box[j] = Math.min(box[j], fp[i * 3 + j]); box[j + 1] = Math.max(box[j + 1], fp[i * 3 + j]); }
-  const cx = (box[0] + box[1]) / 2, cz = (box[2] + box[3]) / 2;
-  const at = (x, z) => ((Math.round((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * 24) % 24) + 24) % 24;
-  for (let i = 0; i < px.nv; i++) { const a = at(fp[i * 3], fp[i * 3 + 2]); y[a] = Math.max(y[a], fp[i * 3 + 1]); }
-  for (let a = 0; a < 24; a++) if (y[a] < top - 0.12) y[a] = Math.max(y[(a + 1) % 24], y[(a + 23) % 24]);
-  const top24 = y.map((v, a) => Math.max(v, Math.min(y[(a + 1) % 24], y[(a + 23) % 24]) - 0.004)); // a direction without a rim point of its own
-  return (x, z) => top24[at(x, z)];
+  const fp = fitGarment(key, P, N), n = 36;
+  const measure = () => {
+    const y = new Float32Array(n).fill(-1), box = [9, -9, 9, -9];
+    let top = -1;
+    for (let i = 0; i < px.nv; i++) top = Math.max(top, fp[i * 3 + 1]);
+    for (let i = 0; i < px.nv; i++) if (fp[i * 3 + 1] > top - 0.05) for (let j = 0; j < 3; j += 2) { box[j] = Math.min(box[j], fp[i * 3 + j]); box[j + 1] = Math.max(box[j + 1], fp[i * 3 + j]); }
+    const cx = (box[0] + box[1]) / 2, cz = (box[2] + box[3]) / 2, at = (x, z) => (Math.atan2(x - cx, z - cz) / (2 * Math.PI) + 1) * n;
+    for (let i = 0; i < px.nv; i++) { const a = Math.round(at(fp[i * 3], fp[i * 3 + 2])) % n; y[a] = Math.max(y[a], fp[i * 3 + 1]); }
+    for (let q = 0; q < 3; q++) for (let a = 0; a < n; a++) if (y[a] < top - 0.13) y[a] = Math.max(y[(a + 1) % n], y[(a + n - 1) % n]); // a direction without a rim point of its own
+    return (x, z) => { const a = at(x, z), b = Math.floor(a), f = a - b; return y[b % n] * (1 - f) + y[(b + 1) % n] * f; };
+  };
+  // measured again on the tightened band: loose, it stands off, and is seen from the axis at other angles than the shirt
+  tighten(fp, px, P, N, measure());
+  return Object.assign(measure(), { key, fp });
 }
 /** hair is lit as one volume: the cards' own normals only add a little life */
 function hairNormals(fp, nn, P) {
@@ -335,7 +338,9 @@ function coveredBottom(fp, px, under) {
   for (let i = 0; i < px.nv; i++) {
     if (Math.hypot(fp[i * 3] - under.cx, fp[i * 3 + 2] - under.cz) < 0.08) { if (fp[i * 3 + 1] > mid + 0.03) drop[i] = 1; continue; } // the crotch has no direction
     const a = Math.round((Math.atan2(fp[i * 3] - under.cx, fp[i * 3 + 2] - under.cz) / (2 * Math.PI) + 1) * LA) % LA;
-    if (fp[i * 3 + 1] > Math.max(under.hem[a], under.hem[(a + 1) % LA], under.hem[(a + LA - 1) % LA]) + 0.03) drop[i] = 1;
+    let h = under.hem[a];
+    for (const q of [1, 2]) h = Math.max(h, under.hem[(a + q) % LA], under.hem[(a + LA - q) % LA]);
+    if (fp[i * 3 + 1] > h + 0.03) drop[i] = 1;
   }
   return drop;
 }
@@ -346,13 +351,38 @@ function underOf(keys, P, N) {
   enforceGap(fp, px, P, N, 0.002);
   return { fp, px, key };
 }
+/** the band of trousers worn with a belt: the last hand's width sits on the body, it does not stand off behind */
+function tighten(fp, px, P, N, belt) {
+  for (let i = 0; i < px.nv; i++) {
+    const down = belt(fp[i * 3], fp[i * 3 + 2]) - fp[i * 3 + 1], w = 1 - sstep(0.03, 0.085, down);
+    if (w <= 0) continue;
+    let q = 0, l = 0;
+    for (let j = 0; j < 3; j++) {
+      _tk[j] = _tn[j] = 0;
+      for (let k = 0; k < 3; k++) { const v = px.bi[i * 3 + k] * 3 + j; _tk[j] += P[v] * px.bwd[i * 3 + k]; _tn[j] += N[v] * px.bwd[i * 3 + k]; }
+    }
+    l = Math.hypot(_tn[0], _tn[2]) || 1;
+    q = ((fp[i * 3] - _tk[0]) * _tn[0] + (fp[i * 3 + 2] - _tk[2]) * _tn[2]) / l - 0.009; // how far it stands off, level
+    if (q > 0) { fp[i * 3] -= (_tn[0] / l) * q * w; fp[i * 3 + 2] -= (_tn[2] / l) * q * w; }
+  }
+}
 /** a tucked top goes in under the waistband: hugs the skin there; what is further down is dropped */
 function tuckTop(fp, px, P, N, belt) {
   const drop = new Float32Array(px.nv);
+  // the tail is long enough to stay in when he bends: where it ends too high it is drawn down below the band
+  const hem = new Float32Array(LA).fill(9), bin = (i) => Math.round((Math.atan2(fp[i * 3], fp[i * 3 + 2]) / (2 * Math.PI) + 1) * LA) % LA;
+  for (let i = 0; i < px.nv; i++) if (Math.abs(fp[i * 3]) < 0.24) { const a = bin(i); hem[a] = Math.min(hem[a], fp[i * 3 + 1] - belt(fp[i * 3], fp[i * 3 + 2])); }
+  const low = hem.slice();
+  for (let q = 0; q < 2; q++) for (let a = 0, o = low.slice(); a < LA; a++) low[a] = Math.max(o[a], o[(a + 1) % LA], o[(a + LA - 1) % LA]);
+  for (let i = 0; i < px.nv; i++) {
+    if (Math.abs(fp[i * 3]) > 0.24) continue;
+    const h = low[bin(i)], need = h + 0.045, y = fp[i * 3 + 1] - belt(fp[i * 3], fp[i * 3 + 2]) - h;
+    if (h < 5 && need > 0) fp[i * 3 + 1] -= need * (1 - sstep(0.02, 0.16, y));
+  }
   for (let i = 0; i < px.nv; i++) {
     if (Math.abs(fp[i * 3]) > 0.3) continue;
     const under = belt(fp[i * 3], fp[i * 3 + 2]) - fp[i * 3 + 1];
-    if (under > 0.024) drop[i] = 0.67; // only what is wholly below the band goes (keepTri3)
+    if (under > 0.035) drop[i] = 0.67; // only what is wholly below the band goes (keepTri3)
     const k = Math.min(1, Math.max(0, (under + 0.03) / 0.03));
     if (k <= 0) continue;
     for (let j = 0; j < 3; j++) {
@@ -419,13 +449,55 @@ function fitGarment(key, P, N) {
       const y = (fp[i * 3 + 1] - cy) / 0.11, k = 0.95 * Math.exp(-y * y * y * y) * sstep(0.02, 0.07, fp[i * 3 + 2]) * (1 - sstep(0.13, 0.17, Math.abs(fp[i * 3])));
       for (let j = 0; j < 3; j++) fp[i * 3 + j] += (free[i * 3 + j] - fp[i * 3 + j]) * k;
     }
+    hangFront(fp, px, cy);
     return fp;
   }
-  const gap = /tank|trousers|shorts/.test(key) ? 0.002 : 0.0045;
+  const gap = /trousers|shorts/.test(key) ? 0.002 : /tank/.test(key) ? 0.0035 : 0.0045;
   enforceGap(fp, px, P, N, gap);
   evenOut(fp, px, 3);
   enforceGap(fp, px, P, N, gap * 0.6);
   return fp;
+}
+/**
+ * The front of a loose shirt: taut from the shoulders to the chest, across the hollow between the breasts, and from the
+ * chest straight down (it leans in a little on its way to the hem). A height field of the front (depth over x and y).
+ */
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+function hangFront(fp, px, cy) {
+  const NX = 27, NY = 30, W = 0.17, y0 = cy + 0.17, DY = 0.018, Z = new Float32Array(NX * NY).fill(-9), n = px.nv;
+  const gx = (x) => ((x + W) / (2 * W)) * (NX - 1), gy = (y) => (y0 - y) / DY;
+  for (let i = 0; i < n; i++) {
+    const x = gx(fp[i * 3]), y = gy(fp[i * 3 + 1]), z = fp[i * 3 + 2];
+    if (z < 0.02) continue;
+    for (const a of [Math.floor(x), Math.ceil(x)]) for (const b of [Math.floor(y), Math.ceil(y)]) if (a >= 0 && a < NX && b >= 0 && b < NY) Z[b * NX + a] = Math.max(Z[b * NX + a], z);
+  }
+  // upper convex envelope of a line of samples (straight cloth between the points that carry it)
+  const hull = (m, at, set) => {
+    const h = [];
+    for (let i = 0; i < m; i++) {
+      const z = at(i);
+      if (z < -5) continue;
+      while (h.length > 1) { const [i1, z1] = h[h.length - 1], [i0, z2] = h[h.length - 2]; if ((z1 - z2) * (i - i0) <= (z - z2) * (i1 - i0)) h.pop(); else break; }
+      h.push([i, z]);
+    }
+    for (let k = 1; k < h.length; k++) for (let i = h[k - 1][0]; i <= h[k][0]; i++) set(i, h[k - 1][1] + ((h[k][1] - h[k - 1][1]) * (i - h[k - 1][0])) / (h[k][0] - h[k - 1][0]));
+  };
+  const chest = Math.round(gy(cy - 0.09)); // rows down to under the breasts
+  for (let b = 0; b <= chest; b++) hull(NX, (a) => Z[b * NX + a], (a, z) => { Z[b * NX + a] = z; });
+  for (let a = 0; a < NX; a++) {
+    hull(chest + 1, (b) => Z[b * NX + a], (b, z) => { Z[b * NX + a] = z; });
+    for (let b = 1; b < NY; b++) Z[b * NX + a] = Math.max(Z[b * NX + a], Z[(b - 1) * NX + a] - (b > chest - 5 ? 0.0021 : 9));
+  }
+  for (let q = 0; q < 3; q++) { const o = Z.slice(); for (let b = 0; b < NY; b++) for (let a = 0; a < NX; a++) { let t = 0, w = 0; for (const [da, db, k] of [[0, 0, 2], [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1]]) { const v = a + da >= 0 && a + da < NX && b + db >= 0 && b + db < NY ? o[(b + db) * NX + a + da] : -9; if (v > -5) { t += v * k; w += k; } } if (w) Z[b * NX + a] = t / w; } }
+  for (let i = 0; i < n; i++) {
+    const x = clamp(gx(fp[i * 3]), 0, NX - 1.001), y = gy(fp[i * 3 + 1]), z = fp[i * 3 + 2], a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b;
+    if (z < 0.02 || b < 0 || b >= NY - 1) continue;
+    const q = [Z[b * NX + a], Z[b * NX + a + 1], Z[(b + 1) * NX + a], Z[(b + 1) * NX + a + 1]];
+    if (Math.min(...q) < -5) continue;
+    const want = (q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[2] * (1 - u) + q[3] * u) * v;
+    const k = (1 - sstep(0.105, 0.155, Math.abs(fp[i * 3]))) * sstep(0, 3, y) * sstep(0.02, 0.07, z);
+    if (want > z) fp[i * 3 + 2] += Math.min(0.09, want - z) * k;
+  }
 }
 /** like enforceGap, but the cloth around a point that has to come out comes out with it */
 function lift(fp, px, P, N, gap) {
@@ -451,6 +523,46 @@ function evenOut(fp, px, times) {
   }
   for (let i = 0; i < n * 3; i++) fp[i] = rest[i] + mv[i];
 }
+/** the cut shirts are frayed at the side slits: every point of the open edge down there comes to one clean line, the cloth above follows */
+function evenHem(fp, px, cx, cz, top) {
+  const w = px.weld, T = px.trisA, n = px.nv, wrap = (a) => ((a % LA) + LA) % LA, bin = (i) => (Math.atan2(fp[i * 3] - cx, fp[i * 3 + 2] - cz) / (2 * Math.PI) + 1) * LA;
+  if (!px.rim) {
+    const seen = new Set(); // one vertex stands for each place
+    px.one = Uint8Array.from({ length: n }, (_, i) => (seen.has(w[i]) ? 0 : (seen.add(w[i]), 1)));
+    const E = new Set(), rim = (px.rim = new Uint8Array(n));
+    for (let t = 0; t < T.length; t += 3) for (let k = 0; k < 3; k++) E.add(w[T[t + k]] * 65536 + w[T[t + ((k + 1) % 3)]]);
+    for (const e of E) { const a = Math.floor(e / 65536), b = e % 65536; if (!E.has(b * 65536 + a)) rim[a] = rim[b] = 1; }
+  }
+  const low = (i) => px.one[i] && Math.abs(fp[i * 3]) < 0.24 && fp[i * 3 + 1] < top + 0.03 && Math.hypot(fp[i * 3] - cx, fp[i * 3 + 2] - cz) > 0.06;
+  const hem = new Float32Array(LA).fill(9), side = (a) => Math.abs(Math.sin((a / LA) * 2 * Math.PI)); // 0 front and back .. 1 at the sides
+  for (let i = 0; i < n; i++) if (px.rim[w[i]] && low(i)) { const a = wrap(Math.round(bin(i))); hem[a] = Math.min(hem[a], fp[i * 3 + 1]); }
+  // front and back as cut, the sides span from one to the other
+  const S = 0.62, line = hem.slice();
+  for (let a = 0; a < LA; a++) if (hem[a] > 8 && side(a) <= S) line[a] = Math.min(hem[wrap(a - 1)], hem[wrap(a + 1)]);
+  for (let a = 0; a < LA; a++) {
+    if (side(a) <= S) continue;
+    let p = 1, q = 1;
+    while (side(wrap(a - p)) > S) p++;
+    while (side(wrap(a + q)) > S) q++;
+    const u = p / (p + q);
+    line[a] = line[wrap(a - p)] * (1 - u) + line[wrap(a + q)] * u;
+  }
+  for (let q = 0; q < 3; q++) { const o = line.slice(); for (let a = 0; a < LA; a++) line[a] = (o[wrap(a - 1)] + 2 * o[a] + o[wrap(a + 1)]) / 4; }
+  if (line.some((y) => y > 5)) return;
+  const dy = new Float32Array(n), fix = new Uint8Array(n), sum = new Float32Array(n), cnt = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!px.rim[w[i]] || !low(i)) continue;
+    const a = bin(i), a0 = Math.floor(a), f = a - a0, y = line[wrap(a0)] * (1 - f) + line[wrap(a0 + 1)] * f, up = fp[i * 3 + 1] - y;
+    const reach = 0.022 + 0.14 * sstep(0.35, 0.75, side(a)); // (the button front has an open edge too)
+    if (up < reach) { dy[w[i]] = -up; fix[w[i]] = 1; }
+  }
+  for (let q = 0; q < 14; q++) {
+    sum.fill(0); cnt.fill(0);
+    for (let t = 0; t < T.length; t += 3) for (let k = 0; k < 3; k++) { const a = w[T[t + k]], b = w[T[t + ((k + 1) % 3)]], c = w[T[t + ((k + 2) % 3)]]; sum[a] += dy[b] + dy[c]; cnt[a] += 2; }
+    for (let i = 0; i < n; i++) if (!fix[i] && cnt[i]) dy[i] = (sum[i] / cnt[i]) * 0.97;
+  }
+  for (let i = 0; i < n; i++) if (Math.abs(fp[i * 3]) < 0.24) fp[i * 3 + 1] += dy[w[i]];
+}
 /** a loose top hangs OVER the trousers or the sarong: around the hips its radius clears the widest cloth beneath */
 const LA = 40, LY = 0.02;
 function layerOver(fp, px, under) {
@@ -468,6 +580,8 @@ function layerOver(fp, px, under) {
       const x = B[i * 3] - cx, z = B[i * 3 + 2] - cz, r = Math.hypot(x, z), a = (Math.atan2(x, z) / (2 * Math.PI) + 1) * LA, y = (top - B[i * 3 + 1]) / LY;
       for (const da of [0, 1]) for (const dy of [0, 1]) { const ky = Math.floor(y) + dy, k = ky * LA + ((Math.floor(a) + da) % LA); if (ky >= 0 && ky < NY) if (r > R0[k]) { R0[k] = r; W0[k] = i; } }
     }
+    // the waistband dips at the back: above it the cloth comes off the band in a slope
+    for (let y = NY - 2; y >= 0; y--) for (let a = 0; a < LA; a++) if (!R0[y * LA + a]) { R0[y * LA + a] = Math.max(0, R0[(y + 1) * LA + a] - 0.007); W0[y * LA + a] = W0[(y + 1) * LA + a]; }
     // the cloth spans small hollows: a wide smooth outline, never below the real one
     for (let y = 0; y < NY; y++) for (let a = 0; a < LA; a++) {
       let s = 0;
@@ -493,7 +607,7 @@ function layerOver(fp, px, under) {
     const yy = Math.max(0, y - 0.045 / LY), y0 = Math.min(NY - 1, Math.floor(yy)), y1 = Math.min(NY - 1, y0 + 1), fy = Math.min(1, yy - y0);
     const row = (q) => R[q * LA + (a0 % LA)] * (1 - fa) + R[q * LA + ((a0 + 1) % LA)] * fa;
     const want = row(y0) * (1 - fy) + row(y1) * fy + gap * Math.min(1, 0.5 + y * 0.2);
-    if (r < want && r > 0.055) { const k = 1 + (want / r - 1) * Math.min(1, y / 1.5); fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; }
+    if (r < want && r > 0.055) { const k = 1 + (want / r - 1) * sstep(0, z < 0 ? 4.5 : 1.8, y); fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; }
     else if (r > want + 0.01 && Math.abs(x) < 0.24) { const k = 1 + ((want + 0.01 + (r - want - 0.01) * 0.3) / r - 1) * Math.min(1, y / 3); fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; } // and does not stand off like a shelf
     // and it moves with the cloth beneath, blended in over the first centimetres below the waistband
     const m = Math.min(1, y / 4) * 0.95, w0 = under.WS[y0 * LA + (a0 % LA)], w1 = under.WS[y0 * LA + ((a0 + 1) % LA)];
@@ -523,6 +637,7 @@ function layerOver(fp, px, under) {
     if (r < want) { const k = 1 + (want / r - 1) * w * w * (3 - 2 * w) * 0.92; fp[i * 3] = cx + x * k; fp[i * 3 + 2] = cz + z * k; }
   }
   under.si = si; under.sw = sw;
+  evenHem(fp, px, cx, cz, top);
   // where its hem hangs, all around: what the bottom garment has above that is never seen
   const hem = (under.hem = new Float32Array(LA).fill(9));
   for (let i = 0; i < px.nv; i++) {
@@ -533,6 +648,23 @@ function layerOver(fp, px, under) {
   return drop;
 }
 const _tk = [0, 0, 0], _tn = [0, 0, 0];
+/** body points a garment lies on, a few rows in from its openings: skin there only ever shows by coming through the cloth */
+function wornOver(px, d) {
+  if (px.cover) return px.cover;
+  const n = d.nb, bt = d.body.base;
+  if (!d.ring) {
+    const at = Array.from({ length: n }, () => new Set());
+    for (let t = 0; t < bt.length; t += 3) for (let k = 0; k < 3; k++) at[bt[t + k]].add(bt[t + ((k + 1) % 3)]).add(bt[t + ((k + 2) % 3)]);
+    d.ring = at.map((s) => [...s]);
+  }
+  let c = new Uint8Array(n);
+  for (let i = 0; i < px.nv * 3; i++) if (px.bwd[i] > 0.05) c[px.bi[i]] = 1;
+  const pass = (v, f) => { const o = c.slice(); for (let i = 0; i < n; i++) if (c[i] !== v && d.ring[i].some((j) => c[j] === v) && (!f || f(i))) o[i] = v; c = o; };
+  for (let q = 0; q < 3; q++) pass(1);
+  for (let q = 0; q < 5; q++) pass(0);
+  for (let q = 0; q < 3; q++) pass(0, (i) => Math.abs(d.b0[i * 3]) > 0.17); // one looks further into a sleeve
+  return (px.cover = c);
+}
 const keepTri3 = (drop, a, b, c) => !drop || drop[a] + drop[b] + drop[c] < 2;
 const isShell = (key) => /^shell_/.test(key || '');
 /** weights stored in 255 steps add up to 254 .. 256: that is 5 mm at the height of the chest, and frayed every hem */
@@ -678,13 +810,17 @@ export function buildPerson(recipe) {
   // ---- parts to merge
   const parts = [];
   const hide = new Set();
+  let lm0 = 0;
+  for (let i = 1; i < P.length; i += 3) lm0 = Math.max(lm0, P[i]);
   const under = recipe.tucked ? null : underOf(recipe.shells, P, baseN), topKey = under && (recipe.shells || []).find((k) => isGarment(k) && !proxyData(k)?.bottom);
   const over = topKey ? fitGarment(topKey, P, baseN) : null, overDrop = over ? layerOver(over, proxyData(topKey), under) : null;
   for (const key of recipe.shells || []) {
     const px = proxyData(key);
     if (!px) continue;
     parts.push({ key, px, part: px.part });
-    if (px.hideA) for (const t of px.hideA) hide.add(t);
+    // (a shin under a long hem stays whole up to the knee: the heel comes out behind at each step)
+    if (px.hideA) for (const t of px.hideA) if (!/sarong|gown|robe/.test(key) || P[d.body.base[t * 3] * 3 + 1] > lm0 * 0.27) hide.add(t);
+    if (isGarment(key) && !/sarong|skirt|gown|sabai|robe/.test(key)) { const c = wornOver(px, d), bt = d.body.base; for (let t = 0; t < bt.length / 3; t++) if (c[bt[t * 3]] && c[bt[t * 3 + 1]] && c[bt[t * 3 + 2]]) hide.add(t); }
   }
   const headParts = [];
   if (recipe.hair && proxyData('hair_' + recipe.hair)) headParts.push({ key: 'hair_' + recipe.hair, px: proxyData('hair_' + recipe.hair), part: PART.hair });
@@ -707,9 +843,10 @@ export function buildPerson(recipe) {
     const at = (i) => { const v = B.rv[B.tris[i]] * 3; return P[v + 1] < y1 - 0.03 && P[v + 1] > y0 * 0.3 && Math.abs(P[v]) < 0.24; };
     for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
   }
+  const belt = recipe.tucked ? beltOf(recipe.shells, P, baseN) : null;
   // nor any round the waist of a tucked top, which covers it above the band as the band does below
-  if (recipe.tucked && (recipe.shells || []).some((k) => isGarment(k) && !proxyData(k)?.bottom)) {
-    const b = beltOf(recipe.shells, P), at = (i) => { const v = B.rv[B.tris[i]] * 3; return Math.abs(P[v + 1] - b(P[v], P[v + 2])) < 0.05 && Math.abs(P[v]) < 0.22; };
+  if (belt && (recipe.shells || []).some((k) => isGarment(k) && !proxyData(k)?.bottom)) {
+    const at = (i) => { const v = B.rv[B.tris[i]] * 3; const h = P[v + 1] - belt(P[v], P[v + 2]); return h < 0.11 && h > -0.17 && Math.abs(P[v]) < 0.22; }; // (a hand's width: the drawn triangles are large)
     for (let t = 0; t < ntri; t++) if (at(t * 3) && at(t * 3 + 1) && at(t * 3 + 2)) hide.add(t);
   }
   // no skin where the trousers were cut away under the shirt
@@ -791,11 +928,10 @@ export function buildPerson(recipe) {
   const eyeFit = (() => { const px = proxyData('eyes'); return px ? { px, p: fitProxy(px, P) } : null; })();
   let mouthStart = -1;
   const shellFirst = base;
-  const belt = recipe.tucked ? beltOf(recipe.shells, P) : null;
   for (const pt of parts) {
     const px = pt.px;
     if (pt.mouth && mouthStart < 0) mouthStart = index.length;
-    const fp = pt.key === topKey ? over : isGarment(pt.key) ? fitGarment(pt.key, P, baseN) : pt.part === PART.hair ? fitHair(px, P, baseN) : fitProxy(px, P);
+    const fp = pt.key === topKey ? over : belt?.key === pt.key ? belt.fp : isGarment(pt.key) ? fitGarment(pt.key, P, baseN) : pt.part === PART.hair ? fitHair(px, P, baseN) : fitProxy(px, P);
     if (isShell(pt.key)) enforceGap(fp, px, P, baseN, CLOTH_GAP);
     let drop = belt && isGarment(pt.key) && !px.bottom ? tuckTop(fp, px, P, baseN, belt) : null;
     if (pt.key === topKey) drop = overDrop;
@@ -951,7 +1087,9 @@ export function buildPerson(recipe) {
   const L = MH.meta.landmarks;
   const lm = {};
   for (const [k, v] of Object.entries(L)) lm[k] = new THREE.Vector3(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
-  const person = { key: recipe.key, recipe, P, J, geo, eyeGeo, eyeCenters, eyeRadius, morphTex, lm, hems, refs: 1, lo: null, bodyGeo: null, noMouth: null };
+  let hipHalf = 0; // how far a loose top stands out at the hips
+  if (over) for (let i = 0; i < over.length; i += 3) if (Math.abs(over[i]) < 0.26 && over[i + 1] < under.top + 0.12) hipHalf = Math.max(hipHalf, Math.abs(over[i]));
+  const person = { hipHalf, key: recipe.key, recipe, P, J, geo, eyeGeo, eyeCenters, eyeRadius, morphTex, lm, hems, refs: 1, lo: null, bodyGeo: null, noMouth: null };
   personCache.set(recipe.key, person);
   return person;
 }

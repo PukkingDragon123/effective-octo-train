@@ -164,7 +164,7 @@ export class Hand {
     const sway = Math.sin(t * 1.6) * 0.0022;
     this._left = this.k > 0.12;
     const seat = g.actions?.inTaxi ? 1 : 0;
-    this._pose(W, 0.2 + 0.1 * a, -0.34 + 0.225 * a - 0.045 * low + 0.02 * seat + sway, -0.035 * a, -1.1 + 0.72 * a - 0.18 * low, 0.04, 0.03);
+    this._pose(W, 0.22 + 0.15 * a, -0.38 + 0.225 * a - 0.035 * low + 0.02 * seat + sway, -0.04 * a, -1.1 + 0.72 * a - 0.18 * low, 0.04, 0.03);
     W.userData.open(smoothstep(0.35, 0.95, this.k));
     LAMP.value.w = 0;
     if (!N) return;
@@ -173,7 +173,8 @@ export class Hand {
       N.k = clamp(N.t / 0.55, 0, 1);
       const k = smoothstep(0, 1, N.k), o = N.obj;
       _q.copy(o.quaternion);
-      this._pose(o, 0.25, 0.03 + sway * 1.3 + (N.lift || 0), -0.02, -0.1 + Math.sin(t * 0.8) * 0.03, Math.sin(t * 0.55) * 0.1, 0.035);
+      this._pose(o, 0.37, -0.005 + sway * 1.3 + (N.lift || 0), -0.015, // (an easy reading distance, the elbow by his side)
+        -0.1 + Math.sin(t * 0.8) * 0.03, Math.sin(t * 0.55) * 0.1, 0.035);
       _w.copy(o.position);
       _q.copy(o.quaternion);
       o.position.lerpVectors(N.p0, _w, k);

@@ -98,7 +98,7 @@ export class Soft {
     }
     this.w = Math.min(1, this.w + dt * 4);
     for (const S of this.sets) {
-      const max = S.max * (seated ? 0.45 : 1);
+      const max = S.max * (seated ? 0.45 : S.g ? 1 - 0.75 * Math.min(1, walk / 0.4) : 1); // (a skirt goes with the striding leg)
       for (const p of S.pts) if (p) p.off.copy(p.p).sub(p.r).clampLength(0, max).multiplyScalar(this.w);
       for (let k = 0; k < 8; k++) {
         let p = S.pts[k];

@@ -74,13 +74,32 @@ function cards(idx, nv) {
   return [c, id.size];
 }
 
-export default async function (thingsOnly = false) {
+/** the same points on somebody who sits: a far leg has to keep its rows at the hip and the knee */
+function sitting(pos, si, sw) {
+  const { names, parent } = MH.meta.bones, J = K.dec().b0j, turn = { thigh_l: -85, thigh_r: -85, calf_l: 85, calf_r: 85 }, M = [];
+  const get = (i) => {
+    if (i < 0) return [1, 0, 0, 0];
+    if (M[i]) return M[i];
+    const q = get(parent[i]), a = ((turn[names[i]] || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), y = J[i * 3 + 1], z = J[i * 3 + 2];
+    const ly = y - (c * y - s * z), lz = z - (s * y + c * z);
+    return (M[i] = [q[0] * c - q[1] * s, q[1] * c + q[0] * s, q[0] * ly - q[1] * lz + q[2], q[1] * ly + q[0] * lz + q[3]]);
+  };
+  const o = Float32Array.from(pos);
+  for (let i = 0; i < pos.length / 3; i++) {
+    let y = 0, z = 0, w = 0;
+    for (let k = 0; k < 4; k++) { const v = sw[i * 4 + k]; if (!v) continue; const m = get(si[i * 4 + k]); w += v; y += v * (m[0] * pos[i * 3 + 1] - m[1] * pos[i * 3 + 2] + m[2]); z += v * (m[1] * pos[i * 3 + 1] + m[0] * pos[i * 3 + 2] + m[3]); }
+    if (w) { o[i * 3 + 1] = y / w; o[i * 3 + 2] = z / w; }
+  }
+  return o;
+}
+
+export default async function (thingsOnly = false, only = /./) {
   await MS.ready;
   const d = K.dec(), out = {}, log = [];
   const put = (key, nv, near, far) => { out[key] = { nv, near: b64(Uint32Array.from(near)), far: b64(Uint32Array.from(far)) }; log.push(`${key} ${near.length / 3} / ${far.length / 3}`); };
   const P = d.b0, N = K.baseNormals(P), rv = d.body.rv, H = HANDS.d, bt = d.body.base;
   // ---- skin (without the hands, which are scanned): shape error over several bodies and the face at work
-  if (!thingsOnly) {
+  if (!thingsOnly && only.test('body')) {
     const pos = expand(P, rv), inHand = new Set([...H.triL, ...H.triR]), idx = [];
     const rim = new Set(), hand = new Set();
     for (let t = 0; t < bt.length / 3; t++) for (let k = 0; k < 3; k++) (inHand.has(t) ? hand : rim).add(bt[t * 3 + k]);
@@ -110,7 +129,7 @@ export default async function (thingsOnly = false) {
     put('body', rv.length, near, far);
   }
   // ---- scanned hands, both levels (left; the right one mirrors it)
-  for (const level of thingsOnly ? [] : [0, 1]) {
+  for (const level of thingsOnly || !only.test('hands') ? [] : [0, 1]) {
     const n = level ? HANDS.meta.nr1 : HANDS.meta.nr0, p = handPositions((i, a) => P[H.baseL[i] * 3 + a], 1, level, false), pos = new Float32Array(n * 3), lock = new Uint8Array(n);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[H.weld[i] * 3 + k];
     const tris = level ? H.tris1 : H.tris0, E = new Map();
@@ -124,14 +143,14 @@ export default async function (thingsOnly = false) {
   const eyeBall = (px) => { const lens = (i) => Math.hypot(px.uvd[i * 2] - 0.935, px.uvd[i * 2 + 1] - 0.067) < 0.085; return take(px.trisA, (a, b, c) => lens(a) && lens(b) && lens(c))[1]; };
   for (const key of thingsOnly ? [] : Object.keys(MH.meta.proxies)) {
     const px = K.proxyData(key);
-    if (/^lod_|^hair_veil/.test(key)) continue;
+    if (/^lod_|^hair_veil/.test(key) || !only.test(key)) continue;
     if (MH.meta.proxies[key].triN) return 'the pack is reduced already: start from the full mh.bin';
     if (!/^hair_/.test(key)) {
       const pos = K.fitProxy(px, P), uvw = [px.uvd, 2, 0.12];
       if (/^gar_/.test(key)) {
         const nn = K.normalsOf(pos, px.trisA, px.weld, px.nv), nt = px.trisA.length / 3;
         const near = simp(px.trisA, pos, Math.min(3300, Math.round(nt * 0.68)), { attrs: [uvw, [nn, 3, 0.03]], err: 0.03 });
-        put(key, px.nv, near, simp(near, pos, 480, { attrs: [[px.uvd, 2, 0.02]], err: 0.3 }));
+        put(key, px.nv, near, simp(near, pos, { gar_trousers: 1750, gar_shorts: 1250, gar_shirtT: 1150, gar_shirtS: 1100, gar_shirtL: 1250, gar_shirtLT: 1250 }[key] || 640, { attrs: [[px.uvd, 2, 0.02], [sitting(pos, px.si, px.sw), 3, 0.8]], err: 0.3 })); // (cut any further, the rows along the seams eat the ones at the knee)
       } else {
         const T = { eyes: [620, 130], teeth: [1700, 0], tongue: [220, 0], lashes_f: [368, 0], lashes_m: [368, 0], shell_sandal: [704, 160] }[key];
         if (!T) { log.push('? ' + key); continue; }
@@ -153,6 +172,7 @@ export default async function (thingsOnly = false) {
     put(key, px.nv, sub(kn), simp(sub(kf), pos, 1250, { err: 0.05 }));
     log.push(`  cards ${nc}, slim ${slim.length / 3}, seen near ${(sn * 100).toFixed(1)}% far ${(sf * 100).toFixed(1)}%`);
   }
+  if (!only.test('things')) return 'LOG\n' + log.join('\n') + '\nJSON' + JSON.stringify(out);
   // ---- things worn and held: built from separate pieces with colours, welded first
   const things = {};
   for (const k of ['basket', 'lunchbox', 'umbrella', 'garland']) things['held:' + k] = [heldGeometry(k), { basket: 3200, garland: 2400 }[k] || 2200, 420];

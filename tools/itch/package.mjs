@@ -14,20 +14,27 @@ const zipPath = path.join(outDir, 'lon-yan-plaithang-itch.zip');
 
 if (!process.argv.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit' });
 
-// --skip=<dir/> leaves a folder out (e.g. --skip=assets/vehicle/ while a model is unfinished;
-// the game falls back to its procedural version when a file is missing)
-const skipDirs = process.argv.filter((a) => a.startsWith('--skip=')).map((a) => a.slice(7));
-const skip = (f, rel) => /\.woff$/.test(f) || /-(vietnamese|latin-ext)-[\w-]+\.woff2$/.test(f) || skipDirs.some((d) => rel.startsWith(d));
+const skip = (f) => /\.woff$/.test(f) || /-(vietnamese|latin-ext)-[\w-]+\.woff2$/.test(f);
 const files = [];
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p);
-    else if (!skip(e.name, path.relative(dist, p))) files.push(path.relative(dist, p));
+    else if (!skip(e.name)) files.push(path.relative(dist, p));
   }
 })(dist);
 const bytes = files.reduce((n, f) => n + fs.statSync(path.join(dist, f)).size, 0);
-if (!files.includes('index.html')) throw new Error('dist/index.html missing');
+// the game falls back to simple stand-in shapes when a model is missing and says nothing, so a build without one must fail here
+for (const f of ['index.html', 'assets/vehicle/taxi.glb', 'assets/vehicle/taxi_lod.glb', 'assets/vehicle/moto.glb', 'assets/characters/anims.glb', 'assets/characters/mh/mh.bin'])
+  if (!files.includes(f)) throw new Error(`dist/${f} missing`);
+const pub = path.join(root, 'public');
+(function check(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) check(p);
+    else if (!skip(e.name) && !files.includes(path.relative(pub, p))) throw new Error(`public/${path.relative(pub, p)} is not in the build`);
+  }
+})(pub);
 if (files.length > 1000) throw new Error(`itch allows 1000 files, build has ${files.length}`);
 if (bytes > 500e6) throw new Error(`itch allows 500 MB, build is ${(bytes / 1e6).toFixed(1)} MB`);
 const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');

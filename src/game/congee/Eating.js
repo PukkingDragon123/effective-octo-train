@@ -154,7 +154,7 @@ export class Meal {
     this.spoonHeld = true;
     this._along = this._along || V();
     this._palm = this._palm || V();
-    this.player.humanoid.setHandTarget('R', this.handSpoon, { fingers: 'pinch', blend: 0.16, along: this._along, palm: this._palm });
+    this.player.humanoid.setHandTarget('R', this.handSpoon, { fingers: 'spoon', blend: 0.16, along: this._along, palm: this._palm, poleHint: (this._pole ||= new THREE.Object3D()) });
   }
   _go(phase) {
     const s = this.items.congee?.spoon.object;
@@ -226,7 +226,7 @@ export class Meal {
       }
       case 'lift': { // up in front of the face; the last of it hangs and lets go
         k = e(T.lift);
-        this._head(_a, 0.0, -0.062, -0.215);
+        this._head(_a, 0.0, -0.085, -0.27);
         this._pose(_a, this._handleDir(_p), up, k);
         const h = Math.max(0, spoon.object.localToWorld(_a.set(0, 0, -0.066)).y - this.group.getWorldPosition(_p).y - bowl.surfaceAt(clamp(A.x, -0.05, 0.05), A.z));
         spoon.drip(k < 0.62 ? clamp(h / 0.075, 0.001, 0.999) : 0, h);
@@ -237,7 +237,7 @@ export class Meal {
       case 'hover': { // he blows on it as long as the button is held
         this.t += dt;
         const cam = g.engine.camera, wob = Math.sin(this.clock * 5.3) * 0.0012;
-        this._head(_a, wob, -0.06 + Math.sin(this.clock * 3.1) * 0.001, -0.205);
+        this._head(_a, wob, -0.08 + Math.sin(this.clock * 3.1) * 0.001, -0.255);
         this.t0.p.copy(spoon.object.position);
         this.t0.q.copy(spoon.object.quaternion);
         this._pose(_a, this._handleDir(_p), up, 1 - Math.exp(-dt * 14));
@@ -246,7 +246,7 @@ export class Meal {
           this.blew = this.clock;
           sfx('breath', { volume: 0.16, rate: 1.35 });
           this.puff?.dispose();
-          this.puff = steam(V(0, -0.05, -0.215).applyQuaternion(cam.quaternion).add(cam.position), { radius: 0.02, h: 0.1, puff: 0.03, intensity: 0.3 * L.heat });
+          this.puff = steam(V(0, -0.07, -0.265).applyQuaternion(cam.quaternion).add(cam.position), { radius: 0.02, h: 0.1, puff: 0.03, intensity: 0.3 * L.heat });
         }
         this.puff?.setIntensity(0.3 * L.heat);
         if (!this.hold || this.t > 6) this._go('eat');
@@ -254,7 +254,7 @@ export class Meal {
       }
       case 'eat': { // in, and out empty
         k = e(T.eat);
-        this._head(_a, 0, -0.13, -0.045);
+        this._head(_a, 0, -0.15, -0.055);
         this._pose(_a, this._handleDir(_p, true), up, k);
         if (this.t >= T.eat) {
           spoon.fill(0);
@@ -270,7 +270,7 @@ export class Meal {
       }
       case 'out': {
         k = e(T.out);
-        this._head(_a, 0.02, -0.12, -0.2);
+        this._head(_a, 0.02, -0.16, -0.22);
         this._pose(_a, this._handleDir(_p, true), up, k);
         if (this.t >= T.out) this._go('back');
         break;
@@ -297,13 +297,28 @@ export class Meal {
       _y.set(0, 1, 0).applyQuaternion(_q);
       this._along.copy(_z).multiplyScalar(-0.62).addScaledVector(_x, -0.66).addScaledVector(_y, -0.34).normalize();
       this._palm.copy(_y).multiplyScalar(-0.72).addScaledVector(_x, -0.5).addScaledVector(_z, 0.42);
+      // up at the face the wrist turns under the handle: the forearm comes from below, fingers up and across
+      const f = (this._face = damp(this._face || 0, ['lift', 'hover', 'eat', 'out'].includes(this.phase) ? 1 : 0, 7, dt));
+      if (f > 0.002) {
+        const Q = g.engine.camera.quaternion;
+        _x.set(-0.62, 0, 0.12).applyQuaternion(Q); _x.y = 0.72;
+        this._along.lerp(_x, f).normalize();
+        _x.set(-0.62, 0, 0.5).applyQuaternion(Q); _x.y = -0.5;
+        this._palm.lerp(_x, f);
+      }
       this._palm.addScaledVector(this._along, -this._palm.dot(this._along)).normalize();
+      // the elbow hangs beside him, a little forward
+      const h = this.player.humanoid;
+      h.rig.worldPos(h.t.index.upperarm_r, this._pole.position);
+      _x.set(0.22, -0.8, -0.18).applyQuaternion(h.root.getWorldQuaternion(_q));
+      this._pole.position.add(_x);
+      this._pole.updateMatrixWorld();
     }
   }
   /** Which way the handle points at the mouth: to his right, a little down and away. */
   _handleDir(out, atMouth) { // at the lips the hand stays low and in front, clear of the eye
-    out.set(atMouth ? 0.58 : 0.86, 0, atMouth ? -0.8 : -0.34).applyQuaternion(g.engine.camera.quaternion);
-    out.y = atMouth ? -0.42 : -0.1;
+    out.set(atMouth ? 0.62 : 0.86, 0, atMouth ? -0.62 : -0.34).applyQuaternion(g.engine.camera.quaternion);
+    out.y = atMouth ? -0.6 : -0.16;
     return this._dir(out);
   }
   _dir(v) {

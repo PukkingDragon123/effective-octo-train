@@ -201,18 +201,21 @@ export function solveSheetGrip(t, side) {
 export function solvePinchGrip(t, side) {
   const size = handSize(t), out = [], m = side === 'L' ? 1 : -1, W = t.Gp[t.index[side === 'L' ? 'hand_l' : 'hand_r']], acc = new THREE.Quaternion();
   const D = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], P = mk(), I = mk();
-  const bend = { index: [0.8, 0.42, 0.08], middle: [0.62, 0.42, 0.15], ring: [0.55, 0.42, 0.15], pinky: [0.48, 0.42, 0.15] };
-  for (const f of FINGERS) {
-    const c = chain(t, f, side), ax = flexAxis(f, side);
-    if (!c) return null;
-    for (let k = 0; k < 3; k++) D[k].setFromAxisAngle(ax, bend[f][k]);
-    if (f === 'index') fk(c.P, D, I, acc);
-    toLocal(t, c.ids, D, out);
-  }
+  const bend = { index: [0.5, 0.28, 0.06], middle: [0.24, 0.26, 0.1], ring: [0.36, 0.5, 0.24], pinky: [0.52, 0.62, 0.3] }; // (nearly straight: the hand goes on in line with the forearm; behind the sheet, the last two below its edge)
+  for (const f of FINGERS) if (!chain(t, f, side)) return null;
+  const curl = (f, k0, to) => { const c = chain(t, f, side), ax = flexAxis(f, side); for (let k = 0; k < 3; k++) D[k].setFromAxisAngle(ax, bend[f][k] - (k ? 0 : k0)); fk(c.P, D, to, acc); return c; };
+  toLocal(t, curl('index', 0, I).ids, D, out);
   // the index pad, and the way its last bone points
   const d = I[3].clone().sub(I[2]).normalize(), across = flexAxis('index', side), nrm = new THREE.Vector3().crossVectors(d, across).normalize();
   const pad = I[2].clone().lerp(I[3], 0.62);
   if (nrm.dot(_e.copy(W).sub(pad)) > 0) nrm.negate(); // from the thumb to the index: away from the palm
+  // the other fingers open from the knuckle until their last two bones are clear behind the sheet
+  const back = (f, p, k) => _e.copy(p).sub(pad).dot(nrm) + (R.index[2] * 0.95 - R[f][k]) * size;
+  for (const f of FINGERS) if (f !== 'index') {
+    let o = 0, c = curl(f, 0, P);
+    while (o < 0.7 && Math.min(back(f, P[2], 1), back(f, P[3], 2)) < 0.0015) c = curl(f, (o += 0.03), P);
+    toLocal(t, c.ids, D, out);
+  }
   const c = chain(t, 'thumb', side), fx = flexAxis('thumb', side), a = [0.3, 0.4, 0.3, 0.3], lo = [-0.6, -1, -0.35, -0.2], hi = [1.1, 1.3, 0.9, 0.9];
   const want = pad.clone().addScaledVector(nrm, -(R.index[2] + R.thumb[2]) * size * 0.95), td = new THREE.Vector3();
   const cost = () => {

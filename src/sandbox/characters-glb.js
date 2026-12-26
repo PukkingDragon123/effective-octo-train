@@ -245,7 +245,7 @@ export default async function ({ engine, cameraRig, params }) {
       scene.add(note); registerHeldSheet(note, W, H); note.add(corner);
       heldSheet.L = null; heldSheet.R = { pinch: true, pos: V(W * 0.5 - 0.013, -H * 0.2, 0), along: V(-0.45, 0.9, 0), normal: V(0, 0, -1) };
       corner.position.copy(heldSheet.R.pos);
-      engine.onUpdate(() => { const c = engine.camera; note.position.set(-0.02, 0.03, -0.27).applyQuaternion(c.quaternion).add(c.position); note.quaternion.copy(c.quaternion); }, 14);
+      engine.onUpdate(() => { const c = engine.camera; note.position.set(-0.015, -0.005, -0.37).applyQuaternion(c.quaternion).add(c.position); note.quaternion.copy(c.quaternion); }, 14);
       player.reach(corner, { hand: 'R', duration: 0.01, hold: 1e6, press: false });
     }
     if (params.get('hold')) player.hold(params.get('hold'));
