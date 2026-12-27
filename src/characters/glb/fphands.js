@@ -513,7 +513,7 @@ export class FPHands {
         if (!set && t >= 1.2) { set = true; onPlant?.(); }
         if (t >= 1.75) act.done(true);
       },
-      away: [-0.45, -0.1, -0.85], d: [-0.55, -0.1, -0.8], n: [-0.8, 0.1, 0.55],
+      away: [-0.45, -0.1, -0.85], d: [-0.55, -0.15, -0.8], n: [0.8, 0.1, -0.55],
     };
     return this._run(act);
   }

@@ -440,7 +440,7 @@ export class TaxiControls {
     add({ id: 'taxi.radioTune', object: P.radioKnobTune, ...L('radioTune'), enabled: inCar, onUse: () => this.set('radioTune', 'next', { source: 'interact' }) });
     add({ id: 'taxi.meter', object: P.meter, ...L('meter'), enabled: inCar, onUse: () => this.set('meter', 'toggle', { source: 'interact' }) });
     add({
-      id: 'taxi.horn', object: P.steering.spin, ...L('horn'), enabled: inCar,
+      id: 'taxi.horn', object: P.steering.spin, ...L('horn'), enabled: inCar, highlight: false, // (the whole wheel glowed white)
       onUse: () => this.set('horn', true, { source: 'interact', reach: false }),
       onHold: () => {},
       onRelease: () => this.set('horn', false, { source: 'interact', reach: false }),

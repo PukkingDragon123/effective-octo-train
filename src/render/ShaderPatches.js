@@ -127,6 +127,10 @@ function installBeam(SC) {
 		}
 		${B}`,
   );
+  // a lamp has a size: without it, skin or wood a few centimetres from one burns out to pure white
+  const near = 'max( pow( lightDistance, decayExponent ), 0.01 )';
+  if (src.includes(near)) src = src.replace(near, '( pow( lightDistance, decayExponent ) + 0.045 )');
+  else console.warn('[render] light falloff changed; lamps have no size');
   SC.lights_pars_begin = src;
   // The film shoulder of the headlamps: a face turned square to the lamp (a body in the road, a wall) gets
   // 15 times what the grazed asphalt gets and would burn out to flat white, so its share grows only

@@ -86,7 +86,8 @@ export class HeadUnit {
     this.centerLocal = bind.center.clone();
     this.normalLocal = bind.normal.clone().normalize();
     this.light = taxi.lights?.screen || null;
-    if (this.light) this.light.position.copy(bind.lightPos);
+    // the glow comes from the panel itself: a lamp hanging in front of it burnt the hands that passed by
+    if (this.light) this.light.position.copy(this.centerLocal).addScaledVector(this.normalLocal, -0.05);
     this.lightCol = new THREE.Color(0, 0, 0);
     this.lightLevel = 0;
     this.on = false;

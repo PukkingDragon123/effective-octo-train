@@ -43,7 +43,7 @@ export class Nav {
   install() {
     window.addEventListener('keydown', (e) => this._onKey(e), true);
     window.addEventListener('keyup', (e) => {
-      if ((e.code === 'Space' || e.code === 'Enter') && this.ui.root?.contains(e.target)) e.preventDefault();
+      if ((e.code === 'Space' || e.code === 'Enter') && e.target instanceof Node && this.ui.root?.contains(e.target)) e.preventDefault();
     }, true);
     window.addEventListener('mousedown', (e) => {
       if (this._modal && this.ui.root && !this.ui.root.contains(e.target)) {
