@@ -354,6 +354,8 @@ class Sky {
     this.lightning = true;
     /** 0..1 how strong the lightning flashes are (subtle by default; reduceFlashes scales it down) */
     this.lightningStrength = 0.7;
+    /** 1 = the game's own dark night; more lets the moon and the mist in (the menu's picture, films without headlights) */
+    this.moonlight = 1;
     this.moonVisibility = 0;
     this.moonColor = new THREE.Color();
     settings.onChange(({ key }) => {
@@ -508,8 +510,8 @@ class Sky {
     // --- fog -----------------------------------------------------------------
     const boost = this._fogBoost.v;
     const fogMul = (1 + rain * 0.35) * (1 + (w.fog || 0) * 0.8) * boost;
-    U.uFogColor.value.copy(cur.fog);
-    if (rain > 0) U.uFogColor.value.lerp(_c.copy(cur.fog).multiplyScalar(0.8), rain * 0.5);
+    U.uFogColor.value.copy(cur.fog).multiplyScalar(this.moonlight);
+    if (rain > 0) U.uFogColor.value.lerp(_c.copy(cur.fog).multiplyScalar(0.8 * this.moonlight), rain * 0.5);
     U.uFogDensity.value = (this.overrides.fogDensity ?? cur.fogDensity) * fogMul;
     U.uFogHeightDensity.value = cur.fogH * (1 + (w.fog || 0) * 0.7) * boost;
     U.uGroundMist.value = (this.overrides.groundMist ?? cur.mist) * (1 + (w.fog || 0) * 0.8 + rain * 0.2) * boost * this._mistBoost.v;
@@ -526,13 +528,14 @@ class Sky {
     // --- lights ---------------------------------------------------------------
     // (a strike is only heard: the owner does not want the night to turn white. `_lightning` still drives the thunder)
     this.ambient.color.copy(cur.amb);
-    this.ambient.intensity = cur.ambI * (1 - rain * 0.25);
+    const ml = this.moonlight;
+    this.ambient.intensity = cur.ambI * (1 - rain * 0.25) * ml;
     this.hemi.color.copy(cur.hemiSky);
     this.hemi.groundColor.copy(cur.hemiGround);
-    this.hemi.intensity = cur.hemiI * (1 - rain * 0.25);
+    this.hemi.intensity = cur.hemiI * (1 - rain * 0.25) * ml;
     this.moon.color.copy(cur.moonC);
     const phaseLight = 0.35 + 0.65 * Math.cos((this.moonPhase - 0.5) * Math.PI * 2) * 0.5 + 0.325;
-    this.moon.intensity = cur.moonI * (1 - rain * 0.6) * smoothstep(-3 * DEG, 8 * DEG, moonElev) * phaseLight;
+    this.moon.intensity = cur.moonI * (1 - rain * 0.6) * smoothstep(-3 * DEG, 8 * DEG, moonElev) * phaseLight * ml;
     // moonlight shafts through the canopy (PostFX): only with a visible moon in clear-ish sky
     this.moonVisibility = smoothstep(2 * DEG, 12 * DEG, moonElev) * (1 - rain * 0.8) * (1 - smoothstep(29.0, 29.6, h)) * (1 - clamp(cur.clouds - 0.3, 0, 1) * 0.9) * phaseLight;
     this.moonColor.copy(cur.moonC);
@@ -541,18 +544,18 @@ class Sky {
     // the shadow map is re-rendered only while the sun is up (see update())
     this._sunCasting = this.sun.intensity > 0.02 && !!settings.get('shadows');
     this.sun.shadow.autoUpdate = false;
-    U.uAmbient.value.copy(cur.amb).multiplyScalar(cur.ambI).add(_c.copy(cur.hemiSky).multiplyScalar(cur.hemiI * 0.6));
+    U.uAmbient.value.copy(cur.amb).multiplyScalar(cur.ambI * ml).add(_c.copy(cur.hemiSky).multiplyScalar(cur.hemiI * 0.6 * ml));
     U.uMoonLight.value.copy(cur.moonC).multiplyScalar(this.moon.intensity);
     U.uSunLight.value.copy(this.sunColor).multiplyScalar(this.sun.intensity);
     U.uFlash.value = 0;
 
     U.uSkyZenith.value.copy(cur.zenith);
-    U.uSkyHorizon.value.copy(cur.horizon).lerp(cur.fog, 0.5);
+    U.uSkyHorizon.value.copy(cur.horizon).lerp(cur.fog, 0.5).multiplyScalar(ml);
     // --- sky dome uniforms ---------------------------------------------------
     const su = this.uniforms;
-    su.uZenith.value.copy(cur.zenith);
-    su.uMid.value.copy(cur.mid);
-    su.uHorizon.value.copy(cur.horizon);
+    su.uZenith.value.copy(cur.zenith).multiplyScalar(ml);
+    su.uMid.value.copy(cur.mid).multiplyScalar(ml);
+    su.uHorizon.value.copy(cur.horizon).multiplyScalar(ml);
     su.uMoonDirS.value.copy(this.moonDir);
     su.uMoonCol.value.copy(cur.moonDisc); // disc + halo (red in the surreal hours); the light stays neutral
     su.uMoonI.value = (1 - rain * 0.7) * (1 - smoothstep(29.2, 29.8, h));
@@ -563,7 +566,7 @@ class Sky {
     su.uSunI.value = smoothstep(-4 * DEG, 2 * DEG, sunElev) * (1 - rain * 0.7);
     su.uStars.value = cur.stars * (1 - rain);
     su.uClouds.value = clamp(cur.clouds + rain * 0.5, 0, 0.97);
-    su.uCloudCol.value.copy(cur.cloudC);
+    su.uCloudCol.value.copy(cur.cloudC).multiplyScalar(ml);
     su.uSkyVis.value = cur.skyVis * (1 - rain * 0.35) * (1 - (w.fog || 0) * 0.5) / Math.max(1, 1 + (boost - 1) * 0.4);
     su.uGlowCol.value.copy(cur.glow);
     su.uGlowI.value = cur.glowI * (1 - rain * 0.5);

@@ -77,6 +77,10 @@ export const MenuState = {
       g.sky?.setWeather({ rain: 0.32, fog: 0.85, wind: 0.45 }, 0);
       g.sky?.setFogBoost?.(1.25, 0.1);
       g.sky?.setGroundMist?.(1.4, 0.1);
+      if (g.sky) {
+        g.sky.moonlight = 2.8; // a picture to look at: here the moon gets through
+        this.stage.add(() => (g.sky.moonlight = 1));
+      }
     });
     step('audio', () => {
       music('menu', 4);
