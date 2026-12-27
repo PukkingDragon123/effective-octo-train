@@ -216,10 +216,10 @@ void main() {
     // condensation: a milky veil that scatters (blurs and dims) what is behind it, lit from
     // inside by the cabin; bright lights outside still bloom through as soft halos
     float bl = dot(blur, vec3(0.299, 0.587, 0.114));
-    vec3 milk = blur * (0.42 + 0.4 * smoothstep(0.25, 1.2, bl)) + uCabin * 0.45 + vec3(0.006, 0.007, 0.008);
+    vec3 milk = blur * (0.42 + 0.3 * smoothstep(0.25, 1.2, bl)) + uCabin * 0.12 + vec3(0.001);
     col = mix(col, milk, fog * 0.85);
     // dirt glare (light sources bloom through the grime)
-    col = col * (1.0 - dirt * 0.22) + blur * dirt * 0.6 + uCabin * dirt * 0.1;
+    col = col * (1.0 - dirt * 0.22) + blur * dirt * 0.3 + uCabin * dirt * 0.03;
     // the lit dash mirrors faintly in the bottom of the glass
     col += uCabin * pow(1.0 - clamp(vM.y, 0.0, 1.0), 5.0) * 0.1 * (0.6 + im.r * 0.6) * fres * 6.0;
     col *= uTint;

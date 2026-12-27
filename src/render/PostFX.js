@@ -141,6 +141,9 @@ class PostFX {
   /** Brief full-screen flash. */
   flash(color = 0xffffff, duration = 0.25) {
     this._flash.color.set(color);
+    // the owner hates the screen turning white: a scare never lights it up, and the long warm light of an ending is dim
+    const c = this._flash.color, pale = Math.max(c.r, c.g, c.b);
+    if (pale > 0.12) { if (duration < 1 && !(c.r > c.g * 4)) { this._flash.t = 0; return; } c.multiplyScalar(0.22 / pale); }
     this._flash.t = duration;
     this._flash.dur = Math.max(0.01, duration);
   }
@@ -192,6 +195,7 @@ class PostFX {
       uBloom: { value: 0.05 }, uShafts: { value: 0 }, uShaftCol: { value: new THREE.Color() },
       uHorror: { value: 0 }, uAmulet: { value: 0 }, uBlur: { value: 0 }, uDistortion: { value: 0 },
       uFlash: { value: new THREE.Vector4() },
+      uNight: { value: 1 },
     };
     this.finalUniforms = fu;
     this.matFinal = passMaterial(FINAL_FRAG, fu);
@@ -632,6 +636,7 @@ class PostFX {
     fu.uTint.value = grade?.tint ?? 0;
     if (grade) {
       fu.uLift.value.copy(grade.lift);
+      fu.uNight.value = grade.night ?? 0;
       fu.uGain.value.copy(grade.gain);
       fu.uShadowTint.value.copy(grade.shadowTint);
       fu.uHighTint.value.copy(grade.highlightTint);

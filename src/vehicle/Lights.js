@@ -275,6 +275,9 @@ export class TaxiLights {
     const anyDoor = state.doors.fl > 0.05 || state.doors.fr > 0.05 || state.doors.rl > 0.05 || state.doors.rr > 0.05;
     // courtesy switch: an open door lights the dome (unless a horror override says otherwise)
     if (anyDoor) domeT = Math.max(domeT, 0.85);
+    // until the first start he needs to see the key and the switches
+    if (state.engineOn) this._started = true;
+    else if (!this._started && !lightsOn && this.taxi.isCameraInside?.()) domeT = Math.max(domeT, 0.6);
     if (this.override.cabin !== null) domeT = this.override.cabin;
     if (this.override.flicker > 0) domeT *= Math.random() < this.override.flicker ? 0.05 : 1;
     this.domeLevel = damp(this.domeLevel, domeT, domeT > this.domeLevel ? 30 : 9, dt);

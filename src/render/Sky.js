@@ -109,9 +109,9 @@ const KEYS = [
 ];
 // The owner wants the night much darker and with little mist: what the headlights and lamps do not reach is close to black.
 // One place for that, over the keys above (up to 04:00; dawn stays as it is).
-const NIGHT = { ambI: 0.4, hemiI: 0.4, moonI: 0.62, fogDensity: 0.6, fogH: 0.45, mist: 0.28 };
-const NIGHT_COL = { zenith: 0.5, mid: 0.45, horizon: 0.4, cloudC: 0.5, fog: 0.36 };
-for (const k of KEYS) if (k.h < 28.2) for (const n in NIGHT) k[n] *= NIGHT[n];
+const NIGHT = { ambI: 0.23, hemiI: 0.23, moonI: 0.34, fogDensity: 0.5, fogH: 0.36, mist: 0.12 };
+const NIGHT_COL = { zenith: 0.3, mid: 0.24, horizon: 0.2, cloudC: 0.24, fog: 0.14 };
+for (const k of KEYS) if (k.h < 28.2) { for (const n in NIGHT) k[n] *= NIGHT[n]; k.lift = [0, 0, 0]; } // (black is black: no milky film)
 // pre-convert colours
 const COLOR_KEYS = ['zenith', 'mid', 'horizon', 'fog', 'amb', 'hemiSky', 'hemiGround', 'moonC', 'moonDisc', 'cloudC', 'glow', 'shadowTint', 'highTint'];
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = C(k[c]);
@@ -524,12 +524,12 @@ class Sky {
     U.uSunScatter.value.copy(this.sunColor).multiplyScalar(smoothstep(-6 * DEG, 3 * DEG, sunElev) * 0.34 * (1 - rain * 0.6));
 
     // --- lights ---------------------------------------------------------------
-    const lightning = this._lightning;
+    // (a strike is only heard: the owner does not want the night to turn white. `_lightning` still drives the thunder)
     this.ambient.color.copy(cur.amb);
-    this.ambient.intensity = cur.ambI * (1 - rain * 0.25) + lightning * 0.6;
+    this.ambient.intensity = cur.ambI * (1 - rain * 0.25);
     this.hemi.color.copy(cur.hemiSky);
     this.hemi.groundColor.copy(cur.hemiGround);
-    this.hemi.intensity = cur.hemiI * (1 - rain * 0.25) + lightning * 1.5;
+    this.hemi.intensity = cur.hemiI * (1 - rain * 0.25);
     this.moon.color.copy(cur.moonC);
     const phaseLight = 0.35 + 0.65 * Math.cos((this.moonPhase - 0.5) * Math.PI * 2) * 0.5 + 0.325;
     this.moon.intensity = cur.moonI * (1 - rain * 0.6) * smoothstep(-3 * DEG, 8 * DEG, moonElev) * phaseLight;
@@ -544,7 +544,7 @@ class Sky {
     U.uAmbient.value.copy(cur.amb).multiplyScalar(cur.ambI).add(_c.copy(cur.hemiSky).multiplyScalar(cur.hemiI * 0.6));
     U.uMoonLight.value.copy(cur.moonC).multiplyScalar(this.moon.intensity);
     U.uSunLight.value.copy(this.sunColor).multiplyScalar(this.sun.intensity);
-    U.uFlash.value = lightning * 0.6;
+    U.uFlash.value = 0;
 
     U.uSkyZenith.value.copy(cur.zenith);
     U.uSkyHorizon.value.copy(cur.horizon).lerp(cur.fog, 0.5);
@@ -569,11 +569,12 @@ class Sky {
     su.uGlowI.value = cur.glowI * (1 - rain * 0.5);
     // sodium-vapour loom of the town, only in the dark hours; low cloud and rain carry it further
     const loom = (1 - smoothstep(28.2, 29.4, h)) * smoothstep(19.5, 21, h) * (0.75 + cur.clouds * 0.45);
-    su.uLoom.value.set(0.030 * loom, 0.0195 * loom, 0.0115 * loom, su.uLoom.value.w);
+    su.uLoom.value.set(0.013 * loom, 0.0082 * loom, 0.0046 * loom, su.uLoom.value.w);
 
     // --- grade ------------------------------------------------------------------
     const g = this.grade;
     g.exposure = cur.exposure;
+    g.night = 1 - smoothstep(28.0, 29.2, h);
     g.saturation = cur.sat * (1 - rain * 0.08);
     g.contrast = cur.contrast;
     g.temperature = cur.temp - rain * 0.04;

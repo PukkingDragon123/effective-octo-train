@@ -948,7 +948,7 @@ export const SCENES = {
       taxiPoint(-0.05, 1.05, 1.0, cam.look);
       cam.shot.fov = 36;
     }, 8, { shake: 0.0015 });
-    await g.cine.fade(1, 1.6, new THREE.Color(0xf4dcae));
+    await g.cine.fade(1, 1.6, new THREE.Color(0x1c0f06));
     dad.root.visible = false;
     ton.root.visible = false;
     await g.cine.fade(0, 1.6);

@@ -200,7 +200,7 @@ function late(rec, t) {
 
 // What a map does nothing with, by the slot it is worn in. Anything that adds light or lets it through: black.
 const BLACK = ['emissiveMap', 'alphaMap', 'transmissionMap', 'clearcoatMap', 'sheenColorMap', 'lightMap', 'displacementMap', 'thicknessMap', 'iridescenceMap', 'envMap'];
-const STAND_COLOUR = { clear: 'rgba(0,0,0,0)', black: '#000000', normal: '#8080ff', orm: '#ffd000', grey: '#808080', white: '#ffffff', colour: '#4a463f' };
+const STAND_COLOUR = { clear: 'rgba(0,0,0,0)', black: '#000000', normal: '#8080ff', orm: '#ffd000', grey: '#808080', white: '#ffffff', colour: '#0b0b0c' };
 function standKind(rec, t) {
   const has = (k) => rec.slots.has(k);
   if (BLACK.some(has) || /emis|glow/i.test(rec.name)) return 'black';

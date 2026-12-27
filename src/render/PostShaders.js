@@ -271,6 +271,7 @@ uniform float uAmulet;
 uniform float uBlur;
 uniform float uDistortion;
 uniform vec4 uFlash;
+uniform float uNight;
 varying vec2 vUv;
 
 vec3 RRTAndODTFit(vec3 v) {
@@ -359,6 +360,14 @@ void main() {
     vec3 s = p * p * (3.0 - 2.0 * p);
     p = mix(p, s, uFilmic * smoothstep(0.12, 0.35, p));
     col = p * p;
+  }
+  // night (uNight): the deep end falls away to real black, and a bright patch rolls off before it can clip to white
+  if (uNight > 0.0) {
+    float d = dlbLuma(col);
+    col *= mix(1.0, smoothstep(-0.004, 0.05, d), uNight * 0.75);
+    float m = max(col.r, max(col.g, col.b));
+    float cap = m > 0.5 ? 0.5 + 0.3 * (1.0 - exp(-(m - 0.5) / 0.3)) : m;
+    col *= mix(1.0, cap / max(m, 1e-4), uNight);
   }
   l = dlbLuma(col);
   // night: the dark world stays muted, lit practicals (lamps, shrine, cabin, headlight
