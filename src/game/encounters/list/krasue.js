@@ -60,12 +60,15 @@ export const run = (E) => runMonster(E, 'krasue', (M) => {
       free = true;
       const c = k();
       // (the way still to go is kept in the car's own space: chasing a point on a moving car she trailed a metre behind it, inside the driver's head)
-      const go = new THREE.Vector3(), q = new THREE.Quaternion();
+      // left of the wheel, so that the ring to hold is not over her face; a little of her own light comes back on it from the glass
+      const AT = [-0.02, 1.3, -1.28], go = new THREE.Vector3(), q = new THREE.Quaternion();
+      const lit = E.g.lightPool?.add({ position: S.fromTaxi(-0.02, 1.12, -0.9), color: 0xffb48a, intensity: 0.9, distance: 1.5, decay: 1.4, glow: false, scatter: 0, priority: 5 });
       t.root.getWorldQuaternion(q);
-      M.head(go).sub(S.fromTaxi(0.32, 1.25, -1.35)).applyQuaternion(q.clone().invert());
+      M.head(go).sub(S.fromTaxi(AT[0], AT[1], AT[2])).applyQuaternion(q.clone().invert());
       const keep = E.frame((dt) => {
         go.multiplyScalar(Math.exp(-dt * 7));
-        const p = S.fromTaxi(0.32, 1.25, -1.35).add(go.clone().applyQuaternion(t.root.getWorldQuaternion(q)));
+        lit?.setPosition(S.fromTaxi(-0.02, 1.12, -0.9));
+        const p = S.fromTaxi(AT[0], AT[1], AT[2]).add(go.clone().applyQuaternion(t.root.getWorldQuaternion(q)));
         if (c.headOffset) c.root.position.copy(p.sub(c.headOffset));
         else M.place(p, S.taxiPos().sub(p).setY(0).normalize());
       });
@@ -73,6 +76,7 @@ export const run = (E) => runMonster(E, 'krasue', (M) => {
       S.sfx('wet_squelch', { position: S.fromTaxi(0.2, 1, -1.4), volume: 1 });
       const r = await qte(E, { kind: 'hold', action: 'amulet', hold: 1.8, time: 3.2, slowmo: 0.75, dread: 1 });
       keep();
+      lit?.remove();
       if (!r.ok) return false;
       S.sfx('amulet_hum', { volume: 0.8 });
       S.sfx('scream_far', { position: M.head(), volume: 0.8, rate: 1.4 });

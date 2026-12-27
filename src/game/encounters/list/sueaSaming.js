@@ -94,9 +94,11 @@ export const run = (E) => runMonster(E, 'sueaSaming', (M) => {
     async lastChance() {
       S.sfx('tiger_roar', { volume: 1 });
       free = true;
-      const keep = E.frame(() => {
-        // over the bonnet, its breath on the glass
-        const p = S.fromTaxi(0.2, 0.55, -2.35);
+      let near = 0;
+      const keep = E.frame((dt) => {
+        // reared up in the road before the bonnet, whole in the windshield, and coming on (closer, the roof cut its head off)
+        near = Math.min(1, near + dt / 1.4);
+        const p = S.fromTaxi(-0.1, 0.1, -5.4 + 1.9 * near * near);
         M.place(p, S.taxiPos().sub(p).setY(0).normalize());
       });
       M.call('pounce');
