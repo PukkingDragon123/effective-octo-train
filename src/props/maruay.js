@@ -12,7 +12,7 @@ import { G, PAL, candle, incensePot, incenseSticks, fruitPlate, teacup, plate, l
 import { flowerHead } from './lib/flowers.js';
 import { jossPaper, card, findPrint, litter } from './lib/print.js';
 import { deityHeadGeo, deityBodyGeo, lionGeo } from './lib/figures.js';
-import { chineseRoof } from './shrines.js';
+import { chineseRoof, createPostCloth } from './shrines.js';
 import { hangCloth } from './lib/cloth.js';
 import { hasBuilding } from './lib/buildings.js';
 import { modelledMaRuay, bulbString } from './maruayModelled.js';
@@ -169,9 +169,9 @@ export function forkSignpost(k, p, side, rng) {
     // hand-painted arrow plank (wood extruded from the sign texture's own silhouette)
     const pw = 1.0;
     forkPlank(k, signMat('fork_sign', { side: side < 0 ? 'left' : 'right' }), { p: [side * (pw / 2 - 0.02) - lean[2] * 1.82, 1.82, 0.065], r: [0, 0, side * -0.03], w: pw, dir: side, color: 0x7a6448 });
-    // nails, a faded ribbon tied to the post
-    k.add(mat('cloth_static'), G('postribbon', () => cyl(0.068, 0.068, 0.06, 8, 0, 1, false)), { p: [0, 1.25, 0], color: side < 0 ? 0xe8e4dc : 0xc83a2a, w: { vary: 0.3 } });
-    hangCloth(k, mat('cloth_static'), 0.04, 0.4, { p: [0.04, 1.25, 0.07], r: [0.1, 0.3, 0.1], color: side < 0 ? 0xe8e4dc : 0xc83a2a, w: false, nu: 1, nv: 5, wind: 0.9, back: 0.01 });
+    // cloth and a garland tied to the post: undyed for the road of the dead, the three colours for the living
+    const cloth = createPostCloth({ seed: side < 0 ? 4 : 9, side, colors: side < 0 ? [0xe0dacb, 0xd3cbb9, 0xc6bca6] : undefined });
+    k.addObject(cloth, { r: lean });
   });
 }
 
@@ -509,7 +509,6 @@ export function createShrineMaRuay(opts = {}) {
     // zebras + old garlands at the foot of the posts
     for (const s of [-1, 1]) {
       bottle(k, { p: [s * 0.95, 0.02, noseZ + 0.35], straw: true, color: PAL.sodaRed });
-      garland(k, { p: [s * sgX + 0.06, 1.3, sgZ + 0.08], len: 0.18, color: s < 0 ? 0xe8e4dc : PAL.jasmine });
     }
     incensePot(k, { p: [0, 0.02, noseZ + 0.45], rad: 0.09, color: 0x8a2418, sticks: 14, seed: seed + 21 });
   });

@@ -55,6 +55,8 @@ export class ClothSim {
     this.c0 = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.known = false;
+    this.near = false; // drawn and within reach of the simulation
+    this.at = new THREE.Vector3(); // its centre in the world
     this.range = { start: (spec.first ?? 0) * 3, count: (spec.n - (spec.first ?? 0)) * 3 }; // what stands still comes first
     mesh.name = 'cloth';
     mesh.castShadow = false;
@@ -379,7 +381,13 @@ const _cand = [];
 const stirs = Array.from({ length: 4 }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: 1, t: 0 }));
 let nextStir = 0;
 
-/** Air (or a hand) moving cloth near a world position: v = its velocity in m/s, r = reach in metres. */
+/** Is there hanging cloth (being drawn, near the camera) within r of p? A few distances: cheap enough to ask often. */
+export function clothNear(p, r) {
+  for (const s of registry) if (s.near && !s.s.free && s.at.distanceToSquared(p) < r * r) return true;
+  return false;
+}
+
+/** Air (or a hand) moving cloth near a world position: v = its velocity in m/s, r = reach in metres. Not what is carried itself. */
 export function stirCloth(p, v, r = 1.5) {
   const s = stirs[nextStir++ % stirs.length];
   s.p.copy(p);
@@ -414,6 +422,7 @@ export function updateCloth(dt, camPos = GLOBAL_UNIFORMS.uCameraPos.value) {
     const mesh = s.mesh;
     if (!mesh.parent) {
       // never placed, or removed from the scene: forget it after a while
+      s.near = false;
       if (++s.idle > (s.attached ? 30 : 1800)) registry.delete(s);
       continue;
     }
@@ -423,7 +432,9 @@ export function updateCloth(dt, camPos = GLOBAL_UNIFORMS.uCameraPos.value) {
     const d2 = _c.distanceToSquared(camPos);
     // small cloth is sub-pixel in the fog long before this: skip its draw call
     mesh.visible = d2 < s.hide * s.hide;
-    if (d2 > SIM_DIST * SIM_DIST || frame - s.seen > 3) {
+    s.at.copy(_c);
+    s.near = d2 < SIM_DIST * SIM_DIST && frame - s.seen <= 3;
+    if (!s.near) {
       s.known = false;
       continue;
     }
@@ -439,7 +450,7 @@ export function updateCloth(dt, camPos = GLOBAL_UNIFORMS.uCameraPos.value) {
       wake = true;
     }
     if (d2 < 2.2 && speed > 0.05) wake = true;
-    for (const q of stirs) if (q.t > 0 && q.p.distanceToSquared(_c) < q.r * q.r) wake = true;
+    if (!s.s.free) for (const q of stirs) if (q.t > 0 && q.p.distanceToSquared(_c) < q.r * q.r) wake = true;
     // carried about, or tied to something that moves
     const e = mesh.matrixWorld.elements, l = s.last;
     let moved = 0;
@@ -484,7 +495,7 @@ export function updateCloth(dt, camPos = GLOBAL_UNIFORMS.uCameraPos.value) {
     _wL.set(wd.x * 5.5 * wk, 0, wd.y * 5.5 * wk).applyMatrix3(_m3);
     _push.set(0, 0, 0);
     if (s.push) _push.addScaledVector(_camV, s.push * s.push * 0.9);
-    for (const q of stirs) if (q.t > 0) {
+    if (!S.free) for (const q of stirs) if (q.t > 0) {
       const f = 1 - _c.distanceTo(q.p) / q.r;
       if (f > 0) _push.addScaledVector(q.v, f * q.t * 6);
     }

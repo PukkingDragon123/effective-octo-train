@@ -86,7 +86,7 @@
 //   origin, ends down local -Y, swings when carried; turned so that local +Z points up it lies on what is at its z = 0
 // createOfferingTray() -> {object, liquid, straw, level(0..1)}  rice and red water on a tin tray
 // updateCloth(dt, camPos?)  steps cloth, garlands and ribbons near the camera; call once a frame (World.update does).
-// stirCloth(point, velocity, reach=1.5)  something rushes past and moves them. clothStats().
+// stirCloth(point, velocity, reach=1.5)  something rushes past and moves them. clothNear(point, reach) -> is there any. clothStats().
 // createDressing(kind, opts) -> {object, colliders, lights}  (kinds: DRESSING_KINDS + extras)
 import { lightPool } from '../render/index.js';
 import * as poles from './poles.js';
@@ -105,7 +105,7 @@ import { prefetchSculpts, sculptsReady } from './lib/sculptPrefetch.js';
 // Mesh the SDF statues in a worker while the rest of the game boots (see sculptPrefetch.js).
 prefetchSculpts();
 export { prefetchSculpts, sculptsReady };
-export { updateCloth, stirCloth, clothStats } from './lib/cloth.js';
+export { updateCloth, stirCloth, clothNear, clothStats } from './lib/cloth.js';
 export { releaseBuildingParts } from './lib/buildings.js';
 // fadeVariant(material, far, band, ahead): forward-biased dither fade-out variant (no LOD popping)
 export { fadeVariant } from './lib/ditherFade.js';

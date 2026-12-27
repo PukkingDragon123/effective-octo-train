@@ -227,7 +227,6 @@ export function modelledMaRuay(opts = {}) {
   k.details(() => {
     for (const s of [-1, 1]) {
       bottle(k, { p: [s * 0.95, 0.02, noseZ + 0.35], straw: true, color: PAL.sodaRed });
-      garland(k, { p: [s * sgX + 0.06, 1.3, sgZ + 0.08], len: 0.18, color: s < 0 ? 0xe8e4dc : PAL.jasmine });
     }
     incensePot(k, { p: [0, 0.02, noseZ + 0.45], rad: 0.09, color: 0x8a7a68, sticks: 14, seed: seed + 21 });
   });

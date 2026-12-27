@@ -1,171 +1,52 @@
-// The loading screen's set: a worn roadside zebra shrine (ศาลม้าลาย). Glazed ceramic zebra
-// figurines (swept and sculpted: torso, arched neck, long head, jointed legs, erect mane, tufted
-// tail; warped stripes painted in the shader, a white belly, crazed and chipped glaze), red soda
-// bottles with straws (lathed), and faded marigold garlands. Every zebra is a little rigid body
-// that can rock on its hooves and topple (zebra.push(dir, strength)).
+// The set of IncenseScene.js: a worn roadside zebra shrine (ศาลม้าลาย). Ceramic zebra figurines, red
+// soda with straws, candle stubs, faded marigold strings and a three-colour cloth, all from the props
+// kit with its photo materials. Every zebra is a little rigid body that can rock on its hooves and
+// topple (zebra.push(dir, strength)).
 import * as THREE from 'three';
 import { zebraGeometry, zebraMaterial } from '../props/lib/zebraFigurine.js';
+import { Kit, bevelBox } from '../props/lib/kit.js';
+import { mat } from '../props/lib/materials.js';
+import { candle, flowerString, redDrink } from '../props/lib/small.js';
+import { shrinesReady, whenShrines } from '../props/lib/goods.js';
+import { createThreeColourCloth } from '../props/shrines.js';
 
 export { zebraGeometry, zebraMaterial };
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const sstep = (a, b, x) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 
-/** A candle stub left burnt down: lathed, the rim melted in, wax runs down the side. */
-function candleStub(rng, h, color) {
-  const r = 0.011 + rng() * 0.004;
-  const prof = [[0, 0], [r * 1.25, 0], [r * 1.2, 0.002], [r, 0.006], [r, h * 0.82], [r * 1.05, h * 0.92], [r * 0.95, h], [r * 0.6, h - 0.004], [0.0007, h - 0.006], [0.0007, h + 0.004], [0, h + 0.005]]
-    .map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(prof, 28);
-  const p = g.attributes.position;
-  const s = rng() * 6;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
-    const a = Math.atan2(z, x);
-    const drip = 1 + 0.12 * Math.max(0, Math.sin(a * 3 + s)) ** 6 * sstep(h, h * 0.3, y);
-    p.setX(i, x * drip);
-    p.setZ(i, z * drip);
-  }
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
-}
-
-/** The ledge at the shrine's foot: a chamfered concrete block, small square tiles on top, grime. */
-function ledge(W, D, H, topY) {
-  const tex = (() => {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 832;
-    const x = c.getContext('2d');
-    let seed = 77;
-    const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    x.fillStyle = '#5a554c';
-    x.fillRect(0, 0, c.width, c.height);
-    const T = 52;
-    for (let ty = 0; ty < c.height; ty += T)
-      for (let tx = 0; tx < c.width; tx += T) {
-        const v = 168 + r() * 26;
-        const terr = r() < 0.08;
-        x.fillStyle = terr ? `rgb(${v * 0.62},${v * 0.36},${v * 0.28})` : `rgb(${v},${v * 0.97},${v * 0.9})`;
-        x.fillRect(tx + 2, ty + 2, T - 4, T - 4);
-        if (r() < 0.12) {
-          x.strokeStyle = 'rgba(40,36,30,0.6)';
-          x.lineWidth = 1;
-          x.beginPath();
-          x.moveTo(tx + r() * T, ty);
-          x.lineTo(tx + r() * T, ty + T);
-          x.stroke();
-        }
-      }
-    for (let i = 0; i < 90; i++) {
-      x.fillStyle = `rgba(${40 + r() * 30},${36 + r() * 30},${26 + r() * 14},${0.15 + r() * 0.35})`;
-      x.beginPath();
-      x.ellipse(r() * c.width, r() * c.height, 6 + r() * 60, 4 + r() * 30, r() * 3, 0, Math.PI * 2);
-      x.fill();
+/** Everything on the ledge that is not a zebra: bottles, candle stubs, garlands and a cloth from the props kit. */
+function offerings(scene, rng, shelfY, { bottles, stubs }) {
+  const k = new Kit(77, { grime: 0.2, vary: 0.2 });
+  for (const [x, z] of bottles) redDrink(k, { kind: 'bottle', p: [x, shelfY, z], r: rng() * 6, level: 0.35 + rng() * 0.4, straw: true, strawColor: rng() < 0.5 ? 0xc8708a : 0xe2ddd0 });
+  for (const [x, z, color] of stubs) candle(k, { p: [x, shelfY, z], h: 0.03 + rng() * 0.05, rad: 0.011 + rng() * 0.004, color, flame: false });
+  // old marigold strings: one lying in a loose loop on the ledge, one round the urn
+  for (const [x, y, z, rx, rz] of [[-0.02, shelfY + 0.008, 0.1, 0.1, 0.032], [0, 0.004, 0, 0.068, 0.068]]) {
+    const tw = rng() * 6, pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2, wob = 1 + 0.1 * Math.sin(a * 3 + tw);
+      pts.push(V(x + Math.cos(a) * rx * wob, y, z + Math.sin(a) * rz * wob));
     }
-    for (let i = 0; i < 10; i++) {
-      x.fillStyle = `rgba(120,18,16,${0.15 + r() * 0.2})`;
-      x.beginPath();
-      x.ellipse(r() * c.width, r() * c.height, 8 + r() * 26, 5 + r() * 14, r() * 3, 0, Math.PI * 2);
-      x.fill();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  })();
-  const sh = new THREE.Shape();
-  const c = 0.012;
-  sh.moveTo(-W / 2 + c, -D / 2);
-  sh.lineTo(W / 2 - c, -D / 2);
-  sh.lineTo(W / 2, -D / 2 + c);
-  sh.lineTo(W / 2, D / 2 - c);
-  sh.lineTo(W / 2 - c, D / 2);
-  sh.lineTo(-W / 2 + c, D / 2);
-  sh.lineTo(-W / 2, D / 2 - c);
-  sh.lineTo(-W / 2, -D / 2 + c);
-  sh.closePath();
-  const g = new THREE.ExtrudeGeometry(sh, { depth: H - 0.016, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
-  g.rotateX(-Math.PI / 2);
-  // top UVs from the plan (the extrude's own UVs are in metres)
-  const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + W / 2) / W, (p.getZ(i) + D / 2) / D + p.getY(i) * 0.6);
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
-  m.position.y = topY - H + 0.008;
-  return m;
-}
-
-/** A small glass soda bottle (lathed), red soda inside, a straw. */
-function sodaBottle(rng) {
-  const prof = [
-    [0.0, 0.0], [0.022, 0.0], [0.027, 0.002], [0.0292, 0.01], [0.0288, 0.05], [0.0262, 0.074], [0.0284, 0.098],
-    [0.029, 0.114], [0.0262, 0.134], [0.0178, 0.154], [0.0118, 0.17], [0.0106, 0.181], [0.0126, 0.183], [0.0129, 0.188], [0.0104, 0.19],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(prof, 40);
-  const fill = 0.06 + rng() * 0.08;
-  const pos = g.attributes.position;
-  const col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const red = y < fill ? 1 : 0;
-    const c = red ? [0.5, 0.03, 0.035] : [0.2, 0.17, 0.15];
-    const dust = sstep(0.1, 0.0, y) * 0.3;
-    col.set(c.map((v) => v * (1 - dust) + 0.25 * dust), i * 3);
+    flowerString(k, pts, { color: 0x8a6a3a, rad: 0.0075 });
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const bottle = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
-  const lean = (rng() - 0.5) * 0.02;
-  const straw = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.002, 0.03), V(0.004, 0.17), V(0.008 + lean, 0.215, 0.002), V(0.03, 0.235, 0.006)]), 24, 0.0028, 8),
-    new THREE.MeshStandardMaterial({ color: rng() < 0.5 ? 0xc8708a : 0xe2ddd0, roughness: 0.4 }),
-  );
-  const grp = new THREE.Group();
-  grp.add(bottle, straw);
-  return grp;
+  const g = k.build({ name: 'offerings' }), cloth = createThreeColourCloth({ seed: 5 });
+  cloth.rotation.x = -Math.PI / 2;
+  cloth.position.set(CLOTH.x, shelfY + 0.001, CLOTH.z - 0.09);
+  g.add(cloth);
+  g.userData.noDispose = true; // its materials belong to the game
+  scene.add(g);
 }
+const CLOTH = { x: -0.44, z: 0.02, r: 0.06 }; // where it lies on the ledge
 
-/** A ruffled marigold head (sculpted from a sphere: petal ridges and a flattened crown). */
-function marigoldGeometry() {
-  const g = new THREE.IcosahedronGeometry(1, 3);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const az = Math.atan2(z, x), pol = Math.acos(clamp(y, -1, 1));
-    const ruff = 1 + 0.13 * Math.abs(Math.sin(az * 9 + pol * 6)) + 0.07 * Math.sin(az * 23 - pol * 11);
-    p.setXYZ(i, x * ruff, y * ruff * 0.78, z * ruff);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A faded garland lying in a loose loop. */
-function garland(rng, center, rx, rz, n = 44) {
-  const mesh = new THREE.InstancedMesh(marigoldGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.92 }), n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  const tw = rng() * 6;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const wob = 1 + 0.12 * Math.sin(a * 3 + tw);
-    p.set(center.x + Math.cos(a) * rx * wob, center.y + 0.008, center.z + Math.sin(a) * rz * wob);
-    e.set(rng() * 6, rng() * 6, rng() * 6);
-    q.setFromEuler(e);
-    const sc = 0.0085 + rng() * 0.003;
-    s.setScalar(sc);
-    m.compose(p, q, s);
-    mesh.setMatrixAt(i, m);
-    const dry = rng();
-    // faded orange marigolds, some dried to brown, the odd withered jasmine
-    if (rng() < 0.12) c.setRGB(0.55, 0.5, 0.38);
-    else c.setRGB(0.62 - dry * 0.3, 0.3 - dry * 0.16, 0.05 + dry * 0.03);
-    mesh.setColorAt(i, c);
-  }
-  return mesh;
+/** The ledge at the shrine's foot, a cast block with its arrises broken, and the earth it stands on. */
+function ledge(scene, W, D, H, topY, zc) {
+  const k = new Kit(78, { grime: 0.5, grimeH: H * 0.7, mossLow: 0.5, mossH: H * 0.6, moss: 0.3, streak: 0.4, vary: 0.2 });
+  k.add(mat('concrete_moss'), bevelBox(W, H, D, 0.012, 0.08), { p: [0, topY - H / 2, zc], color: 0xa8a090, jitter: 0.0016, jitterFreq: 22 });
+  k.add(mat('soil'), new THREE.PlaneGeometry(12, 12, 60, 60).rotateX(-Math.PI / 2), { p: [0, topY - H, 0], color: 0x5a5044, jitter: 0.02, jitterFreq: 3, w: { grime: 0, mossLow: 0.3 } });
+  const g = k.build({ name: 'ledge' });
+  g.userData.noDispose = true;
+  scene.add(g);
 }
 
 /** A figurine as a rigid body that rocks on its hooves and topples. */
@@ -240,13 +121,11 @@ class Figurine {
  * free (the spirit house and its own offerings). Returns { figurines, update(dt), nearest(point, n) }.
  */
 export function buildZebraShrine(scene, rng, shelfY, { W = 1.6, D = 1.3, H = 0.22, zc = -0.5, avoid = [] } = {}) {
-  const L = ledge(W, D, H, shelfY);
-  L.position.z = zc;
-  scene.add(L);
+  ledge(scene, W, D, H, shelfY, zc);
   const mats = [zebraMaterial({ seed: 0.3 }), zebraMaterial({ fade: 0.55, chip: 0.4, seed: 1.7 }), zebraMaterial({ fade: 0.2, chip: 0.9, seed: 3.1 }), zebraMaterial({ fade: 0.85, chip: 0.6, seed: 5.3 })];
   const geos = [zebraGeometry(rng, { headDown: 0, stride: 0.2 }), zebraGeometry(rng, { headDown: 0.12, stride: 0.45 }), zebraGeometry(rng, { headDown: 0.04, stride: 0.05 })];
   const figurines = [];
-  const placed = [{ x: 0, z: 0, r: 0.1 }, ...avoid];
+  const placed = [{ x: 0, z: 0, r: 0.1 }, CLOTH, ...avoid];
   const free = (x, z, r) => placed.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r);
   // neat rows facing the road, smaller in front (shoulder 10-15 cm, 15-22 cm to the ears)
   const rows = [[0.1, 0.045, 0.16, 0.098], [0.12, -0.23, 0.2, 0.112], [0.14, -0.55, 0.38, 0.13], [0.15, -0.86, 0.42, 0.14]];
@@ -275,41 +154,15 @@ export function buildZebraShrine(scene, rng, shelfY, { W = 1.6, D = 1.3, H = 0.2
     scene.add(m);
     figurines.push(new Figurine(m, m.position, h, 0.42 * h, 0.11 * h));
   }
-  // red soda bottles with straws, candle stubs, a faded garland on the ledge and one round the urn
-  for (const [x, z] of [[-0.2, -0.06], [0.22, -0.02], [-0.55, 0.05], [0.6, -0.1], [0.42, 0.08]]) {
-    if (!free(x, z, 0.035)) continue;
-    placed.push({ x, z, r: 0.035 });
-    const b = sodaBottle(rng);
-    b.position.set(x, shelfY, z);
-    b.rotation.y = rng() * 6;
-    scene.add(b);
-  }
-  for (const [x, z, col] of [[-0.13, 0.08, 0xe6e0d0], [0.14, 0.09, 0xa8261c], [-0.36, 0.1, 0xe6e0d0], [0.33, -0.12, 0xa8261c]]) {
-    if (!free(x, z, 0.02)) continue;
-    const c = candleStub(rng, 0.03 + rng() * 0.05, col);
-    c.position.set(x, shelfY, z);
-    scene.add(c);
-  }
-  scene.add(garland(rng, V(-0.02, shelfY, 0.16), 0.1, 0.035), garland(rng, V(0.0, 0.004, 0.0), 0.066, 0.066, 40));
-  // the ground beyond the ledge: dark packed earth and gravel
-  const gc = document.createElement('canvas');
-  gc.width = gc.height = 512;
-  const gx = gc.getContext('2d');
-  gx.fillStyle = '#1d1a16';
-  gx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 5000; i++) {
-    const v = 20 + rng() * 50;
-    gx.fillStyle = `rgba(${v},${v * 0.92},${v * 0.8},${0.4 + rng() * 0.5})`;
-    gx.fillRect(rng() * 512, rng() * 512, 1 + rng() * 3, 1 + rng() * 2);
-  }
-  const gt = new THREE.CanvasTexture(gc);
-  gt.colorSpace = THREE.SRGBColorSpace;
-  gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
-  gt.repeat.set(6, 6);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = shelfY - H;
-  scene.add(ground);
+  // red soda with straws and candle stubs wherever the zebras leave room
+  const room = (list, r) => list.filter(([x, z]) => free(x, z, r) && placed.push({ x, z, r }));
+  const spots = {
+    bottles: room([[-0.2, -0.06], [0.22, -0.02], [-0.55, 0.05], [0.6, -0.1], [0.42, 0.08]], 0.035),
+    stubs: room([[-0.13, 0.08, 0xe6e0d0], [0.14, 0.09, 0xa8261c], [-0.36, 0.1, 0xe6e0d0], [0.33, -0.12, 0xa8261c]], 0.02),
+  };
+  // they share the shrine's pictures (props/shrines/shrines.glb): there as soon as that file is
+  whenShrines(() => offerings(scene, rng, shelfY, spots));
+  if (!shrinesReady()) import('../props/index.js').then((P) => P.loadPropAssets()).catch((e) => console.warn('[loading] offerings unavailable', e));
   return {
     figurines,
     update(dt) {

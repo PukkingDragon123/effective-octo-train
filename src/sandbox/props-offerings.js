@@ -4,6 +4,7 @@ import { Kit } from '../props/lib/kit.js';
 import * as S from '../props/lib/small.js';
 import { flowerHead } from '../props/lib/flowers.js';
 import * as P from '../props/index.js';
+import { createPostCloth } from '../props/shrines.js';
 import { Garland, GARLAND_UNIFORMS } from '../vehicle/Garland.js';
 import { preloadTextures } from '../textures/index.js';
 
@@ -43,7 +44,12 @@ export default async function ({ engine }) {
   const g1 = new Garland({}, cab, { mode: 'hang', at: new THREE.Vector3(), seed: 11 }), g2 = new Garland({}, dash, { mode: 'dash', at: new THREE.Vector3(), floorY: 0.004, scale: 1.25, seed: 31, yaw: 0.25, tassels: 2 });
   box(0.4, 0.04, 0.3, 25, 1.38);
   engine.onUpdate((dt) => (g1.step(dt, 0, 0), g2.step(dt, 0, 0)));
+  put(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.12), new THREE.MeshStandardMaterial({ color: 0x5a4a38 })), 28, 1.15);
+  put(createPostCloth({ seed: 9 }), 28);
+  put(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.12), new THREE.MeshStandardMaterial({ color: 0x5a4a38 })), 29, 1.15);
+  put(createPostCloth({ seed: 4, colors: [0xe0dacb, 0xd3cbb9, 0xc6bca6] }), 29);
   const V = {
+    post: [[28.75, 1.45, 1.6], [28.5, 1.15, 0]], postNear: [[28.25, 1.35, 0.6], [28, 1.25, 0]],
     taxi: [[24.02, 1.36, 0.27], [24, 1.32, 0]], taxiFar: [[24.1, 1.45, 0.6], [24, 1.33, 0]], dash: [[25.03, 1.62, 0.26], [25, 1.4, 0.02]],
     thai: [[1.35, 1.75, 2.1], [0, 1.25, 0]], thaiTop: [[0.35, 1.95, 1.2], [0, 1.68, 0.1]], thaiPost: [[0.35, 1.2, 0.95], [0, 1.0, 0]], thaiAll: [[1.7, 1.6, 3.2], [0, 1.15, 0]],
     twin: [[5.3, 1.6, 2.0], [4, 0.95, 0]], twinTop: [[4.3, 1.45, 1.1], [4, 1.12, 0.1]], wrap: [[8.4, 1.35, 1.5], [8, 1.15, 0]], tray: [[11.75, 0.98, 0.42], [11.7, 0.79, 0.05]], lying: [[12.25, 1.05, 0.35], [12.2, 0.74, -0.02]],

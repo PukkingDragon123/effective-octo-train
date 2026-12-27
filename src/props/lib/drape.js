@@ -214,7 +214,8 @@ export class Drape {
         const k = v * 2 - 1, fold = Math.cos((v * F + wob * 0.35 * Math.sin(v * Math.PI)) * Math.PI * 2) * deep * (1 - near * 0.6) * (1 - 0.4 * k * k);
         const rr = r + deep * 1.2 + (i % 2) * deep * 1.9 + fold - Math.abs(k) ** 3 * deep * (i % 2 ? 0.7 : 1.4) + near * ks * 0.22 * (1 - Math.abs(k));
         const mid = y + (yc - y) * (1 - near * 0.62), half = bh * (1 - near * 0.5);
-        return V(-Math.cos(a) * rr, mid - k * half + Math.sin(a * (1 + (i % 2)) + ph) * tilt * (1 - near) + Math.sin(a * 5 + ph) * bh * 0.05, Math.sin(a) * rr);
+        const f = o.square ? rr / (Math.abs(Math.cos(a)) ** 9 + Math.abs(Math.sin(a)) ** 9) ** (1 / 9) : rr; // round a square post it goes over the edges
+        return V(-Math.cos(a) * f, mid - k * half + Math.sin(a * (1 + (i % 2)) + ph) * tilt * (1 - near) + Math.sin(a * 5 + ph) * bh * 0.05, Math.sin(a) * f);
       }, { color: cols[i], ku: (Math.PI * 2 * r) / 0.22, kv: (bh * 2) / 0.22, shade: (u, v) => 0.8 + 0.2 * Math.cos(v * F * Math.PI * 2) });
     }
     const K = V(0, y, r ? r + ks * 0.45 : o.lift ?? 0);

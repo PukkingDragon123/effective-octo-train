@@ -288,6 +288,19 @@ export function createClothWrap(radius = 0.8, y0 = 0.8, y1 = 1.6, opts = {}) {
  * A loose three-coloured cloth, knotted at the origin, ends hanging down local -Y: for a hand, a mirror, a rail. Tilted
  * so that local +Z points up it lies on whatever is at local z = 0 and never sinks into it. o { len, tails, w } -> Mesh
  */
+/** Cloth tied round a square sawn post (hw: half its width) at height y, and a garland on a nail above it. One mesh. */
+export function createPostCloth(o = {}) {
+  const obj = new THREE.Group(), hw = o.hw ?? 0.06, y = o.y ?? 1.2, r = hw + 0.004;
+  obj.name = 'postCloth';
+  whenShrines(() => {
+    const d = new Drape(o.seed ?? 3);
+    d.cloth({ r, y, h: 0.17, square: true, colors: o.colors, tails: 5, len: o.len ?? 0.5, w: 0.07, knot: 0.026 });
+    d.garland(V(o.side ? o.side * 0.012 : 0, y + 0.4, hw + 0.012), { L: 0.2, r: 0.0135, wide: 0.044, front: 0.012, tassel: 0.07 });
+    obj.add(drapeMesh(d.build({ cols: [{ x: 0, z: 0, hx: hw + 0.006, hz: hw + 0.006, y0: 0, y1: 2.3 }], wind: 1, hide: 45 })));
+  });
+  return obj;
+}
+
 export function createThreeColourCloth(o = {}) {
   const obj = new THREE.Group();
   obj.name = 'threeColourCloth';

@@ -28,6 +28,7 @@ import { collectRefs, mergeStaticMeshes, DetailCuller, measureRimRadius } from '
 import { Garland, AmuletCluster, GARLAND_UNIFORMS } from './Garland.js';
 import { TaxiBlood } from './Blood.js';
 import { HeadUnit } from './HeadUnit.js';
+import { clothNear, stirCloth } from '../props/lib/cloth.js';
 
 // Taxi-local frame: +X right, +Y up, -Z forward. Right-hand drive (Thailand): driver sits at +X.
 export const TAXI_ANCHORS = {
@@ -52,6 +53,13 @@ const _plane = new THREE.Plane();
 const _C = new THREE.Vector3(), _N = new THREE.Vector3(), _U = new THREE.Vector3(), _R = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 _raycaster.layers.enableAll();
+
+const AIR_EVERY = 0.12, AIR_REACH = 6; // seconds, metres
+const _air = new THREE.Vector3(), _airAt = new THREE.Vector3();
+function blow(p, v) {
+  _airAt.copy(p).y += 1.1;
+  if (clothNear(_airAt, AIR_REACH)) stirCloth(_airAt, v.multiplyScalar(0.25), AIR_REACH);
+}
 
 /** Every live taxi (for picking which one drives the shared engine / radio sounds). */
 const TAXIS = new Set();
@@ -774,6 +782,22 @@ export class Taxi {
     }
     // shadows follow the taxi
     this._fwdUpdate();
+    if ((this._airT = (this._airT ?? 0) - dt) <= 0) this._passCloth();
+  }
+
+  /** The air this car, or the motorbike, drags along moves the cloth and garlands it passes. A few times a second. */
+  _passCloth() {
+    this._airT = AIR_EVERY;
+    const v = this.physicsSim.v;
+    if (Math.abs(v) > 3) blow(this.root.position, _air.copy(this.forward).multiplyScalar(v));
+    if (TAXIS.values().next().value !== this) return; // one of them looks after the bike
+    if (!this._bike?.parent) this._bike = engine.scene.children.find((o) => o.name === 'motorcycle') || null;
+    if (!this._bike) return;
+    const p = this._bike.position, was = (this._bikeWas ??= p.clone());
+    _air.subVectors(p, was).divideScalar(AIR_EVERY);
+    was.copy(p);
+    const s = _air.lengthSq();
+    if (s > 9 && s < 3600) blow(p, _air); // faster than that it was put somewhere else
   }
 
   _fwdUpdate() {
