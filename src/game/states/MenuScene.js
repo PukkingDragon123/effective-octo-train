@@ -1,25 +1,28 @@
-// The living picture behind the main menu: one place, no cuts while the buttons are up. The taxi waits at the fork with
-// its lights on and nobody at the wheel, a passenger sits in the back, the shrine glows in the mist ahead. Every menu entry
-// has its own spot in this place and the camera glides there. Small things happen by themselves; when nobody touches
-// anything for a while the buttons go and the passenger takes the left road (show(), a short film with cuts).
-// Debug: ?start=menu&menuShot=open|hero|dash|seats|above|show
+// The living picture behind the main menu, one shot without cuts while the buttons are up. The taxi drives through the
+// night forest, nobody at the wheel and a passenger in the back, reaches the fork and waits there, the shrine glowing in
+// the mist ahead. Every menu entry has its own spot in and around the car and the camera glides there, driving or not.
+// At the fork small things happen by themselves; when nobody touches anything for a while the buttons go and the
+// passenger takes the left road (show(), a short film with cuts), and then the drive begins again.
+// Debug: ?start=menu&menuShot=open|drive|hero|dash|seats|above|show
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { wait } from '../util.js';
-import { damp, easeInOut, clamp } from '../../core/math.js';
+import { lodStill } from '../../world/ForestBatch.js';
+import { damp, easeInOut, clamp, wrapAngle } from '../../core/math.js';
 import { CineCam, Stage, roadPoint, roadYaw, roadLen, wpos, yawTo, fogColor, sfx, warmTaxi, isAbort, ABORT } from '../opening/common.js';
 import { makeGiantHand } from '../opening/GiantHand.js';
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const V = (a) => new THREE.Vector3(...a);
 
 // camera spots in the parked taxi's own frame (−Z is ahead, +X the driver's side): place, look, field of view, how far it breathes
 const VIEWS = {
   open: { p: [-1.05, 0.86, 4.3], l: [-0.32, 0.98, 1.6], f: 27, sway: 0.1 },
+  drive: { p: [-0.75, 1.02, 7.6], l: [-2.3, 1.12, -8], f: 40, sway: 0.55 },
   hero: { p: [-2.9, 0.52, 7.4], l: [-0.95, 1.3, -6], f: 34, sway: 1 },
   dash: { p: [0.02, 1.17, 0.62], l: [0.03, 0.86, -1.2], f: 50, sway: 0.1 },
   seats: { p: [0.0, 1.3, -2.35], l: [0.0, 0.93, 0.6], f: 40, sway: 0.22 },
-  above: { p: [-5.2, 5.4, 12.5], l: [-0.8, 1.2, -11], f: 36, sway: 1.2 },
+  above: { p: [-1.3, 3.3, 10.8], l: [-1.3, 1.0, -9], f: 42, sway: 0.5 },
   wheel: { p: [0.37, 1.16, 0.3], l: [0.37, 1.02, -3], f: 62, sway: 0 },
 };
 // the way in and out of the car leads through the rear window; round the car to its nose
@@ -28,7 +31,7 @@ const VIA = {
   'out>front': [[-3.6, 1.7, 1.2], [-2.3, 1.62, -3.4]],
   'in>front': [[0, 1.24, 1.9], [-1.6, 1.9, 3.4], [-3.4, 1.8, 0], [-2.1, 1.6, -3.4]],
 };
-const ZONE = { open: 'out', hero: 'out', above: 'out', dash: 'in', wheel: 'in', seats: 'front' };
+const ZONE = { open: 'out', drive: 'out', hero: 'out', above: 'out', dash: 'in', wheel: 'in', seats: 'front' };
 const way = (a, b) => (VIA[`${a}>${b}`] || (VIA[`${b}>${a}`] && [...VIA[`${b}>${a}`]].reverse()) || []);
 
 export class MenuScene {
@@ -43,37 +46,77 @@ export class MenuScene {
 
   // ------------------------------------------------------------------ set up
   start() {
-    const t = g.taxi, L = roadLen('main');
+    const L = roadLen('main');
     const s = (this.s = Math.min(g.world.fork?.decisionS ?? L - 2, L) - 7.5);
     this.home = { pos: roadPoint('main', s, -1.55), yaw: roadYaw('main', s) };
-    this.park();
-    // the parked frame: the camera does not shake with the springs
-    this.frame = new THREE.Matrix4().makeRotationY(this.home.yaw).setPosition(this.home.pos);
+    this.frame = new THREE.Matrix4();
     this.pos = V(VIEWS.open.p);
     this.look = V(VIEWS.open.l);
     this.goal = this.pos.clone();
     this.glook = this.look.clone();
     this.fov = VIEWS.open.f;
     this.sway = VIEWS.open.sway;
-    this.seat();
     this._lights();
-    this._hold();
     const only = g.params?.get?.('menuShot');
-    if (only) {
+    if (only && only !== 'drive') {
+      this.park();
+      this.seat();
+      this._hold();
       if (VIEWS[only]) this.go(only, 0);
       else this.show().catch((e) => isAbort(e) || console.error('[menu] show', e));
       return;
     }
-    this.go('hero', 9);
+    this._drive(9);
+  }
+
+  /** The last stretch before the fork, by itself; at the fork it stops and waits. secs: how long the camera takes to fall back. */
+  _drive(secs) {
+    const t = g.taxi, s0 = this.s - 345, tok = this.token;
+    this.driving = true;
+    lodStill.value = 0;
+    this._car(roadPoint('main', s0, -1.55), roadYaw('main', s0));
+    this.want.key = 3.5;
+    this.seat();
+    this._hold();
+    this.go('drive', secs);
+    t.autopilot({ splineId: 'main', s: s0, speedKmh: 35, stopAt: this.s }).then((ok) => {
+      if (ok === false || !this.active || this.gone || this.token !== tok) return;
+      this.driving = false;
+      t.autopilot(null);
+      t.state.handbrake = true;
+      lodStill.value = 1;
+      this.want.key = 7.5;
+      if (this.view === 'drive') this.go('hero', 7);
+      this._run();
+    });
+  }
+
+  _run() {
     this._beats().catch((e) => isAbort(e) || console.error('[menu] scene', e));
   }
 
+  /** The spot for the buttons: behind the moving car, or beside the waiting one. */
+  get rest() {
+    return this.driving ? 'drive' : 'hero';
+  }
+
   park() {
+    this.driving = false;
+    lodStill.value = 1;
+    this._car(this.home.pos, this.home.yaw);
+    this.want.key = 7.5;
+    g.taxi.state.handbrake = true;
+  }
+
+  _car(pos, yaw) {
     const t = g.taxi;
     t.autopilot(null);
-    t.setPose(this.home.pos, this.home.yaw);
+    t.setPose(pos, yaw);
+    this.at = pos.clone();
+    this.yaw = yaw;
+    this.frame.makeRotationY(yaw).setPosition(pos);
     warmTaxi({ headlights: 'low' });
-    Object.assign(t.state, { handbrake: true, meterOn: true, vacantLamp: false, radioOn: false, indicator: 'off', cabinLight: false, wipers: 0 });
+    Object.assign(t.state, { handbrake: false, meterOn: true, vacantLamp: false, radioOn: false, indicator: 'off', cabinLight: false, wipers: 0 });
   }
 
   seat() {
@@ -99,19 +142,19 @@ export class MenuScene {
     const shrine = wpos(g.world.landmarks.shrineMaRuay?.anchors?.forecourtAnchor || g.world.fork?.pos, new THREE.Vector3());
     const back = roadPoint('ghost', 34, 0);
     this.lamps = {
-      tail: S.light({ object: taxi, offset: V([0, 0.62, 3.1]), color: 0xff3a1c, intensity: 0.3, distance: 6, glow: false, scatter: 0.1, priority: 3, name: 'menuTail' }),
+      tail: S.light({ object: taxi, offset: V([0, 0.62, 3.1]), color: 0xff3a1c, intensity: 0.22, distance: 6, glow: false, scatter: 0.1, priority: 3, name: 'menuTail' }),
       key: S.light({ object: taxi, offset: V([-4.2, 3.4, 3.0]), color: 0x8fa3c4, intensity: 5, distance: 13, glow: false, scatter: 0, priority: 2, name: 'menuKey' }),
       shrine: S.light({ position: shrine.clone().add(V([0, 2.6, 0])), color: 0xffa050, intensity: 14, distance: 40, glow: false, scatter: 2.4, flicker: 'candle', priority: 2, name: 'menuShrine' }),
       left: S.light({ position: back.clone().add(V([0, 5, 0])), color: 0x7f93b4, intensity: 12, distance: 46, glow: false, scatter: 1.5, priority: 1, name: 'menuLeft' }),
     };
-    this.want = { shrine: 14, key: 6 };
-    this.lit = { shrine: 14, key: 6, tail: 0.3 };
+    this.want = { shrine: 14, key: 7.5 };
+    this.lit = { shrine: 14, key: 7.5, tail: 0.22 };
     S.update(() => {
-      if (!this.gone) g.taxi.physicsSim.input.brake = 0; // parked on the handbrake: no brake lamps
+      if (!this.gone && !this.driving) g.taxi.physicsSim.input.brake = 0; // parked on the handbrake: no brake lamps
     }, 12);
     S.update((dt) => {
       const on = g.taxi.state.headlights !== 'off', l = this.lit;
-      l.tail = damp(l.tail, on ? 0.3 : 0, 14, dt);
+      l.tail = damp(l.tail, on ? 0.22 : 0, 14, dt);
       for (const k of ['shrine', 'key']) l[k] = damp(l[k], this.want[k] * (this.dark ? 0.12 : 1), this.dark ? 20 : 3, dt);
       this.lamps.tail.setIntensity(l.tail);
       this.lamps.key.setIntensity(l.key);
@@ -143,6 +186,15 @@ export class MenuScene {
       for (const [cur, to] of [[this.pos, this.goal], [this.look, this.glook]]) {
         if (fast || !dt) cur.copy(to);
         else for (const c of ['x', 'y', 'z']) cur[c] = damp(cur[c], to[c], 9, dt);
+      }
+      if (this.driving) {
+        // the car's place without its bouncing; round a bend the camera comes after it
+        const q = g.taxi.root;
+        this.at.x = q.position.x;
+        this.at.z = q.position.z;
+        this.at.y = damp(this.at.y, q.position.y, 6, dt);
+        this.yaw += wrapAngle(_e.setFromQuaternion(q.quaternion).y - this.yaw) * (1 - Math.exp(-(ZONE[this.view] === 'out' ? 2.6 : 14) * dt));
+        this.frame.makeRotationY(this.yaw).setPosition(this.at);
       }
       const T = g.engine.time, w = this.sway;
       _a.copy(this.pos);
@@ -181,7 +233,7 @@ export class MenuScene {
     if (this.busy || this.dark) return;
     const s = g.taxi.state;
     this.want.shrine = key === 'new' ? 22 : key === 'quit' ? 4 : 14;
-    this.want.key = key === 'quit' ? 1.2 : 6;
+    this.want.key = key === 'quit' ? 1.2 : this.driving ? 3.5 : 7.5;
     s.cabinLight = key === 'coop';
     s.headlights = key === 'quit' ? 'off' : key === 'resume' ? 'high' : 'low';
   }
@@ -283,6 +335,7 @@ export class MenuScene {
       chk();
     };
     this.busy = true;
+    if (this.driving) this.park();
     this.move?.done(false);
     this.move = null;
     let hand = null, rumble = null;
@@ -290,7 +343,7 @@ export class MenuScene {
     const handS = walkS + 3.2, handPos = roadPoint('ghost', handS, 0.6);
     const midWalk = roadPoint('ghost', Math.max(3, walkS * 0.35), -0.6), walkTo = roadPoint('ghost', walkS, 0.2);
     try {
-      this.want = { shrine: 14, key: 6 };
+      this.want = { shrine: 14, key: 7.5 };
       Object.assign(t.state, { headlights: 'low', cabinLight: false });
       this.seat();
       g.cine.letterbox(true, 2.4);
@@ -426,9 +479,11 @@ export class MenuScene {
       if (this.active && !this.gone) {
         if (!ours) g.cine.fade(1, 0); // (someone touched the mouse: straight back)
         this._reset();
-        if (ours) this.token++;
+        if (ours) {
+          this.token++;
+          this._drive(0); // and it begins again
+        } else this._run();
         g.cine.fade(0, ours ? 2.4 : 0.7);
-        this._beats().catch((e) => isAbort(e) || console.error('[menu] scene', e));
       }
     }
   }
@@ -465,9 +520,12 @@ export class MenuScene {
   /** A new night: past the car, into the light of the shrine and the mist behind it. */
   async dive() {
     this._leave();
-    const cam = this.cam, F = new THREE.Vector3(), p0 = cam.pos.clone(), l0 = cam.look.clone(), f0 = cam.shot.fov;
-    wpos(g.world.landmarks.shrineMaRuay?.anchors?.forecourtAnchor || g.world.fork?.pos, F);
-    const path = new THREE.CatmullRomCurve3([p0, V([-2.2, 0.72, 1]).applyMatrix4(this.frame), V([-1.3, 0.95, -6]).applyMatrix4(this.frame), V([1.2, 1.3, -18]).applyMatrix4(this.frame), F.clone().setY(F.y + 1.45)], false, 'centripetal');
+    const cam = this.cam, F = new THREE.Vector3(), p0 = cam.pos.clone(), l0 = cam.look.clone(), f0 = cam.shot.fov, S = (a) => V(a).applyMatrix4(this.frame);
+    const here = g.taxi.physicsSim.roadRef?.s ?? this.s, near = this.s - here < 45;
+    if (near) wpos(g.world.landmarks.shrineMaRuay?.anchors?.forecourtAnchor || g.world.fork?.pos, F);
+    else F.copy(roadPoint('main', here + 62, -0.6));
+    g.taxi.autopilot(null);
+    const path = new THREE.CatmullRomCurve3([p0, S([-2.2, 0.72, 1]), S([-1.3, 0.95, -6]), near ? S([1.2, 1.3, -18]) : roadPoint('main', here + 24, -0.8).add(V([0, 1.2, 0])), F.clone().setY(F.y + 1.45)], false, 'centripetal');
     const end = F.clone().setY(F.y + 1.7);
     g.sky?.setFogBoost?.(3, 3.4);
     g.sky?.setGroundMist?.(3, 3);
@@ -494,6 +552,7 @@ export class MenuScene {
   }
 
   _leave() {
+    lodStill.value = 0;
     this.gone = true;
     this.token++;
     if (this.busy) this._reset();
@@ -502,6 +561,7 @@ export class MenuScene {
 
   dispose() {
     this.active = false;
+    lodStill.value = 0;
     this.token++;
     this.cam.stop();
     this.move?.done(false);

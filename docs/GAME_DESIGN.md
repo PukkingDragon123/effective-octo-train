@@ -260,15 +260,17 @@ trigger **only when you aren't looking**, then reveal when you are.
 
 ## 8. Opening, menu and tutorial
 
-* **Main menu** (owner's direction): always a **live driving scene**. The old taxi drives
-  itself through the night forest on autopilot while slow cinematic cameras cut between
-  the cabin (over the empty driver's seat, the garland swinging), the headlights in the
-  fog, and the mirrors. Now and then it reaches ศาลเจ้ามารวย and the incident plays: a
-  human passenger walks down the LEFT road and the gigantic hand closes around them.
-  Thai-only menu: เริ่มเกมใหม่ · เล่นต่อ · ตั้งค่า · ทีมผู้สร้าง (credits include
-  **Made by Pukking Dragon**).
-* **New Game** → slot picker → the camera dives into the fog and comes out on the
-  motorbike. No loading cut.
+* **Main menu** (`src/game/states/MenuScene.js`): a **live driving scene in one shot**. The old taxi drives itself
+  through the night forest, nobody at the wheel, a passenger in the back; the camera follows. It reaches the fork and
+  waits there, the shrine glowing in the mist ahead. Every entry has a place of its own and the camera glides there,
+  driving or not: ตั้งค่า through the rear window to the dashboard, เล่นสองคน to the two front seats, ผู้สร้าง above the
+  car. The entry under the cursor makes the car answer (cabin lamp, high beam, lights out for ออก). At the fork small
+  things happen by themselves: the indicator ticks and she looks round, the lights fail and she stands on the left road,
+  a gust, a door. Nobody there for 26 seconds: the buttons go and a short film plays (her face, the door, the walk down
+  the LEFT road, the lights die, the gigantic hand closes around her), then the drive begins again. Any touch ends it.
+  Entries, Thai only: เล่นต่อ · เริ่มใหม่ · เล่นสองคน · ตั้งค่า · ผู้สร้าง · ออก.
+* **New Game** → the camera overtakes the car and rushes into the mist and comes out on the motorbike. **Continue** →
+  through the rear window to the wheel.
 * **Motorbike intro (playable)**: first-person hands on the handlebars of an old
   rusty motorbike on the spur road through the forest. Insects hit the headlight,
   an owl calls in the distance, a spirit house goes by. You ride to the garage; a

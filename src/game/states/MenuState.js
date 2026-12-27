@@ -14,7 +14,7 @@ import { attachToLatestRoll } from '../endings/credits.js';
 import { Stage, music, isAbort, hidePlayer, releaseSky, quietDirector } from '../opening/common.js';
 import { MenuScene } from './MenuScene.js';
 
-const IDLE = 32; // seconds without a touch before the film
+const IDLE = 26; // seconds without a touch at the fork before the film
 
 /** Under the black, before the night starts: the rest of the world and all its shaders, so that nothing has to be built while driving. */
 async function settle() {
@@ -129,7 +129,7 @@ export const MenuState = {
       if (g.input.gamepad?.buttons.some((b) => b.pressed)) touch();
       const el = g.ui.menu?.el;
       if (!el || el.classList.contains('is-dimmed') || this.diving || g.ui.nav?.top?.name !== 'menu') this.idle = 0;
-      else if (!this.scene?.busy && (this.idle += dt) > IDLE) {
+      else if (!this.scene?.busy && !this.scene?.driving && (this.idle += dt) > IDLE) {
         this.idle = 0;
         g.ui.menu.rest(true);
         this.scene.show().catch((e) => isAbort(e) || console.error('[menu] film', e)).finally(() => g.ui.menu?.rest?.(false));
@@ -144,7 +144,7 @@ export const MenuState = {
       onResume: () => this._onResume(),
       onCoop: () => this._onCoop(),
       onFocus: (key) => this.scene?.focus(key),
-      onSub: (open) => this.scene && !this.diving && (open ? this.scene.go(this.sub || 'dash', 3) : this.scene.go('hero', 3)),
+      onSub: (open) => this.scene && !this.diving && (open ? this.scene.go(this.sub || 'dash', 3) : this.scene.go(this.scene.rest, 3)),
       onSettings: () => {
         this.sub = 'dash';
         g.ui.showSettings();
@@ -187,7 +187,7 @@ export const MenuState = {
       this.diving = false;
       if (!this.active) return;
       this._showMenu();
-      this.scene?.go('hero', 3);
+      this.scene?.go(this.scene.rest, 3);
     };
     try {
       const { openCoop } = await import('../../coop/index.js');

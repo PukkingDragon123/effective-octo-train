@@ -38,6 +38,8 @@ export function canBatch(renderer) {
 //   mode 0                 (wood, stems, stones; trees <-> impostors; far edge) the coverage fades. Neighbouring
 //                          LODs overlap: the new one is complete before the old one starts to go.
 const lodTexOf = new WeakMap(); // material -> its { value: range texture } uniform
+/** 1 while the camera stays in one place (the menu): a tree halfway through its fade is drawn whole or not at all, no veil of dots. */
+export const lodStill = { value: 0 };
 const lodMsaa = { value: 0 }; // 1 while a multisampled target is drawn
 export const lodFocus = { value: new THREE.Vector2(1e9, 1e9) };
 
@@ -47,6 +49,7 @@ function lodFade(material, tex) {
     shader.uniforms.wLodTex = tex;
     shader.uniforms.wLodFocus = lodFocus;
     shader.uniforms.wLodMsaa = lodMsaa;
+    shader.uniforms.wLodStill = lodStill;
     let v = inject(shader.vertexShader, '#include <common>', 'uniform highp sampler2D wLodTex;\nuniform vec2 wLodFocus;\nvarying vec2 vLodFade;\nvec2 wMode = vec2(0.0);');
     v = inject(v, '#include <batching_vertex>', `
 vLodFade = vec2(0.0, 1.0);
@@ -62,14 +65,16 @@ vLodFade = vec2(0.0, 1.0);
 }
 #endif`);
     shader.vertexShader = v;
-    let f = inject(shader.fragmentShader, '#include <common>', 'varying vec2 vLodFade;\nuniform float wLodMsaa;');
+    let f = inject(shader.fragmentShader, '#include <common>', 'varying vec2 vLodFade;\nuniform float wLodMsaa, wLodStill;');
     // the fade goes into the MSAA coverage: an even veil instead of a screen-door pattern (which is only the
     // fallback without MSAA); a little noise smooths the few coverage steps
     f = inject(f, '#include <alphatest_fragment>', `
 if (vLodFade.x > 0.0 || vLodFade.y < 1.0) {
   float ln = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
   float wf = min(1.0 - vLodFade.x, vLodFade.y);
-  if (wLodMsaa > 0.5) {
+  if (wLodStill > 0.5) {
+    if (wf < 0.5) discard;
+  } else if (wLodMsaa > 0.5) {
     wf = clamp(wf + (ln - 0.5) * 0.25, 0.0, 1.0);
     if (wf < 0.1) discard;
     diffuseColor.a *= wf;
