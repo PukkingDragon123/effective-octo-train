@@ -381,6 +381,7 @@ export class Passenger {
     if (Math.abs(L.cur - prev) < 1e-4 && L.cur < 1e-3) return;
     const h = this.humanoid;
     if (!this._seatBase) return;
+    if (prev < 1e-3) this._seatBase.copy(h.root.position); // (from where he really sits: board() notes it while he is still sitting down)
     const side = this.seatId === 'rearRight' ? -1 : 1; // toward the car's centre line
     const k = L.cur;
     h.root.position.set(this._seatBase.x + side * 0.3 * k, this._seatBase.y + 0.08 * k, this._seatBase.z - 0.82 * k);

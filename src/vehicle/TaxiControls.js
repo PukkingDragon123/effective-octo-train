@@ -494,7 +494,7 @@ export class TaxiControls {
     for (const id of t.glass.ids) {
       const pane = t.glass.panes[id];
       add({
-        id: 'taxi.glass.' + id, object: pane.mesh, ...L('wipe'), reach: 1.2,
+        id: 'taxi.glass.' + id, object: pane.mesh, ...L('wipe'), reach: 1.2, highlight: false, // (its rim light whitened the whole door)
         enabled: () => inCar() && this.paneFoggy(pane),
         onUse: (ctx) => t.wipeGlassAt(ctx.point, 0.06),
         onHold: (dt) => {

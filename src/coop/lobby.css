@@ -1,0 +1,20 @@
+/* The room screen (lobby.js): the same column, type and spacing as the menu; the two seats stay in view beside it. */
+.dlb-room { z-index: 12; transition-duration: 0.7s; }
+.dlb-room__shade { position: absolute; inset: 0; pointer-events: auto; background: linear-gradient(90deg, rgba(4, 5, 6, 0.86) 0%, rgba(4, 5, 6, 0.7) 36%, rgba(4, 5, 6, 0) 70%); }
+.dlb-room__col { position: absolute; left: var(--pad-x); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; }
+.dlb-room__head { font-family: var(--f-title); font-weight: 600; font-size: clamp(40px, 3.8vw, 70px); line-height: 1.2; color: var(--bone-hi); text-shadow: var(--edge); }
+.dlb-room__code { display: flex; margin: clamp(10px, 2.4vh, 26px) 0 clamp(4px, 1vh, 12px); font-family: var(--f-title); font-weight: 600; font-size: clamp(64px, 6.6vw, 124px); line-height: 1.15; color: var(--bone-hi); text-shadow: var(--edge); }
+.dlb-room__code[hidden] { display: none; }
+.dlb-room__code span { position: relative; width: 0.94em; text-align: center; }
+.dlb-room__code span:nth-child(4) { margin-left: 0.42em; }
+.dlb-room__code span.is-empty::after { content: ''; position: absolute; left: 0.17em; right: 0.17em; bottom: 0.2em; height: 2px; background: rgba(235, 229, 216, 0.34); }
+.dlb-room__code span.is-next::after { background: var(--bone-hi); animation: dlb-room-next 1.3s steps(1) infinite; }
+@keyframes dlb-room-next { 50% { opacity: 0.25; } }
+.dlb-room__line { max-width: 27em; min-height: 3.2em; white-space: pre-line; font-size: clamp(17px, 1.3vw, 23px); line-height: 1.6; color: var(--t1); text-shadow: var(--edge); }
+.dlb-room__line.is-waiting { animation: dlb-room-wait 3.2s ease-in-out infinite; }
+@keyframes dlb-room-wait { 50% { opacity: 0.68; } }
+.dlb-room__list { margin-top: clamp(14px, 3vh, 30px); }
+.dlb-room__list .dlb-item { flex-direction: row; align-items: baseline; gap: 0.9em; text-shadow: var(--edge); }
+.dlb-room__list .dlb-item .en:empty { display: none; }
+.dlb-room__who { font-size: clamp(15px, 1.05vw, 18px); color: var(--t2); }
+.dlb-room__foot { position: absolute; left: var(--pad-x); bottom: clamp(26px, 5vh, 54px); font-size: clamp(14px, 1vw, 17px); color: var(--t2); text-shadow: var(--edge); }

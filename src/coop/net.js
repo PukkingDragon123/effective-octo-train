@@ -18,8 +18,8 @@ export function makeCode() {
 export const cleanCode = (s) => [...String(s).slice(0, 40).toUpperCase()].filter((c) => ALPHABET.includes(c)).join('').slice(0, CODE_LENGTH);
 
 async function p2p(code) {
-  const { joinRoom } = await import('trystero');
-  const room = joinRoom({ appId: APP, password: code, identity: 'none' }, code);
+  const { joinRoom, getRelaySockets } = await import('trystero');
+  const room = joinRoom({ appId: APP, password: code, identity: 'none', relayConfig: { redundancy: 9 } }, code); // (some of the relays are always down)
   const wire = room.makeAction('m');
   const c = {
     send: (text, id) => void wire.send(text, id ? { target: id } : undefined).catch(() => {}),
@@ -28,13 +28,31 @@ async function p2p(code) {
   room.onPeerJoin(({ peerId }) => c.onJoin?.(peerId));
   room.onPeerLeave(({ peerId }) => c.onLeave?.(peerId));
   wire.onMessage((data, { peerId }) => c.onText?.(data, peerId));
+  // nobody introduces the two when not one of the relays answers
+  let deaf = 0;
+  const look = setInterval(() => {
+    deaf = Object.values(getRelaySockets()).some((s) => s?.readyState === 1) ? 0 : deaf + 1;
+    if (deaf < 6) return;
+    clearInterval(look);
+    c.onOffline?.();
+  }, 2000);
+  const close = c.close;
+  c.close = () => (clearInterval(look), close());
   return c;
 }
 
 async function local(code) {
   const ch = new BroadcastChannel(`${APP}/${code}`);
   const me = makeCode() + makeCode();
-  const post = (k, to, d) => ch.postMessage({ k, me, to, d });
+  // &lag=120,60: a bad line, 120 ms and up to 60 more (in order, as the real channel)
+  const [lag, jitter] = (new URLSearchParams(location.search).get('lag') || '0').split(',').map(Number);
+  let free = 0;
+  const post = (k, to, d) => {
+    const m = { k, me, to, d };
+    if (!lag) return ch.postMessage(m);
+    free = Math.max(free, performance.now() + lag + Math.random() * (jitter || 0));
+    setTimeout(() => { try { ch.postMessage(m); } catch { /* closed */ } }, free - performance.now());
+  };
   const c = {
     send: (text, id) => post('m', id, text),
     close: () => {
@@ -62,7 +80,9 @@ async function local(code) {
  * One side of the pair. After open(): send(msg) to the partner, and
  *   onMessage(msg, id)   a clean message (protocol.js); from anybody in the room until `partner` is set
  *   onJoin(id)           somebody new is in the room
- *   onLost()             the partner left, or has been silent for 9 s
+ *   onLeave(id)          somebody who is not the partner has left the room
+ *   onLost(how)          'bye' the partner has gone · 'left' the line is cut · 'silent' for 9 s
+ *   onOffline()          no way to the internet, as far as one can see
  */
 export class Link {
   constructor(code, isHost) {
@@ -74,12 +94,14 @@ export class Link {
   }
 
   async open() {
+    if (!navigator.onLine && !/coop=local/.test(location.search)) throw new Error('offline');
     const kind = new URLSearchParams(location.search).get('coop') === 'local' ? local : p2p;
     const c = await kind(this.code);
     if (this.closed) return void c.close();
     this._c = c;
     c.onJoin = (id) => this.onJoin?.(id);
-    c.onLeave = (id) => id === this.partner && this._lost();
+    c.onOffline = () => !this.partner && this.onOffline?.();
+    c.onLeave = (id) => (id === this.partner ? this._lost('left') : this.onLeave?.(id));
     c.onText = (raw, id) => {
       if (this._limits.size > 20) this._limits.clear();
       if (!this._limits.has(id)) this._limits.set(id, rateLimit());
@@ -89,14 +111,18 @@ export class Link {
       if (id === this.partner) {
         this._heard = performance.now();
         if (m.t === 'here') return;
-        if (m.t === 'bye') return this._lost(true);
+        if (m.t === 'bye') return this._lost('bye');
       }
       this.onMessage?.(m, id);
     };
+    let beat = performance.now();
     this._beat = setInterval(() => {
+      const now = performance.now();
+      if (now - beat > 3000) this._heard = Math.max(this._heard, now - SILENT_MS / 2); // (this computer was busy itself: what he said still waits to be read)
+      beat = now;
       if (!this.partner) return;
       this.send({ t: 'here' });
-      if (performance.now() - this._heard > SILENT_MS) this._lost();
+      if (now - this._heard > SILENT_MS) this._lost('silent');
     }, 1000);
   }
 
@@ -104,9 +130,9 @@ export class Link {
     this.partner = id;
     this._heard = performance.now();
   }
-  _lost(said = false) {
+  _lost(how) {
     this.partner = null;
-    this.onLost?.(said);
+    this.onLost?.(how);
   }
   send(msg, id = this.partner) {
     if (id && !this.closed) this._c?.send(JSON.stringify(msg), id);

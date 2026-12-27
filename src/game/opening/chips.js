@@ -126,7 +126,7 @@ function crunchBuffers() {
   }
   return crunchBufs;
 }
-function crunch(volume) {
+export function crunch(volume) {
   try {
     const B = crunchBuffers();
     if (B.length && g.audio?.playBuffer) return g.audio.playBuffer(B[Math.floor(Math.random() * B.length)], { volume, rate: 0.9 + Math.random() * 0.25, bus: 'sfx' });

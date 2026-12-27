@@ -2,6 +2,15 @@
 // unknown types, unknown names, wrong kinds, long or too frequent messages are dropped; numbers are clamped.
 // No text is ever sent: lines and replies travel as numbers into the chapter both games already have.
 
+import * as CHAPTER from './chapter/index.js';
+import { EVENTS } from './chapter/events.js';
+
+// The chapter's tables (their keys are the only names that may be sent).
+export const { CAST, LINES, BLOCKS } = CHAPTER;
+export const RIDES = CHAPTER['RIDES'] || [CHAPTER['RIDE']], BOTHS = CHAPTER['BOTHS'] || {}, PICKS = CHAPTER['PICKS'] || {};
+export const PAPERS = Array.isArray(CHAPTER.PAPERS) ? CHAPTER.PAPERS : [CHAPTER.PAPERS];
+export { EVENTS };
+
 /** Same build or no join: the hashed file name of this chunk is different in every build. */
 export const BUILD = '1/' + new URL(import.meta.url).pathname.split('/').pop();
 
@@ -12,6 +21,7 @@ const bool = (v) => (typeof v === 'boolean' ? v : null);
 const num = (a, b) => (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : null);
 const int = (a, b) => (v) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
 const one = (...list) => (v) => (list.includes(v) ? v : null);
+const name = (table) => (v) => (typeof v === 'string' && v.length < 40 && Object.hasOwn(table(), v) ? v : null); // a key of one of the chapter's tables
 const text = (max) => (v) => (typeof v === 'string' && v.length <= max ? v : null);
 const tuple = (...fns) => (v) => {
   if (!Array.isArray(v) || v.length !== fns.length) return null;
@@ -44,32 +54,45 @@ const state = (v) => {
 /** Controls the friend may ask the driver's car to change. */
 export const FRIEND_CONTROLS = { wipers: int(0, 2), radio: bool, radioTune: one('next'), window: one(0, 1), lock: bool, torch: bool };
 export const GESTURES = ['point', 'nod', 'shake'];
+/** What the friend does with his hands (kept up by saying it again: pray, shake), and what the driver does with his. */
+export const WORK = ['coffee', 'chips', 'back', 'pray', 'shake'], DOES = ['take', 'back', 'yawn', 'slap', 'breath'];
 const REACH = one('key', 'ignition', 'gear', 'handbrake', 'headlights', 'indicator', 'wipers', 'cabinLight', 'radio', 'radioTune', 'meter', 'window', 'lock', 'glovebox', 'visor');
 const look = tuple(num(-3.2, 3.2), num(-1.6, 1.6), num(-1, 1)); // yaw, pitch, lean
 const spot = tuple(num(-1, 1), num(0.3, 1.7), num(-1.4, 1.8)); // a point on the glass, in the cab's own frame
 const lineId = int(0, 999);
 const SCENE = one('drive', 'wait', 'hail', 'curb', 'board', 'aboard', 'near', 'alight', 'gone', 'end');
 
+const count = int(0, 99999); // which shared moment is meant (together.js)
+
 const FROM_HOST = {
-  welcome: { s: state, r: SCENE, h: num(0, 48), m: tuple(num(0, 9999), num(0, 999), num(0, 9999)) },
+  welcome: { s: state, r: SCENE, i: int(0, 19), h: num(0, 48), m: tuple(num(0, 9999), num(0, 999), num(0, 9999)) },
   no: { r: one('full', 'build') },
   again: {},
   snap: {
     p: tuple(num(-1e4, 1e4), num(-1e4, 1e4)), y: num(-1e4, 1e4), v: tuple(num(-60, 60), num(-6, 6)), // x z, yaw, speed, yaw rate
     u: tuple(num(-0.3, 0.3), num(-0.3, 0.3), num(-0.4, 0.4)), e: tuple(num(0, 9000), num(0, 2), num(0, 1), num(-1, 1), num(-1, 1)), // springs; rpm load brake steer wheels
-    l: look, h: num(0, 48), n: num(0, 1e12),
+    l: look, h: num(0, 48), n: num(0, 1e12), w: num(0, 1e12), f: tuple(num(0, 1), num(0, 1)), // time in his game and on his clock (ms); his energy, his eyelids
   },
   set: { s: state },
   reach: { c: REACH },
   scene: { r: SCENE },
+  ride: { i: int(0, 19) },
+  ev: { e: name(() => EVENTS), v: int(0, 99) },
+  both: { n: count, k: name(() => BOTHS) },
+  rings: { n: count, d: num(0, 1), f: num(0, 1), a: bool }, // (a: the driver has his key down)
+  over: { n: count, ok: bool },
+  choose: { n: count, k: name(() => PICKS) },
+  chosen: { n: count, d: int(-1, 3), f: int(-1, 3) },
+  whisper: { n: count, k: name(() => BLOCKS) },
   line: { n: lineId },
   hush: {},
   ask: { n: lineId },
   pick: { n: lineId, k: int(0, 3) },
   fold: {},
+  does: { a: one(...DOES) },
   wipe: { p: spot },
   pause: { on: bool },
-  pong: { n: num(0, 1e12) },
+  hit: { s: num(0, 40), i: num(0, 1e5), p: tuple(num(-3, 3), num(-1, 3), num(-4, 4)), r: bool, d: bool }, // the car ran into something: speed, impulse, where, a rail, solid
 };
 const FROM_GUEST = {
   hello: { b: text(80), in: bool }, // in: already in the seat (not at the menu)
@@ -78,7 +101,10 @@ const FROM_GUEST = {
   wipe: { p: spot },
   sug: { n: lineId, k: int(0, 3) },
   sign: { g: one(...GESTURES) },
-  ping: { n: num(0, 1e12) },
+  work: { a: one(...WORK), on: bool },
+  held: { n: count, on: bool },
+  chose: { n: count, i: int(-1, 3) },
+  done: { n: count },
 };
 const BOTH = { here: {}, bye: {} };
 

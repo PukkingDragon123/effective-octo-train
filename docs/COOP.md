@@ -91,7 +91,16 @@ Two owners. `src/coop/chapter/` = **story**; everything else in `src/coop/` = **
 | `host.pick({ id, th, options: [{ key, th }], secs })` → `{ driver, friend }` | both choose at once, unseen; null = nothing chosen; afterwards both see both picks |
 | `host.ev(name, v = 0, to = 'both')` | runs `EVENTS[name](session, v)` on the named side(s). `EVENTS` is story's table (`chapter/events.js`); only its names and whole numbers 0..99 go over the link |
 | `session.guest` (bool), `session.partner` (the other's body: `humanoid`, `at`), `session.pax`, `session.onFrame`, `session.after` | on both sides, for events |
-| friend's work the chapter can ask about: `host.friend.{ torch, torchAim, wiping, praying, wakeShake, coffee }`, `host.driver.{ energy, eyes }` | live values |
+| friend's work the chapter can ask about: `host.friend.{ torch, torchAim, torchAhead, wiping, praying, wakeShake, coffee }`, `host.driver.{ energy, eyes }` | live values (`coffee`: none, held, given) |
+| `host.tire(x)` | the driver's energy down by x (0..1); negative: he feels better |
+| `host.sleep({ secs })` → `{ woken }` | he falls asleep at the wheel until the friend has shaken him for a second, or the time is up; never fatal |
+| `BOTHS[..].driver.do / friend.do`: `lock · window · amulet · shake` | both bodies do it, on both screens, while the key is held |
+| `host.alone` | the friend is gone and the driver went on: นัท looks about, holds out coffee, shakes him awake, and answers `both` / `pick` himself |
+
+**The friend's keys**: L torch · T window · K door lock · 3 4 5 wipers, radio, station · 1 2 H point, nod, shake the head · G palms together · look at the
+coffee or the crisps and press F to hold them out (the driver takes them with F, looking or not) · look at the driver when his eyes close and hold F.
+**The friend's car** (`follow.js`) is shown a little late (0.1 to 0.3 s behind on a good line, up to 0.7 s on a bad one or a slow computer), always between two known places; test a bad line with `?coop=local&lag=120,60` (ms, jitter).
+**Looks**: `?sandbox=coop`, `window.__coop` (both seats without the game around them).
 
 ### What the chapter gives core
 `chapter/index.js`: `CAST, PAPERS[], RIDES[], BLOCKS, LINES`; `chapter/director.js`: `runChapter(host)`, `watchPapers(host, dt)`; `chapter/events.js`: `EVENTS`.
