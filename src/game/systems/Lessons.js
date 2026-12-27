@@ -40,7 +40,7 @@ const LESSONS = {
   notes: { th: 'กดอีกที หยิบมาดูทีละใบ', en: 'Again: hold up a note', keys: ['wallet'], at: () => g.economy?.hand?.wallet || null, done: () => !!g.economy?.hand?.note, secs: 10, hands: true },
   change: { th: 'จ่ายแบงก์ใหญ่ ได้เงินทอน', en: 'Pay with a big note, get change', at: () => g.economy?.hand?.wallet || null, secs: 5, hands: true },
   highBeam: { th: 'ทางมืด เปิดไฟสูง', en: 'Dark road: high beam', keys: ['highBeam'], at: anchor('headlightStalk'), when: () => ride() > 0 && taxi().headlights === 'low' && kmh() > 28 && !near(['garage', 'noodleShop', 'marketLamp'], 120), done: () => taxi().headlights === 'high', secs: 16 },
-  pray: { th: 'ศาลข้างทาง ยกมือไหว้', en: 'A shrine: put your hands together', keys: ['pray'], at: () => shrine(), when: () => ride() > 0 && !!shrine(), event: 'player:pray', secs: 14 },
+  pray: { th: 'ศาลข้างทาง ยกมือไหว้', en: 'A shrine: put your hands together', keys: ['pray'], at: () => shrine(), when: () => ride() > 0 && !!shrine(), event: 'player:pray', drop: () => !shrine(), secs: 14 },
   cursed: { th: 'แบงก์ใบนี้เย็นผิดปกติ เปิดไฟแล้วส่องดู', en: 'That note is too cold: light on, hold it up', keys: ['cabinLight', 'wallet'], at: pocket, when: () => ride() > 0 && alone() && g.economy?.purse?.cursed?.length > 0, done: () => !!g.economy?.hand?.note?.data?.ghost, secs: 26, after: 'giveBack', hands: true },
   giveBack: { th: 'คืนที่ศาล หรือเผาที่อู่', en: 'Give it back at a shrine, or burn it at the garage', at: () => null, secs: 6, hands: true },
 };

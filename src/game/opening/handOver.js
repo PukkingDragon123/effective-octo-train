@@ -46,8 +46,8 @@ function foldedSheet() {
     o.position.z = m.position.z;
     root.add(o);
   }
-  const at = (x, y) => { const o = new THREE.Object3D(); o.position.set(x, y, 0); root.add(o); return o; };
-  return { root, his: at(0, 0.055), mine: at(0.012, -0.05), dispose() { root.removeFromParent(); geo.dispose(); } };
+  const at = (x, y, z = 0) => { const o = new THREE.Object3D(); o.position.set(x, y, z); root.add(o); return o; };
+  return { root, his: at(0, 0.04, -0.021), mine: at(0.012, -0.05), dispose() { root.removeFromParent(); geo.dispose(); } };
 }
 
 export async function handPaper({ stage, line, alive = () => true }) {
@@ -59,21 +59,27 @@ export async function handPaper({ stage, line, alive = () => true }) {
   if (!alive()) return;
   const sheet = foldedSheet(), f = V().copy(p.root.position).sub(h.root.position).setY(0).normalize(), side = V().crossVectors(f, UP); // f: from him to Ton
   const chest = h.bones.chest.getWorldPosition(V());
-  const pocket = chest.clone().addScaledVector(f, 0.13).addScaledVector(side, -0.07).addScaledVector(UP, -0.02);
-  const offer = V().copy(h.root.position).addScaledVector(f, 0.5).setY(h.root.position.y + 1.14);
+  const pocket = chest.clone().addScaledVector(f, 0.13).addScaledVector(side, 0.02).addScaledVector(UP, -0.02);
+  const offer = V().copy(h.root.position).addScaledVector(f, 0.5).addScaledVector(side, -0.08).setY(h.root.position.y + 1.14); // (the left hand: the right one has his cigarette)
   // the sheet lies in his fingers, tilted towards Ton
   const back = f.clone().negate(), pageUp = back.clone().multiplyScalar(0.86).addScaledVector(UP, 0.5).normalize(), right = V().crossVectors(back, UP).normalize();
   const q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, pageUp, V().crossVectors(right, pageUp)));
+  const pageN = V().crossVectors(right, pageUp).normalize(); // (its written side)
   const q0 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, UP, V().crossVectors(right, UP)));
   const S = sheet.root;
   S.position.copy(pocket);
   S.quaternion.copy(q0);
   S.visible = false;
   g.engine.scene.add(S);
-  let mode = 'pocket', t = 0, taken = false;
+  let mode = 'pocket', t = 0, taken = false, eyes = 3.4;
+  // Ton looks at what he is given (on foot only; the first touch of the mouse and the view is the player's again)
+  const aim = chest.clone();
+  rig.setFocus?.(aim, 1);
   const from = V(), fq = new THREE.Quaternion(), goal = V(), cam = g.engine.camera;
   const off = g.engine.onUpdate((dt) => {
     t += dt;
+    if (eyes > 0 && ((eyes -= dt) <= 0 || Math.abs(input.look.dx) + Math.abs(input.look.dy) > 0.004)) { eyes = 0; rig.setFocus?.(null); }
+    if (mode === 'offer') aim.lerpVectors(chest, offer, 0.7 * smoothstep(0, 1, Math.min(1, t)));
     if (mode === 'offer') { // out of the pocket, over to Ton; he breathes, the paper trembles a little
       const k = smoothstep(0, 1, Math.min(1, t / 0.95));
       S.position.lerpVectors(pocket, offer, k).addScaledVector(UP, 0.05 * Math.sin(Math.PI * k) + 0.004 * Math.sin(t * 1.5) * k);
@@ -94,18 +100,19 @@ export async function handPaper({ stage, line, alive = () => true }) {
     if (cleared) return;
     cleared = true;
     off();
+    if (eyes > 0) rig.setFocus?.(null);
     interact.unregister(item);
     box.geometry.dispose();
     box.material.dispose();
     sheet.dispose();
-    h.setHandTarget('R', null, { blend: 0.4 });
+    h.setHandTarget('L', null, { blend: 0.4 });
     h.bodyLean = null;
   };
   stage?.add(clear);
   try {
     // into the shirt pocket
     h.lookAt(S, { weight: 0.8, speed: 4 });
-    h.setHandTarget('R', sheet.his, { blend: 0.5, grip: 0.45, along: side.clone().multiplyScalar(-0.75).addScaledVector(UP, 0.5).normalize(), palm: back.clone() });
+    h.setHandTarget('L', sheet.his, { blend: 0.5, grip: 0.45, along: side.clone().multiplyScalar(0.75).addScaledVector(UP, 0.5).normalize(), palm: back.clone() });
     const said = line ? g.dialogue.play([line]) : Promise.resolve();
     await wait(0.6);
     g.audio?.play?.('paper_rustle', { object: h.root, volume: 0.5, rate: 1.15 });
@@ -113,7 +120,7 @@ export async function handPaper({ stage, line, alive = () => true }) {
     S.visible = true;
     mode = 'offer';
     t = 0;
-    h.setHandTarget('R', sheet.his, { blend: 0.35, grip: 0.5, fingers: 'pinch', along: f.clone().addScaledVector(UP, 0.15).normalize(), palm: V(0, 1, 0).addScaledVector(side, -0.35).normalize() });
+    h.setHandTarget('L', sheet.his, { blend: 0.35, grip: 0.1, fingers: 'flat', along: pageUp.clone().negate(), palm: pageN.clone() });
     h.bodyLean = new THREE.Vector2(0, 0.1);
     await wait(0.8);
     h.lookAt(p.eye, { weight: 0.9, speed: 3 });
@@ -135,7 +142,7 @@ export async function handPaper({ stage, line, alive = () => true }) {
     mode = 'take';
     t = 0;
     g.audio?.play?.('paper_rustle', { object: p.root, volume: 0.55, rate: 1.3 });
-    h.setHandTarget('R', null, { blend: 0.5 });
+    h.setHandTarget('L', null, { blend: 0.5 });
     h.bodyLean = null;
     objectiveDone();
     setObjectiveTarget(null);

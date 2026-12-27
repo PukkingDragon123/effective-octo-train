@@ -95,6 +95,7 @@ export class Chores {
     this.night.update((dt) => this._update(dt), 52);
     this.night.update(() => this._smokeWind(), 85); // after the particles (80) refresh their wind
     stage.add(() => {
+      this._stopHands();
       // leaving the garage with something in hand: it is put where it belongs
       if (this.held) {
         const k = this.held.kind;
@@ -139,6 +140,7 @@ export class Chores {
 
   /** Ah Kong takes whatever Ton is holding out of his hands (it reappears where he puts it). */
   takeFromPlayer() {
+    this._stopHands();
     const H = this.held;
     if (!H) return null;
     this._dropHeld();
@@ -164,6 +166,7 @@ export class Chores {
   }
   /** Ah Kong finishes one chore (the result, right; the caller walked him there). */
   finish(id) {
+    if (id === 'shrine') this._stopHands();
     if (id === 'shrine') this._plantSticks(true, false);
     else if (id === 'offering') this._placeOffering(true);
     else if (id === 'cloth') this._tieCloth(true);
@@ -171,6 +174,7 @@ export class Chores {
   }
   /** Ah Kong does what is left of the required ones himself. */
   finishRest() {
+    this._stopHands();
     if (!this.done('shrine')) this._plantSticks(true, false);
     if (!this.done('offering')) this._placeOffering(true);
     if (!this.done('cloth')) this._tieCloth(true);
@@ -194,7 +198,7 @@ export class Chores {
     box.layers.set(LAYERS.INTERACT);
     box.position.set(pos[0], pos[1], pos[2]);
     parent.add(box);
-    const it = interact.register({ id: 'chore.' + id, object: box, labelTH: th, labelEN: en, icon, reach, enabled: () => !g.actions?.busy && !this._kongOn?.(id) && enabled(), onUse });
+    const it = interact.register({ id: 'chore.' + id, object: box, labelTH: th, labelEN: en, icon, reach, enabled: () => !g.actions?.busy && !this._wai && !this._planting && !this._kongOn?.(id) && enabled(), onUse });
     this.stage.add(() => {
       interact.unregister(it);
       box.removeFromParent();
@@ -226,8 +230,8 @@ export class Chores {
       const ay = sh.incenseAnchor?.position.y ?? 1.1, az = sh.incenseAnchor?.position.z ?? 0.1;
       this._item('sticks', sh.offeringAnchor || sh.object, [0.02, 0.06, 0.06], [0.42, 0.22, 0.3], 'หยิบธูปสามดอก', 'Take three incense sticks', () => S.sticks === 'none' && !this.held, () => this._takeSticks(), 2.3);
       this._item('light', sh.candleAnchor || sh.object, [0.04, 0.05, 0.03], [0.16, 0.2, 0.2], 'จุดธูป', 'Light the incense', () => this.held?.kind === 'sticks' && !S.lit, () => this._lightSticks(), 2.3);
-      this._item('wai', sh.object, [0, ay + 0.38, az - 0.12], [0.62, 0.5, 0.42], 'ไหว้', 'Wai', () => !S.waied && !this._wai && !this.done('shrine'), () => this._doWai(), 2.6, 'pray');
-      this._item('plant', sh.incenseAnchor || sh.object, [-0.04, 0.06, 0.02], [0.18, 0.2, 0.22], 'ปักธูป', 'Plant the incense', () => this.held?.kind === 'sticks' && !this._wai, () => this._plantSticks(false), 2.3);
+      this._item('wai', sh.object, [0, ay + 0.38, az - 0.12], [0.62, 0.5, 0.42], 'ไหว้', 'Wai', () => !S.waied && !this.done('shrine') && (!this.held || this.held.kind === 'sticks'), () => this._doWai(), 2.6, 'pray');
+      this._item('plant', sh.incenseAnchor || sh.object, [-0.04, 0.06, 0.02], [0.18, 0.2, 0.22], 'ปักธูป', 'Plant the incense', () => this.held?.kind === 'sticks' , () => this._plantByHand(), 2.3);
       if (this.done('shrine')) this._plantSticks(true, this.flags['chore.shrine'] === 'wrong', true);
     }
     if (this.has('offering')) {
@@ -334,9 +338,41 @@ export class Chores {
     this._smoke = this.night.emit('incense', { object: this.sticks.tipAnchor, count: 34, intensity: 0.7 });
     this._glow = 1;
   }
+  /** A wai or a planting that is under way is broken off (Ah Kong takes over, the garage is left). */
+  _stopHands() {
+    if (this._wai || this._planting) g.player?.fp?.stop?.();
+    if (this._wai) g.cameraRig.lookEnabled = true;
+    this._wai = this._planting = null;
+  }
+  /** Both hands do something at the shrine: true when it was finished. Walking off breaks it off; it can never hang. */
+  async _hands(run, secs) {
+    const P = g.player, from = P.root.position.clone();
+    let left = secs + 1.5;
+    const off = this.stage.update((dt) => { if ((left -= dt) < 0 || P.root.position.distanceToSquared(from) > 1.4) P.fp?.stop?.(); }, 47);
+    try {
+      return (await run(P)) !== false;
+    } catch (e) {
+      console.warn('[chores] hands', e);
+      return true;
+    } finally {
+      off();
+    }
+  }
+  /** The wai key on foot (Pray.js): before the spirit house it is the chore itself. True when it was taken care of. */
+  pray() {
+    const sh = this.shrine?.object;
+    if (this._wai || this._planting || (this.held && this.held.kind !== 'sticks')) return true;
+    if (!sh || this.state.waied || this.done('shrine') || this._kongOn?.('shrine') || sh.getWorldPosition(_v).distanceTo(g.player.root.position) > 2.4) return !!this.held;
+    this._doWai();
+    return true;
+  }
   async _doWai() {
     const S = this.state;
+    if (this._wai || this._planting) return;
     this._wai = { t: 0 };
+    const hands = g.player?.wai ? this._hands((P) => P.wai({ sticks: this.held?.kind === 'sticks' ? this.held.obj : null, secs: 3.2 }), 3.2) : null;
+    let ok = true, over = false;
+    hands?.then((r) => { ok = r; over = !r; });
     const rig = g.cameraRig;
     const p0 = rig.pitch;
     rig.lookEnabled = false;
@@ -345,24 +381,27 @@ export class Chores {
       await new Promise((res) => {
         const off = this.stage.update((dt) => {
           const W = this._wai;
-          if (!W) return res(off());
+          if (!W || over) return res(off());
           W.t += dt;
           const k = W.t / 3.2;
           const bow = smoothstep(0.1, 0.35, k) * (1 - smoothstep(0.6, 0.9, k)) + 0.5 * smoothstep(0.38, 0.45, k) * (1 - smoothstep(0.5, 0.58, k));
           rig.pitch = p0 + (-0.5 - p0) * bow;
-          if (this.held) this.held.lift = smoothstep(0, 0.2, k) * (1 - smoothstep(0.85, 1, k));
+          if (this.held && !hands) this.held.lift = smoothstep(0, 0.2, k) * (1 - smoothstep(0.85, 1, k));
           if (k >= 1) {
             off();
             res();
           }
         }, 46);
       });
+      if (hands) ok = await hands;
     } finally {
       rig.pitch = p0;
       rig.lookEnabled = true;
+      ok &&= !!this._wai; // (taken over by Ah Kong meanwhile)
       this._wai = null;
       if (this.held) this.held.lift = 0;
     }
+    if (!ok) return;
     S.waied = true;
     // the sticks were already planted: now it is complete
     if (S.sticks === 'planted' && !this.done('shrine')) {
@@ -370,6 +409,25 @@ export class Chores {
       this._wrongSmoke = !S.lit;
       this._mark('shrine', S.lit ? 'done' : 'wrong');
     }
+  }
+  /** Where the sticks stand in the pot. */
+  _inPot(o) {
+    o.position.set(0, -0.02, 0);
+    o.rotation.set(0, 0, 0.05);
+    return o;
+  }
+  /** Ton puts them in the sand with his own fingers; they are the pot's as soon as they stand. */
+  async _plantByHand() {
+    const H = this.held, pot = this.shrine?.incenseAnchor || this.shrine?.object;
+    if (H?.kind !== 'sticks' || this._planting || this._wai) return;
+    if (!g.player?.plant || !pot) return this._plantSticks(false);
+    this._planting = {};
+    const spot = this._inPot(new THREE.Object3D());
+    pot.add(spot);
+    await this._hands((P) => P.plant(H.obj, spot, { onPlant: () => this._planting && this._plantSticks(false) }), 1.75);
+    spot.removeFromParent();
+    this._planting = null;
+    if (this.held === H) { H.from.copy(H.obj.position); H.fromQ.copy(H.obj.quaternion); H.k = 0; } // he walked off with them: back up before him
   }
   _plantSticks(instant, wrong = null, quiet = false) {
     const S = this.state;
@@ -386,9 +444,7 @@ export class Chores {
     if (this.held?.kind === 'sticks') this._dropHeld();
     const pot = sh.incenseAnchor || sh.object;
     pot.attach(st.object);
-    st.object.position.set(0, -0.02, 0);
-    st.object.quaternion.identity();
-    st.object.rotation.set(0, 0, 0.05);
+    this._inPot(st.object);
     st.tipMat.emissiveIntensity = 2.2;
     if (!this._smoke) this._smoke = this.night.emit('incense', { object: st.tipAnchor, count: 34, intensity: 0.75 });
     S.sticks = 'planted';

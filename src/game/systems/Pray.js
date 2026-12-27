@@ -1,4 +1,4 @@
-// Pray, anytime (R · the touch "ไหว้" button): hands together round the amulet, the head bows, a
+// Pray, anytime (R · the touch "ไหว้" button): palms together (player.wai), the head bows, a
 // whispered prayer; 25 s cooldown. For a while after it (g.prayCalm, engine time) ghosts settle:
 // ambient encounters pause, a scare waits, QTE windows loosen (Fairness.scaleQTE). Passing a shrine
 // on the shift (ride 2 on) asks for one: pass without praying and something answers (a scare).
@@ -22,6 +22,7 @@ export async function pray() {
   const now = g.engine.time;
   if (busy || now - last < COOLDOWN || g.actions?.busy || g.isDying?.()) return false;
   if (g.player?.vehicle === g.bike) return false; // both hands are on the bars
+  if (!g.actions?.inTaxi && g.fsm?.current?.chores?.pray?.()) return true; // the spirit house at the garage
   busy = true;
   last = now;
   g.prayCalm = now + CALM;
@@ -29,9 +30,9 @@ export async function pray() {
   const A = g.actions;
   const rig = g.cameraRig;
   try {
-    // the amulet between the palms, the head bows a little
+    // palms together and the head bows a little; at the wheel of a moving car one hand goes to the amulet
     if (A?.inTaxi) A.holdAmulet?.(true, 'api');
-    else g.player?.hold?.('amulet');
+    if (!A?.inTaxi || Math.abs(g.taxi?.speedKmh || 0) < 2) g.player?.wai?.({ secs: 2.6 })?.catch?.(() => {});
     g.audio?.play?.('amulet_hum', { volume: 0.35 });
     if (!g.dialogue?.busy) g.dialogue?.play?.([{ who: 'player', th: 'สาธุ… ขอให้ลูกช้างปลอดภัยด้วยเถิด', en: 'Sadhu… let me be safe.', tone: 'whisper' }]);
     const p0 = rig.pitch;
@@ -52,8 +53,7 @@ export async function pray() {
     // answer for some of it, not an off switch)
     if (g.fsm?.is('shift')) g.calmUntil = Math.max(g.calmUntil || 0, g.engine.time + CALM);
   } finally {
-    if (A?.inTaxi) A.holdAmulet?.(false);
-    else if (g.player?.held === 'amulet') g.player.hold(null);
+    A?.holdAmulet?.(false);
     busy = false;
   }
   return true;

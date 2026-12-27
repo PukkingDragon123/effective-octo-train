@@ -14,6 +14,7 @@ import { resolveEnding } from '../data/logic.js';
 import { driveToStop } from '../ride/fx.js';
 import { finale } from './Finale.js';
 import { giantHandBrake } from './HandBrake.js';
+import { setObjective, setObjectiveTarget, objectiveDone } from '../systems/Objectives.js';
 
 const _v = new THREE.Vector3();
 
@@ -126,8 +127,12 @@ export async function resolveFork(ride, side) {
 
   // ---------------------------------------------------------------- correct
   const drop = dropOff(side);
+  // the way is chosen: from here to the stop it is about the destination again
+  setObjective('deliver', { th: data.destination?.th || '', en: data.destination?.en || '' });
+  setObjectiveTarget(null);
   await driveToStop(drop.id, drop.s, alive);
   if (!alive()) return 'dead';
+  objectiveDone();
   const t = g.taxi;
   const p = ride.passenger;
   ride.phase = 'resolving';

@@ -57,6 +57,7 @@ export class Dialogue {
     this.current = null;
     this._chain = Promise.resolve();
     this.said = new Set(); // this night
+    this.cut = null; // the last line that was broken off
     this.lastEnd = -1e9; // engine time the last line ended
     bus.on('game:state', ({ state, params } = {}) => {
       if (state === 'menu' || state === 'intro' || (state === 'garage' && (params?.restart || params?.newNight))) this.forget();
@@ -301,6 +302,10 @@ export class Dialogue {
       }
       if (token !== this.token) {
         if (hum && !hum.disposed) hum.setTalking(false);
+        // cut off: said again only if hardly begun, and only once
+        if (g.engine.realTime - t0 > duration * 0.45 || this.cut === key) this.said.add(key);
+        this.cut = key;
+        this.lastEnd = g.engine.time;
         return false;
       }
       const spoken = g.engine.realTime - t0;

@@ -103,6 +103,7 @@ export class Exploration {
     const pos = shrine.pos;
     g.audio?.play?.('bell_temple', { position: pos, volume: 0.45 });
     g.audio?.play?.('wind_chime', { position: pos, volume: 0.3, delay: 0.6 });
+    if (!g.actions?.inTaxi) g.player?.wai?.({ secs: 2.8 })?.catch?.(() => {});
     bus.emit('player:wai', { at: pos });
     if (this._offered.has(shrine.id)) return;
     this._offered.add(shrine.id);
