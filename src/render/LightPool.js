@@ -283,7 +283,7 @@ class LightPool {
     for (let i = 0; i < n; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 18, 2);
       light.name = 'poolLight' + i;
-      light.layers.enable(LAYERS.GLASS);
+      light.layers.enableAll();
       light.position.set(0, -1000, 0);
       this.group.add(light);
       this.slots.push({ light, lamp: null, fade: 0 });

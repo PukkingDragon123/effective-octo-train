@@ -96,12 +96,14 @@ export function slimScenery(root, engine, { complete = false } = {}) {
  */
 export function dropShaderSources(gl) {
   const owner = new WeakMap(), size = new WeakMap();
-  const { attachShader, deleteShader, shaderSource } = gl;
+  const { attachShader, deleteShader, shaderSource, deleteProgram } = gl;
+  const dead = new WeakSet(); // not gl.isProgram(): that waits until the GPU process has caught up with all compiles
+  gl.deleteProgram = (p) => (p && dead.add(p), deleteProgram.call(gl, p));
   gl.shaderSource = (s, text) => (size.set(s, text.length * (/[^\u0000-\u00ff]/.test(text) ? 2 : 1)), shaderSource.call(gl, s, text));
   gl.attachShader = (p, s) => (owner.set(s, p), attachShader.call(gl, p, s));
   gl.deleteShader = (s) => {
     const p = owner.get(s);
-    if (p && gl.isProgram(p)) {
+    if (p && !dead.has(p)) {
       gl.detachShader(p, s);
       slimStats.shaders++;
       slimStats.shaderMB += (size.get(s) || 0) / 1048576;

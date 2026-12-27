@@ -107,9 +107,15 @@ const KEYS = [
     shadowTint: 0x3c4c7a, highTint: 0xffcc88, split: 0.3,
   }),
 ];
+// The owner wants the night much darker and with little mist: what the headlights and lamps do not reach is close to black.
+// One place for that, over the keys above (up to 04:00; dawn stays as it is).
+const NIGHT = { ambI: 0.4, hemiI: 0.4, moonI: 0.62, fogDensity: 0.6, fogH: 0.45, mist: 0.28 };
+const NIGHT_COL = { zenith: 0.5, mid: 0.45, horizon: 0.4, cloudC: 0.5, fog: 0.36 };
+for (const k of KEYS) if (k.h < 28.2) for (const n in NIGHT) k[n] *= NIGHT[n];
 // pre-convert colours
 const COLOR_KEYS = ['zenith', 'mid', 'horizon', 'fog', 'amb', 'hemiSky', 'hemiGround', 'moonC', 'moonDisc', 'cloudC', 'glow', 'shadowTint', 'highTint'];
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = C(k[c]);
+for (const k of KEYS) if (k.h < 28.2) for (const c in NIGHT_COL) k[c].multiplyScalar(NIGHT_COL[c]);
 
 const NUM_KEYS = ['fogDensity', 'fogH', 'fogK', 'fogNoise', 'mist', 'mistK', 'ambI', 'hemiI', 'moonI', 'stars', 'clouds', 'skyVis', 'surreal', 'dawn', 'moonScatter', 'glowI', 'exposure', 'sat', 'contrast', 'temp', 'tint', 'split'];
 
@@ -297,7 +303,7 @@ class Sky {
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.needsUpdate = true;
     this.group.add(this.ambient, this.hemi, this.moon, this.sun, this.moon.target, this.sun.target);
-    for (const l of [this.ambient, this.hemi, this.moon, this.sun]) l.layers.enable(LAYERS.GLASS);
+    for (const l of [this.ambient, this.hemi, this.moon, this.sun]) l.layers.enableAll();
     this.shadowFocus = new THREE.Vector3();
     this._hasFocus = false;
 
@@ -501,11 +507,11 @@ class Sky {
 
     // --- fog -----------------------------------------------------------------
     const boost = this._fogBoost.v;
-    const fogMul = (1 + rain * 0.35) * (1 + (w.fog || 0) * 1.6) * boost;
+    const fogMul = (1 + rain * 0.35) * (1 + (w.fog || 0) * 0.8) * boost;
     U.uFogColor.value.copy(cur.fog);
     if (rain > 0) U.uFogColor.value.lerp(_c.copy(cur.fog).multiplyScalar(0.8), rain * 0.5);
     U.uFogDensity.value = (this.overrides.fogDensity ?? cur.fogDensity) * fogMul;
-    U.uFogHeightDensity.value = cur.fogH * (1 + (w.fog || 0) * 1.2) * boost;
+    U.uFogHeightDensity.value = cur.fogH * (1 + (w.fog || 0) * 0.7) * boost;
     U.uGroundMist.value = (this.overrides.groundMist ?? cur.mist) * (1 + (w.fog || 0) * 0.8 + rain * 0.2) * boost * this._mistBoost.v;
     U.uGroundMistFalloff.value = cur.mistK;
     U.uFogNoise.value = cur.fogNoise;

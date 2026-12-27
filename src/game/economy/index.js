@@ -99,15 +99,6 @@ export class Economy {
     const p = ride.passenger;
     const from = (how === 'hand' && (p?.humanoid?.bones?.handR || p?.humanoid?.root)) || g.taxi.seats?.[p?.seatId] || g.taxi.root;
     await this.hand.receive(plan, given, from, plan.note);
-    this._hint();
-  }
-
-  /** the key, once per save, after the first fare */
-  _hint() {
-    const f = g.save?.flags;
-    if (!f || f['k.hint.wallet']) return;
-    f['k.hint.wallet'] = true;
-    g.ui?.hint?.({ th: 'ดูเงินในกระเป๋า', en: 'Look at your money', keys: ['wallet'], duration: 4.5, tutorial: true, force: true });
   }
 
   // ---------------------------------------------------------------- paying
@@ -142,7 +133,10 @@ export class Economy {
       if (used) {
         const dest = at ? (at.isVector3 ? at.clone() : at.getWorldPosition(g.engine.camera.position.clone())) : null;
         if (quick) g.audio?.play?.('coins', { volume: 0.5 });
-        else await Promise.race([this.hand.give(used, dest), wait(9.5)]);
+        else {
+          bus.emit('economy:paid', { reason, change: !!used.change });
+          await Promise.race([this.hand.give(used, dest), wait(9.5)]);
+        }
       }
     } catch (e) {
       console.error('[economy] pay', e);

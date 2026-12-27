@@ -689,7 +689,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
     if (s.after) checkBlock(`${p}.after`, s.after);
     if (s.memory && !memIds.has(s.memory)) err(p, `memory ${s.memory}`);
   }
-  for (const id of ['readPaper', 'openDoor', 'sit', 'insertKey', 'startEngine', 'headlights', 'handbrake', 'gear', 'accelerate', 'brake', 'steer', 'indicator', 'wipers', 'cabinLight', 'radio', 'meterOn', 'window', 'mirrorRear', 'amulet']) {
+  for (const id of ['readPaper', 'openDoor', 'sit', 'insertKey', 'startEngine', 'headlights', 'handbrake', 'gear', 'accelerate', 'brake', 'steer', 'radio', 'window', 'mirrorRear', 'amulet']) {
     if (!stepIds.has(id)) err('TUTORIAL_STEPS', `missing step ${id}`);
   }
   let lastLoop = 0;

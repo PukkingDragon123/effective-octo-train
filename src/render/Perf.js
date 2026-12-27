@@ -12,7 +12,7 @@
 //    persisted through the settings API (`settings.autoQuality`), so it never runs again.
 //
 // Both are off for deterministic captures (`?manual=1`, used by tools/shot.mjs), with
-// `?dynres=0` / `?autoq=0`. Dynamic resolution runs only with settings.dynamicResolution === true.
+// `?dynres=0` / `?autoq=0`. Dynamic resolution runs with settings.dynamicResolution (on by default).
 import { settings } from '../core/Settings.js';
 import { bus } from '../core/Events.js';
 
@@ -62,7 +62,7 @@ export class DynamicResolution {
   }
 
   get active() {
-    return this.enabled && settings.get('dynamicResolution') === true; // off by default (sharpness)
+    return this.enabled && settings.get('dynamicResolution') === true; 
   }
 
   reset() {
@@ -131,6 +131,7 @@ export class AutoQuality {
     this._t = 0;
     this._steps = 0;
     this.result = null;
+    if (this.enabled) bus.on('game:state', () => this._lower());
     if (!this.enabled || this._done()) {
       this.state = 'done';
       return;
@@ -163,8 +164,34 @@ export class AutoQuality {
     }
   }
 
+  /**
+   * While playing: the menu says little about a night on the road. With the render size already at its
+   * floor and frames still slow for most of 6 s, the preset goes one step down, at the next change of
+   * scene (the screen is black then, so the rebuild is never seen while driving).
+   */
+  _playing(ms, valid) {
+    if (!this.enabled || !valid || settings.get('graphicsPreset') === 'low') return;
+    const slow = ms > 27 && (!this.dyn.active || this.dyn.scale <= this.dyn.min + 1e-3);
+    this._slowT = Math.max(0, Math.min(8, (this._slowT || 0) + (slow ? ms : -ms * 0.6) / 1000));
+    if (this._slowT >= 6) this._wantLower = true;
+  }
+
+  _lower() {
+    if (!this._wantLower) return;
+    this._wantLower = false;
+    this._slowT = 0;
+    const idx = PRESET_ORDER.indexOf(settings.get('graphicsPreset') || 'medium');
+    if (idx <= 0) return;
+    const next = PRESET_ORDER[idx - 1], blur = settings.get('motionBlur');
+    console.info(`[render] too slow on the road: ${PRESET_ORDER[idx]} -> ${next}`);
+    settings.set('graphicsPreset', next);
+    if (blur && !settings.get('motionBlur')) settings.set('motionBlur', true); // part of the look
+    settings.set('autoQuality', 'done:' + next);
+  }
+
   /** Called every frame with the frame interval (ms). */
   frame(ms, valid) {
+    if (this.state === 'done' || this.state === 'idle') this._playing(ms, valid);
     if (this.state !== 'warmup' && this.state !== 'sampling') return;
     if (!valid) return;
     if (typeof document !== 'undefined' && document.hidden) return;

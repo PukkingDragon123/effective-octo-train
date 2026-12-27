@@ -3,7 +3,8 @@
 // it wrong (level 3: he grabs the task and does it himself). An old Teochew-Thai garage man: ลื้อ/อั๊ว,
 // harsh and rude, never slurs. Lines follow SCHEMA.md ({ who, th, en, tone?, emotion? }).
 //
-//   KONG_IDLE        while he waits or watches (one at a time, between his cigarettes)
+//   KONG_IDLE        while he waits or watches (one at a time, between his cigarettes; another one first every night)
+//   KONG_NIGHT       what he answers when Ton asks what he is doing (one a night)
 //   KONG_REACT[ev]   chips (Ton ate his crisps), shrineWrong, stall,
 //                    bump (the taxi hit something), offRoadScrape
 //   KONG_SCOLD[ctx]  [level1[], level2[], level3[]]  ctx: slow, wrong, stall, badDrive
@@ -19,6 +20,21 @@ export const KONG_IDLE = [
   K('เครื่องคันนี้อั๊วยกเองกับมือ ยี่สิบปีแล้วยังวิ่งดี', 'I rebuilt that engine with my own hands. Twenty years and it still runs.'),
   K('คืนนี้ลมนิ่งผิดปกติ ไม่ชอบเลย', 'The air’s too still tonight. I don’t like it.'),
   K('อย่ามัวแต่ยืนเกาหัว งานมันไม่ทำตัวเองหรอก', 'Don’t just stand there scratching your head. Work doesn’t do itself.'),
+  K('หมาหอนทางโน้น… แปลว่าทางนี้ยังไม่ใช่', 'Dogs howling over there… means it isn’t here. Not yet.'),
+  K('ชาเย็นหมดแล้ว ช่างมัน อั๊วกินได้', 'Tea’s gone cold. Never mind. I’ll drink it.'),
+  K('น็อตตัวนี้หายไปสามปี เพิ่งเจอในกระเป๋าเสื้อตัวเอง', 'Lost this nut three years ago. Just found it in my own shirt pocket.', { emotion: 'smile' }),
+  K('เข่าอั๊วปวด ฝนมาแน่', 'My knee aches. Rain’s coming.'),
+];
+
+/** What he is doing when Ton asks (one talk a night, another one every night). */
+export const KONG_NIGHT = [
+  [K('นับจิ้งหรีด… เงียบไปสองตัวแล้ว', 'Counting crickets… two of them have stopped.', { tone: 'whisper' })],
+  [K('ลับไขควง', 'Sharpening a screwdriver.'), K('อย่าถามว่าเอาไว้ทำอะไร', 'Don’t ask what for.', { emotion: 'smile' })],
+  [K('ฟังเครื่องรถ อั๊วจำเสียงมันได้ทุกคัน', 'Listening for engines. I know every one by its sound.'), K('คันสุดท้ายที่ไม่กลับมา อั๊วก็ยังได้ยินอยู่', 'The last one that never came back… I still hear it.', { tone: 'whisper' })],
+  [K('คิดถึงเมียอั๊ว อีทำไข่พะโล้อร่อย', 'Thinking of my wife. She made good stewed eggs.', { emotion: 'smile' }), K('สี่สิบปีแล้ว ยังไม่มีใครทำเหมือน', 'Forty years, and nobody’s come close.', { emotion: 'sad' })],
+  [K('รอ', 'Waiting.'), { who: 'player', th: 'รอใครครับ', en: 'Who for?' }, K('คนที่ยังไม่ถึงบ้าน', 'Whoever isn’t home yet.', { pause: 0.8 })],
+  [K('ดูดาว… คืนนี้หายไปดวงนึง', 'Looking at the stars… there’s one missing tonight.')],
+  [K('จดชื่อ', 'Writing names down.'), { who: 'player', th: 'ชื่อใครครับ', en: 'Whose names?' }, K('ของลื้อยังไม่มี สบายใจได้', 'Yours isn’t there. You can relax.', { emotion: 'smile' })],
 ];
 
 export const KONG_REACT = {
@@ -62,7 +78,7 @@ export const KONG_TAKEOVER = {
 
 /** Ton asks him (interact on Ah Kong). `next` is filled in from the current task at the time. */
 export const KONG_ASK = {
-  options: { next: { th: 'ต้องทำอะไรต่อครับ', en: 'What do I do next?' }, whyPray: { th: 'ทำไมต้องไหว้ครับ', en: 'Why do I have to pray?' }, where: { th: 'อากงไปไหนมาครับ', en: 'Where were you, Ah Kong?' } },
+  options: { doing: { th: 'อากงทำอะไรอยู่ครับ', en: 'What are you doing?' }, next: { th: 'ต้องทำอะไรต่อครับ', en: 'What do I do next?' }, whyPray: { th: 'ทำไมต้องไหว้ครับ', en: 'Why do I have to pray?' }, where: { th: 'อากงไปไหนมาครับ', en: 'Where were you, Ah Kong?' } },
   whyPray: [K('เจ้าที่เขาดูแลถนนเส้นนี้ ไม่ไหว้ก็เหมือนเข้าบ้านคนอื่นไม่ถอดรองเท้า', 'The spirits look after this road. Not praying is like walking into a house with your shoes on.'), K('คืนนี้ลื้อต้องพึ่งเขา จำไว้', 'Tonight you’ll need them. Remember that.')],
   where: [K('ไปส่งของให้ตาหวัดท้ายหมู่บ้าน… อย่าถามมาก', 'Taking something to old Wat at the end of the village… don’t ask so much.')],
   nothingLeft: [K('ไม่มีอะไรแล้ว ไปได้แล้ว', 'Nothing more. Go on, then.')],
@@ -83,6 +99,17 @@ export const OBJECTIVES = {
   chores: { th: 'ทำตามที่อากงสั่ง', en: 'Do what Ah Kong asked' },
   newRule: { th: 'จำกฎข้อใหม่', en: 'Learn the new rule' },
   returnGarage: { th: 'กลับอู่', en: 'Back to the garage' },
+  restShop: { th: 'แวะพักร้านโจ๊กป้าเล็ก', en: "Rest at Auntie Lek's congee shop" },
+  wakeLek: { th: 'ปลุกป้าเล็ก', en: 'Wake Auntie Lek' },
+  orderLek: { th: 'สั่งโจ๊กร้อน ๆ', en: 'Order some hot congee' },
+  sitLek: { th: 'นั่งที่โต๊ะ', en: 'Sit down at the table' },
+  waitLek: { th: 'รอโจ๊ก', en: 'Wait for the congee' },
+  eatLek: { th: 'กินโจ๊กให้อิ่ม', en: 'Eat your congee' },
+  restHead: { th: 'ฟุบพักสายตาที่โต๊ะ', en: 'Rest your head on the table' },
+  getUp: { th: 'ลุกจากโต๊ะ', en: 'Get up from the table' },
+  driveOn: { th: 'ออกรถ', en: 'Drive on' },
+  readRules: { th: 'อ่านกฎให้จำ', en: 'Read the rules' },
+  takePaper: { th: 'รับกระดาษจากอากง', en: 'Take the paper from Ah Kong' },
   getIn: { th: 'ขึ้นรถแท็กซี่', en: 'Get into the taxi' },
   pickup: { th: 'ขับไปรับลูกค้า', en: 'Drive to the customer' },
   deliver: { th: 'ไปส่งที่ {dest}', en: 'Take them to {dest}' },

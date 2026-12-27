@@ -20,6 +20,7 @@ import { TALK } from '../data/talk.js';
 import { INTERRO, INTERRO_QUESTIONS, INTERRO_LABELS, INTERRO_ORDER, FOLLOW_LABEL, FOLLOW_Q, TALK_TELLS, PUSH_LINES, SUMUP, PROMPT_LINES } from '../data/interrogate.js';
 import { resolveLines } from '../data/logic.js';
 import { jumpscare } from '../systems/Jumpscare.js';
+import { firstHint } from '../systems/FirstHints.js';
 
 const _v = new THREE.Vector3();
 
@@ -109,7 +110,7 @@ export function installTalk(ride) {
         setTimeout(() => g.audio?.play?.('whisper', { volume: 0.45, ...(at ? { position: at.clone() } : {}) }), 400);
       }
       const lines = entry.a.slice();
-      if (entry.fx === 'repeat') lines.push({ ...entry.a[0], pause: 0.9, tone: entry.a[0].tone || 'flat' });
+      if (entry.fx === 'repeat') lines.push({ ...entry.a[0], again: true, pause: 0.9, tone: entry.a[0].tone || 'flat' });
       await play(lines, { front: true });
     } finally {
       for (const f of undo) f();
@@ -236,10 +237,7 @@ export function installTalk(ride) {
       f['interro.prompts'] = (f['interro.prompts'] || 0) + 1;
       busy = true;
       play(PROMPT_LINES).finally(() => (busy = false));
-      if (!f['hint.interro']) {
-        f['hint.interro'] = 1;
-        g.ui?.hint?.({ th: 'มองผู้โดยสารหรือกระจกมองหลัง แล้วกดโต้ตอบเพื่อถามคำถาม', en: 'Look at the passenger (or the rear-view mirror) and interact to question them', duration: 6 });
-      }
+      firstHint('ask');
       return;
     }
     if (!summed && (ride.progress || 0) >= 0.8) {

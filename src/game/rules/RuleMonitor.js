@@ -24,21 +24,19 @@
 // ---- replies ---------------------------------------------------------------------------------------
 //   'dialogue:line' with line.set.ruleBreak: the rest of the branch plays, then RULE_BREAKS[id]
 //   applies (outcome on the rule's running encounter, death or escalation), flags.ruleBreak cleared.
-//   line.set.lure ('r3'|'r4'): the camera drifts toward the forbidden look (RULE_PARAMS.lure*);
+//   line.set.lure ('r3'|'r4'): a breath, a lean toward him (RULE_PARAMS.lureSeconds); the view stays his;
 //   any deliberate look input cancels it.
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { bus } from '../../core/Events.js';
 import { input } from '../../core/Input.js';
-import { DEG, clamp, damp, lerp, wrapAngle } from '../../core/math.js';
+import { DEG, clamp, damp, lerp } from '../../core/math.js';
 import { RULE_PARAMS as RP, RULE_BREAKS } from '../data/rules.js';
 import { ENCOUNTERS } from '../data/encounters.js';
 import { resolveLines, checkCond } from '../data/logic.js';
 import { wait } from '../util.js';
 
 const _v = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _q = new THREE.Quaternion();
 const rand = (r) => (Array.isArray(r) ? r[0] + Math.random() * (r[1] - r[0]) : r);
 const V = (th, en, x = {}) => ({ who: 'voice', th, en, tone: 'whisper', ...x });
 
@@ -215,15 +213,6 @@ export class RuleMonitor {
   }
   _isGlass(gz) {
     return !!gz && gz !== 'interior';
-  }
-  /** Direction (yaw, pitch in the taxi frame) from the driver's eye to a world point. */
-  _yawPitchTo(world) {
-    const t = g.taxi;
-    const eye = t.anchors.driverEye.getWorldPosition(_v2);
-    _v.copy(world).sub(eye);
-    t.root.getWorldQuaternion(_q).invert();
-    _v.applyQuaternion(_q);
-    return { yaw: Math.atan2(-_v.x, -_v.z), pitch: Math.atan2(_v.y, Math.hypot(_v.x, _v.z)) };
   }
   _raise(v) {
     this.threat = Math.max(this.threat, v);
@@ -501,12 +490,15 @@ export class RuleMonitor {
     }
   }
 
-  // =================================================================== lure (camera drift)
+  // =================================================================== lure (heard and felt, the view never moves)
   _startLure(rule) {
     if (g.save?.flags) delete g.save.flags.lure;
     if (!this._inCab()) return;
     this.lure = { rule, t: 0, total: RP.lureSeconds };
-    if (rule === 'r4') g.ride?.passenger?.leanIn(RP.lureSeconds + 5);
+    const p = g.ride?.passenger;
+    if (rule === 'r4') p?.leanIn(RP.lureSeconds + 5);
+    // the pull is heard, never done to him: his head stays his own (owner's rule)
+    if (p?.seated) g.audio?.play?.('breath', { position: p.headPosition.clone(), volume: 0.4, rate: 0.8 });
   }
   _updateLure(dt) {
     const L = this.lure;
@@ -517,18 +509,6 @@ export class RuleMonitor {
       this.lure = null;
       return;
     }
-    let target;
-    if (L.rule === 'r4' && g.ride?.passenger?.seated) target = g.ride.passenger.headPosition;
-    else {
-      const seat = g.ride?.passenger?.seatId === 'rearLeft' ? 'rearLeftSeat' : 'rearRightSeat';
-      target = g.taxi.anchors[seat].getWorldPosition(_v).add(_v2.set(0, 0.55, 0));
-    }
-    const { yaw, pitch } = this._yawPitchTo(target);
-    const step = RP.lureYawDegPerSec * DEG * dt;
-    const rig = g.cameraRig;
-    const dy = wrapAngle(yaw - rig.yaw);
-    rig.yaw += clamp(dy, -step, step);
-    rig.pitch += clamp(pitch - rig.pitch, -step * 0.5, step * 0.5);
     this._raise(0.35);
   }
 

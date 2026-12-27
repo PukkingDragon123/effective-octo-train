@@ -184,14 +184,13 @@ def photo_plate(src, rel_box, size, grade_fn=None):
 
 
 def elephant_mask(w, h):
-    def f(d, s):
-        d.ellipse([w * 0.2 * s, h * 0.3 * s, w * 0.85 * s, h * 0.72 * s], fill=255)  # body
-        d.ellipse([w * 0.08 * s, h * 0.22 * s, w * 0.42 * s, h * 0.58 * s], fill=255)  # head
-        d.polygon([(w * 0.1 * s, h * 0.45 * s), (w * 0.16 * s, h * 0.45 * s), (w * 0.12 * s, h * 0.86 * s),
-                   (w * 0.06 * s, h * 0.86 * s)], fill=255)  # trunk
-        for x in (0.28, 0.42, 0.62, 0.76):
-            d.rectangle([w * x * s, h * 0.6 * s, w * (x + 0.08) * s, h * 0.9 * s], fill=255)
-    return mask_layer(w, h, f)
+    """Outline of "Drawing of an Elephant", c. 1700 (Cleveland Museum of Art 1969.65, CC0), cut out by hand."""
+    im = Image.open(os.path.join(os.path.dirname(__file__), 'art', 'elephant.png')).convert('L')
+    k = min(w / im.width, h / im.height)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    out = Image.new('L', (w, h))
+    out.paste(im, ((w - im.width) // 2, (h - im.height) // 2))
+    return np.asarray(out, np.float32) / 255
 
 
 # =======================================================================================
@@ -507,8 +506,8 @@ def road_sign(seed, variant):
         D.poly([(S / 2, 22), (S - 22, S / 2), (S / 2, S - 22), (22, S / 2)], fill='#e8b32a')
         D.poly([(S / 2, 40), (S - 40, S / 2), (S / 2, S - 40), (40, S / 2)], outline='#16140f', width=8)
         if variant == 'elephant':
-            m = elephant_mask(220, 200)
-            D.paste(np.concatenate([np.zeros((200, 220, 3)), m[..., None]], -1), S / 2 - 110, S / 2 - 100, S / 2 + 110, S / 2 + 100)
+            m = elephant_mask(235, 180)
+            D.paste(np.concatenate([np.zeros((180, 235, 3)), m[..., None]], -1), S / 2 - 117, S / 2 - 87, S / 2 + 118, S / 2 + 93)
         else:
             sgn = 1 if variant == 'curve_right' else -1
             pts = [(S / 2 - sgn * 40, S * 0.72), (S / 2 - sgn * 40, S * 0.5), (S / 2 - sgn * 20, S * 0.38), (S / 2 + sgn * 40, S * 0.34)]

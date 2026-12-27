@@ -166,16 +166,7 @@
 .dlb-kh { display: inline-flex; align-items: center; gap: 0.6em; }
 .dlb-kh__l { display: inline-flex; align-items: baseline; gap: 0.45em; font-weight: 500; font-size: 14px; color: var(--t2); }
 
-/* --------------------------------------------------------------- loading -- */
-.dlb-loading { z-index: 40; background: #000; transition: opacity 0.9s var(--ease-io); }
-.dlb-loading__3d { position: absolute; inset: 0; }
-.dlb-loading__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.dlb-loading__vignette { position: absolute; inset: 0; background: radial-gradient(64% 70% at 54% 48%, transparent 40%, rgba(0, 0, 0, 0.88) 100%); }
-.dlb-incense { position: absolute; left: 50%; top: 52%; width: clamp(180px, 22vw, 320px); height: 2px; transform: translateX(-50%); }
-.dlb-loading.has-3d .dlb-incense { display: none; }
-.dlb-incense__stick { position: absolute; inset: 0; background: linear-gradient(90deg, #7d2318 0 14%, #5b4231 14.5% 100%); }
-.dlb-incense__burn { position: absolute; right: 0; top: -1px; bottom: -1px; width: 0; background: #000; transition: width 0.6s var(--ease); }
-.dlb-incense__ember { position: absolute; left: -2px; top: -1px; width: 4px; height: 4px; border-radius: 50%; background: #ff8a3d; box-shadow: 0 0 6px 1px rgba(255, 110, 40, 0.6); }
+/* (the loading picture's styles are in index.html: it is on screen before this file arrives) */
 
 /* ------------------------------------------------------------- main menu -- */
 .dlb-menu { z-index: 10; transition-duration: 0.9s; }
@@ -744,3 +735,13 @@
 .dlb-hands__stage, .dlb-hands__black { position: absolute; inset: 0; }
 .dlb-hands__black { background: #000; opacity: 0; transition: opacity 0.7s var(--ease-io); }
 .dlb-hands.is-black .dlb-hands__black { opacity: 1; }
+
+/* how awake he is (Energy.js): the hairline is what he can still hold tonight, the solid part what is left */
+.dlb-energy { position: absolute; left: var(--pad-x); bottom: var(--pad-yb); width: clamp(150px, 15vw, 240px); height: 4px; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.9s var(--ease); }
+.dlb-energy.is-on { opacity: 0.72; }
+.dlb-energy.is-low { opacity: 1; }
+.dlb-energy i { position: absolute; left: 0; width: 100%; transform-origin: 0 50%; transition: transform 0.6s var(--ease); }
+.dlb-energy__max { top: 1.5px; height: 1px; background: rgba(235, 229, 216, 0.5); }
+.dlb-energy__now { top: 0; height: 4px; border-radius: 1px; background: #ebe5d8; box-shadow: 0 0 3px rgba(0, 0, 0, 0.8); }
+.dlb-energy.is-low .dlb-energy__now { animation: dlb-energy-low 2.6s ease-in-out infinite; }
+@keyframes dlb-energy-low { 50% { opacity: 0.35; } }

@@ -242,6 +242,19 @@ export function solvePinchGrip(t, side) {
   return { set: out, C, n: nrm, d, gap: Math.sqrt(best) };
 }
 
+/** Where the pads of a posed hand's fingers are, from the wrist (rest frame): { index, middle, ring, pinky } */
+export function fingerPads(t, side, pose) {
+  const W = t.Gp[t.index[side === 'L' ? 'hand_l' : 'hand_r']], out = {}, P = mk(), acc = new THREE.Quaternion(), D = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  for (const f of FINGERS) {
+    const c = chain(t, f, side), ax = flexAxis(f, side);
+    for (let k = 0; k < 3; k++) D[k].setFromAxisAngle(ax, pose[f][k]);
+    fk(c.P, D, P, acc);
+    const d = P[3].clone().sub(P[2]).normalize();
+    out[f] = P[2].clone().lerp(P[3], 0.7).sub(W).addScaledVector(d.cross(ax).normalize(), R[f][2] * handSize(t) * 0.95 * -1);
+  }
+  return out;
+}
+
 /** Explicit pose: { index: [a1,a2,a3], ..., thumb: [flex, oppose, a2, a3], spread } in radians */
 export function poseHand(t, side, pose) {
   const out = [], m = side === 'L' ? 1 : -1;
@@ -261,6 +274,55 @@ export function poseHand(t, side, pose) {
     toLocal(t, c.ids, D, out);
   }
   return out;
+}
+
+/**
+ * One hand of two palms laid together (a wai). `pose`: finger bends as in poseHand (thumb and first knuckles ignored). The plane between
+ * the hands touches the heel of the palm and every finger (they bend from the knuckle until they reach it); the thumb is
+ * laid against it, along the index. { set, C: a point of that plane under the knuckles, d: along the plane to the finger tips, n: toward the other
+ * hand } from the wrist, in the hand's rest frame.
+ */
+export function solvePalms(t, side, pose) {
+  const size = handSize(t), m = side === 'L' ? 1 : -1, W = t.Gp[t.index[side === 'L' ? 'hand_l' : 'hand_r']], acc = new THREE.Quaternion();
+  const out = [], P = mk(), D = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  const heel = new THREE.Vector3(0.034 * size * m, -0.0215 * size, 0), th = 0.06, d = new THREE.Vector3(Math.cos(th) * m, -Math.sin(th), 0), n = new THREE.Vector3(-Math.sin(th) * m, -Math.cos(th), 0);
+  // every finger bends from the knuckle until it lies against the plane
+  FINGERS.forEach((f, j) => {
+    const c = chain(t, f, side), a = pose[f], ax = flexAxis(f, side);
+    let lo = -0.5, hi = 0.6;
+    for (let r = 0; r < 14; r++) {
+      const k0 = (lo + hi) / 2;
+      for (let k = 0; k < 3; k++) D[k].setFromAxisAngle(ax, k ? a[k] : k0);
+      D[0].premultiply(_q.setFromAxisAngle(_e.set(0, 1, 0), -(pose.spread || 0) * (1.5 - j) * m));
+      fk(c.P, D, P, acc);
+      let e = -1;
+      for (let k = 1; k < 4; k++) e = Math.max(e, _d.copy(P[k]).sub(W).sub(heel).dot(n) + R[f][k - 1] * size * 0.95);
+      if (e > 0) hi = k0; else lo = k0;
+    }
+    toLocal(t, c.ids, D, out);
+  });
+  const c = chain(t, 'thumb', side), fx = flexAxis('thumb', side), a = [0.1, 0.4, 0.15, 0.1], lo = [-0.7, -1.2, -0.2, -0.2], hi = [0.9, 1.4, 0.6, 0.5], o = W.dot(n) + heel.dot(n);
+  const cost = () => {
+    D[0].setFromAxisAngle(fx, a[0]).premultiply(_q.setFromAxisAngle(_e.set(m, 0, 0), a[1] * m));
+    D[1].setFromAxisAngle(fx, a[2]);
+    D[2].setFromAxisAngle(fx, a[3]);
+    fk(c.P, D, P, acc);
+    let e = 0;
+    for (const k of [2, 3]) e += (P[k].dot(n) - o + R.thumb[2] * size) ** 2; // lying against the other thumb
+    e += 0.35 * (P[3].z - W.z - 0.05 * size) ** 2 + 2e-5 * (1 - _d.copy(P[3]).sub(P[2]).normalize().dot(d));
+    for (let k = 0; k < 4; k++) e += (a[k] - 0.15) ** 2 * 2e-6;
+    return e;
+  };
+  let best = cost();
+  for (let step = 0.35; step > 0.005; step *= 0.62) for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) for (const sg of [1, -1]) {
+    const w = a[k];
+    a[k] = Math.min(hi[k], Math.max(lo[k], w + sg * step));
+    const e = cost();
+    if (e < best) best = e; else a[k] = w;
+  }
+  cost();
+  toLocal(t, c.ids, D, out);
+  return { set: out, C: heel.clone().addScaledVector(d, 0.05 * size), d, n };
 }
 
 /**

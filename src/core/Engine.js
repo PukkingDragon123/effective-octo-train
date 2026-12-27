@@ -171,6 +171,10 @@ class Engine {
   render(dt) {
     const { renderer, scene, camera } = this;
     renderer.info.reset();
+    // where everything is, once per frame: the mirrors, the glass and the main picture all use the same
+    if (camera.parent !== scene) camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
     for (const p of this.preRender) {
       if (p.removed) continue;
       try {
@@ -184,6 +188,7 @@ class Engine {
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     }
+    scene.matrixWorldAutoUpdate = true;
   }
 }
 

@@ -21,6 +21,7 @@ import { Chores, nightStage } from '../opening/chores.js';
 import * as CH from '../data/chores.js';
 import { KONG_REACT, KONG_TAKEOVER, KONG_ASK, CHORES_ALREADY, OBJECTIVES } from '../data/kongTalk.js';
 import { kongTurn, kongWalk, kongSit, kongSay, kongIdle, kongAsk, scold, Nag, kongAway, offTheRoad } from '../opening/kong.js';
+import { handPaper, handKeys } from '../opening/handOver.js';
 import { setObjective, objectiveDone, clearObjective, setChecklist, tickObjective, setObjectiveTarget } from '../systems/Objectives.js';
 import { ensureOffRoad } from '../systems/OffRoad.js';
 import { teachRule, isRuleGiven, nextRule, writeMonsterRules, RULE_ORDER } from '../systems/Fairness.js';
@@ -207,9 +208,18 @@ export const GarageState = {
     if (after.length) {
       await this._choresPhase(S, CH.CHORES_INTRO, null);
       this.phase = 'talk';
+      // the keys, then the paper: out of his shirt pocket, into Ton's hand
+      const pi = after.findIndex((l) => l?.set?.hasPaper), upTo = pi < 0 ? after.length : pi;
       await this._converse(S, async () => {
         await runLines(resolve(CH.CHORES_KEYS), { alive });
-        await runLines(resolve(after), { alive, onLine: (l) => this._onLine(l) });
+        await runLines(resolve(after.slice(0, upTo)), { alive, onLine: (l) => this._onLine(l) });
+      });
+      if (pi >= 0) {
+        g.player.hold?.(null);
+        await S.step(handPaper({ stage: this.stage, line: resolve([after[pi]]).map((l) => ({ ...l, action: null }))[0], alive }));
+      }
+      await this._converse(S, async () => {
+        await runLines(resolve(after.slice(upTo + 1)), { alive, onLine: (l) => this._onLine(l) });
         // the first rule, taught on its own (the rest come one by one, a ride at a time)
         if (!isRuleGiven('r3')) await teachRule('r3', { noWait: true });
       });
@@ -440,14 +450,7 @@ export const GarageState = {
 
   _onLine(l) {
     const set = l?.set || {};
-    if (set.hasKeys) {
-      g.player.hold?.('keys');
-      sfx('coins', { object: g.player.root, volume: 0.35, rate: 1.6 });
-    }
-    if (set.hasPaper) {
-      g.player.hold?.('paper');
-      sfx('paper_unfold', { object: g.player.root, volume: 0.6 });
-    }
+    if (set.hasKeys) handKeys();
   },
 
   /** Cinematic conversation framing around fn(). */
@@ -564,11 +567,12 @@ export const GarageState = {
     await this._converse(S, async () => {
       const alive = () => this.active;
       // the keys (and, from the fourth night, the way out)
-      const r = await runLines(resolve(AK.RESTART_KEYS || []), { alive });
+      const r = await runLines(resolve(AK.RESTART_KEYS || []), { alive, onLine: (l) => l?.action === 'giveItem' && handKeys() });
       keys = r.choices.restart_keys || 'take';
       S.chk();
       if (!save.flags.refusedShift) await runLines(resolve(AK.SEND_OFF || []), { alive });
     });
+    g.player.hold?.(null);
     g.persist();
     this.refused = !!save.flags.refusedShift;
     void keys;

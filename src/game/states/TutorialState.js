@@ -52,11 +52,11 @@ const GROUPS = [
   { th: 'ขึ้นรถ', en: 'Get in', ids: ['openDoor', 'sit'] },
   { th: 'เตรียมรถ', en: 'Ready the car', ids: ['insertKey', 'startEngine', 'headlights', 'handbrake', 'gear'] },
   { th: 'ลองขับ', en: 'Try driving', ids: ['accelerate', 'brake', 'steer'] },
-  { th: 'ของในรถ', en: 'In the cab', ids: ['indicator', 'wipers', 'cabinLight', 'radio', 'meterOn', 'meterOff', 'window'] },
+  { th: 'ของในรถ', en: 'In the cab', ids: ['radio', 'window'] } /* the meter, wipers, lamps and the rest: on the road, systems/Lessons.js */,
   { th: 'กระจกกับพระ', en: 'Mirrors and the amulet', ids: ['mirrorRear', 'mirrorLeft', 'mirrorRight', 'amulet'] },
 ];
 /** Steps that only make sense after another one. */
-const STEP_DEP = { meterOff: 'meterOn', sit: 'openDoor', startEngine: 'insertKey', brake: 'accelerate' };
+const STEP_DEP = { sit: 'openDoor', startEngine: 'insertKey', brake: 'accelerate' };
 const STEP_LABEL = { readPaper: 'อ่านกระดาษกฎ', openDoor: 'เปิดประตูคนขับ', sit: 'ขึ้นนั่ง', insertKey: 'เสียบกุญแจ', startEngine: 'บิดกุญแจ', mirrorRear: 'ดูกระจกหลัง', mirrorLeft: 'ดูกระจกซ้าย', mirrorRight: 'ดูกระจกขวา', amulet: 'กำพระ' };
 function groupSteps(steps) {
   const out = GROUPS.map((G) => ({ th: G.th, en: G.en, steps: [] }));
@@ -426,7 +426,8 @@ export const TutorialState = {
   async _steps(S) {
     const A = g.actions;
     const alive = () => this.active && !this._drivenOff;
-    for (const G of groupSteps(g.data?.ahkong?.TUTORIAL_STEPS || [])) {
+    const read = g.save?.flags?.['night.paperRead']; // he has just read it, from Ah Kong's hand
+    for (const G of groupSteps((g.data?.ahkong?.TUTORIAL_STEPS || []).filter((x) => !(read && x.id === 'readPaper')))) {
       S.chk();
       const items = G.steps.map((step) => {
         const wf = pick(step.waitFor);
@@ -540,19 +541,15 @@ export const TutorialState = {
     this._toShift();
   },
 
-  /** Ah Kong shows where first: he points at it, it catches the light, the view eases toward it. */
+  /** Ah Kong shows where first: he points at it, it catches the light (the player's view stays his own). */
   _demo(target) {
     try {
       const h = g.ahKong;
       h?.lookAt?.(target, { weight: 1, speed: 4 });
       h?.play?.('point', { target, side: 'R' })?.catch?.(() => {});
-      const p = target.getWorldPosition(new THREE.Vector3());
       const glint = g.lightPool?.add?.({ object: target, color: 0xffe2a8, intensity: 0.5, distance: 0.5, glow: { size: 0.035, opacity: 0.9 }, priority: 8, name: 'tutorialGlint' });
-      const rig = g.cameraRig;
-      if (g.actions?.inTaxi && !rig.inCinematic) rig.setFocus(p, 0.3);
       setTimeout(() => {
         glint?.remove?.();
-        if (rig.focusTarget === p) rig.setFocus(null);
         h?.lookAt?.(g.player?.eye, { weight: 0.7, speed: 2 });
       }, 1800);
     } catch (e) {

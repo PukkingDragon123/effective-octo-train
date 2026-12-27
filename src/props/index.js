@@ -44,7 +44,7 @@
 // connectPoles(poleA, poleB, opts) -> Object3D  (pairs anchors by kind, world space)
 // createStreetlight({kind:'sodium'|'fluorescent'|'dying', height, seed, lean, broken})
 //   -> {object, lampAnchor, lightSpec, lights, colliders, lampControllers}
-// createSpiritHouse({style:'thai'|'chinese'|'twin', size=1, seed, offerings=true, age=0.7})
+// createSpiritHouse({style:'thai' (ศาลพระภูมิ, one post)|'twin'|'chinese' (ศาลตายาย, four thin legs), size=1, offerings=true})
 //   -> {object, incenseAnchor, candleAnchor, candleAnchors, offeringAnchor, smokeAnchor,
 //       groundOfferingAnchor, lights, colliders}
 // createSala({variant:1|2, seed}) -> {object, seats[], waitSpot, lampAnchor, lightSpec, lights,
@@ -82,8 +82,11 @@
 // createIncensePot({seed, size, stand, sticks, metal}) -> {object, smokeAnchor, colliders}
 // createPond({seed, radius=6, lotus, reeds}) -> {object, waterMesh, waterLevel, colliders}
 // createClothWrap(radius, y0, y1, {seed, colors, garland, tails=2, tailLen=1}) -> Object3D
-// updateCloth(dt, camPos?)  steps the hanging verlet cloth (rags, cloth tails, gate strips,
-//   curtains, ribbons) near the camera; call once a frame (World.update does). clothStats().
+// createThreeColourCloth({len=0.2, tails=6, w}) -> Object3D  a loose ผ้าสามสี for a hand, a table, a mirror: knot at the
+//   origin, ends down local -Y, swings when carried; turned so that local +Z points up it lies on what is at its z = 0
+// createOfferingTray() -> {object, liquid, straw, level(0..1)}  rice and red water on a tin tray
+// updateCloth(dt, camPos?)  steps cloth, garlands and ribbons near the camera; call once a frame (World.update does).
+// stirCloth(point, velocity, reach=1.5)  something rushes past and moves them. clothStats().
 // createDressing(kind, opts) -> {object, colliders, lights}  (kinds: DRESSING_KINDS + extras)
 import { lightPool } from '../render/index.js';
 import * as poles from './poles.js';
@@ -102,7 +105,7 @@ import { prefetchSculpts, sculptsReady } from './lib/sculptPrefetch.js';
 // Mesh the SDF statues in a worker while the rest of the game boots (see sculptPrefetch.js).
 prefetchSculpts();
 export { prefetchSculpts, sculptsReady };
-export { updateCloth, clothStats } from './lib/cloth.js';
+export { updateCloth, stirCloth, clothStats } from './lib/cloth.js';
 export { releaseBuildingParts } from './lib/buildings.js';
 // fadeVariant(material, far, band, ahead): forward-biased dither fade-out variant (no LOD popping)
 export { fadeVariant } from './lib/ditherFade.js';
@@ -126,6 +129,8 @@ export const sampleCable = poles.sampleCable;
 export const createSpiritHouse = lit(shrines.createSpiritHouse);
 export const createIncensePot = shrines.createIncensePot;
 export const createClothWrap = shrines.createClothWrap;
+export const createThreeColourCloth = shrines.createThreeColourCloth;
+export const createOfferingTray = shrines.createOfferingTray;
 export const createSala = lit(sala.createSala);
 export const createBusStop = lit(sala.createBusStop);
 export const createShrineMaRuay = lit(maruay.createShrineMaRuay);

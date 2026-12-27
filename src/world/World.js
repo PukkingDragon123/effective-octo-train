@@ -223,46 +223,32 @@ export class World {
 
   /** Build the rest of the world in idle-time slices (story order). */
   _startBackground(laterTiles) {
-    // the later-ride prop models stream in while the menu is up: wait for them (at most 5 s) so the
+    if (!this._lateWaited) this._groundJobs(laterTiles); // the ground and the forest need nothing more: they start at once
+    // the later-ride prop models stream in while the menu is up: wait for them (at most a minute: a slow line) so the
     // background-built set pieces get the real models, not their procedural fallbacks
     if (!this._lateWaited) {
       this._lateWaited = true;
       const late = P.propAssetsLateReady?.();
       if (late) {
-        this.ready = this.propsReady = Promise.race([late, new Promise((r) => setTimeout(r, 5000))]).then(() => {
+        this.ready = this.propsReady = Promise.race([late, new Promise((r) => setTimeout(r, 60000))]).then(() => {
           if (this._disposed) return null;
-          this._startBackground(laterTiles);
+          this._startBackground();
           return this.ready;
         });
         return;
       }
     }
     const tmp = new THREE.Vector3();
-    const T = W.terrainTile;
     const jobs = [];
-    for (const [tx, tz] of laterTiles) {
-      jobs.push({
-        x: tx + T / 2,
-        z: tz + T / 2,
-        key: storyKey(this.road, LAYOUT, tx + T / 2, tz + T / 2, tmp) - 40, // ground before the props on it
-        run: () => {
-          if (this._disposed) return;
-          const tile = this.terrain.buildTile(tx, tz);
-          if (tile && this.forest) this.forest.scatterTile(tile);
-          else if (this.forest) this.forest.flushTile(tx, tz);
-        },
-      });
-    }
     for (const j of this.placement?.jobs() || []) jobs.push({ x: j.x, z: j.z, key: storyKey(this.road, LAYOUT, j.x, j.z, tmp), run: () => !this._disposed && j.run() });
     const t0 = performance.now();
     this.buildTimes.backgroundJobs = jobs.length;
-    this.ready = this.propsReady = runInBackground(jobs, {
-      // small slices while the rest of the game boots, bigger ones once the frame loop runs
-      sliceMs: () => (this._focusSeen ? 8 : 3),
+    this.ready = this.propsReady = Promise.all([this._ground, runInBackground(jobs, {
+      sliceMs: () => this._sliceMs(),
       // whatever the camera is near (a resumed save, a teleport) is built first
       focus: () => (this._focusSeen ? this._focus : null),
       forward: () => this._fwd || null,
-      onSlice: () => this.placement?.settleChunks(),
+      onSlice: (n, all) => ((this.progress = 0.4 + (0.6 * n) / Math.max(1, all)), this.placement?.settleChunks()),
       onDone: () => {
         this.placement?.settleChunks(true);
         if (this.placement) {
@@ -274,7 +260,45 @@ export class World {
         this.buildTimes.background = Math.round(performance.now() - t0);
         console.info('[world] background build done', this.buildTimes.background, 'ms');
       },
+    })]);
+  }
+
+  /** Small slices while the rest of the game boots, bigger ones once the frame loop runs, all of the time under a black screen. */
+  _sliceMs() {
+    return this.hurry ? 60 : this._focusSeen ? 6 : 3;
+  }
+  _groundJobs(laterTiles) {
+    const tmp = new THREE.Vector3();
+    const T = W.terrainTile;
+    const jobs = laterTiles.map(([tx, tz]) => ({
+      x: tx + T / 2,
+      z: tz + T / 2,
+      key: storyKey(this.road, LAYOUT, tx + T / 2, tz + T / 2, tmp),
+      run: () => {
+        if (this._disposed) return;
+        const tile = this.terrain.buildTile(tx, tz);
+        if (tile && this.forest) this.forest.scatterTile(tile);
+        else if (this.forest) this.forest.flushTile(tx, tz);
+      },
+    }));
+    this._ground = runInBackground(jobs, {
+      sliceMs: () => this._sliceMs(),
+      focus: () => (this._focusSeen ? this._focus : null),
+      forward: () => this._fwd || null,
+      onSlice: (n, all) => (this.progress = Math.max(this.progress || 0, (0.4 * n) / Math.max(1, all))),
     });
+  }
+  /** Everything that is not built yet, now: for the black screen between the menu and the game. */
+  async finish(onProgress) {
+    if (this.complete) return;
+    this.hurry = true;
+    const t = setInterval(() => onProgress?.(this.progress || 0), 100);
+    try {
+      while (!this.complete) await Promise.race([this.ready, new Promise((r) => setTimeout(r, 250))]);
+    } finally {
+      clearInterval(t);
+      this.hurry = false;
+    }
   }
 
   /** Ground / road surface height at x,z. The asphalt surface wins on the road. */

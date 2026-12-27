@@ -12,6 +12,7 @@ import { addBuilding, hasBuilding } from './buildings.js';
 import { findPrint, printMat } from './print.js';
 import { flowerHead, flowerCard, flowerMat, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
 import { garlandGeo } from './blooms.js';
+import { goodsMat, onTile, shrineParts, shrinesReady, tileUV } from './goods.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const gcache = new Map();
@@ -111,6 +112,7 @@ const BOTTLES = {
   small: { p: [[0, 0.003], [0.013, 0.0025], [0.0168, 0], [0.0186, 0.0018], [0.019, 0.006], [0.019, 0.066], [0.0178, 0.074], [0.0136, 0.0815], [0.0102, 0.087], [0.0098, 0.094], [0.0112, 0.0955], [0.0112, 0.099], [0.0098, 0.1]], fill: 0.045, glass: 'glass_bottle', tint: 0x3c1c06 },
 };
 const LIQUID = { soda: PAL.sodaRed, beer: 0x2a1402, whisky: 0x4a2206, water: 0x8a989a, small: 0x140a04 };
+const isRed = (h) => { const c = new THREE.Color(h); return c.r > c.g * 2.6 && c.r > c.b * 2; };
 /** The part of a section below height y, moved in by the glass: what the bottle holds. */
 function fillProfile(p, y, wall) {
   const out = [[0, p[0][1] + wall]];
@@ -133,14 +135,16 @@ function drinkPrint(color) {
 export function bottle(k, o = {}) {
   const kind = BOTTLES[o.kind] ? o.kind : 'soda', B = BOTTLES[kind], top = B.p[B.p.length - 1][1];
   const lying = Array.isArray(o.r) && Math.abs(o.r[0] || 0) > 1; // what has fallen over has run out
+  const red = kind === 'soda' && isRed(o.color ?? LIQUID.soda);
+  if (red && !lying) return redDrink(k, { ...o, color: undefined, straw: !!o.straw, kind: 'bottle', level: 0.72 + 0.28 * Math.abs(Math.sin((o.p?.[0] ?? 0) * 91 + (o.p?.[2] ?? 0) * 57)) }); // an offering
   const some = 0.75 + 0.4 * Math.abs(Math.sin((o.p?.[0] ?? 0) * 91 + (o.p?.[2] ?? 0) * 57));
   k.at(o.p, o.r, o.s, () => {
-    k.add(mat(B.glass), G('bottle3:' + kind, () => lathe(B.p, 36)), { color: B.tint, w: { grime: 0.3, grimeH: 0.06, dust: 0.25, vary: 0.1 } });
+    k.add(mat(B.glass), G('bottle3:' + kind, () => lathe(B.p, 28)), { color: B.tint, w: { grime: 0.3, grimeH: 0.06, dust: 0.25, vary: 0.1 } });
     if (!lying) {
       const y = Math.round(B.fill * some * 100) / 100;
-      k.add(mat(kind === 'water' ? 'glass' : 'liquid'), G(`fill:${kind}:${y}`, () => lathe(fillProfile(B.p, y, 0.0022), 30)), { color: new THREE.Color((kind !== 'beer' && kind !== 'water' && o.color) || LIQUID[kind]).multiplyScalar(kind === 'water' ? 1 : 0.4), w: false });
+      k.add(mat(kind === 'water' ? 'glass' : 'liquid'), G(`fill:${kind}:${y}`, () => lathe(fillProfile(B.p, y, 0.0022), 24)), { color: new THREE.Color((kind !== 'beer' && kind !== 'water' && o.color) || LIQUID[kind]).multiplyScalar(kind === 'water' ? 1 : 0.4), w: false });
     }
-    const lm = o.label !== false && B.label && drinkPrint(o.color ?? LIQUID[kind]);
+    const lm = o.label !== false && !red && B.label && drinkPrint(o.color ?? LIQUID[kind]);
     if (lm) k.add(lm, G('label3:' + kind, () => new THREE.CylinderGeometry(B.p[6][0] + 0.0004, B.p[6][0] + 0.0004, B.label[2], 36, 1, true)), { p: [0, 0.054, 0], r: o.labelYaw ?? 0, color: 0xd8d4cc, uv: 'keep', w: { vary: 0.15, grime: 0.25 } });
     if (o.straw) { // open, a bent straw leaning in the neck
       k.add(mat('glaze'), G('straw3', () => tube(smoothPath([V(-0.006, 0.02, 0), V(0.004, 0.13, 0), V(0.0102, 0.216, 0), V(0.0125, 0.232, 0), V(0.021, 0.243, 0), V(0.046, 0.25, 0)], 18), 0.0028, 9)), { r: o.strawYaw ?? 0, color: o.strawColor ?? 0xc86a86, w: false });
@@ -162,6 +166,58 @@ export function bottle(k, o = {}) {
       g.computeVertexNormals();
       return g;
     }), { p: [0, top - 0.0045, 0], color: o.capColor ?? 0xb08a4a, w: { grime: 0.25, streak: 0.2 } });
+  });
+}
+
+// ---- น้ำแดง: red syrup water for the spirits, in a pressed glass or its own open bottle, with a straw
+const TUMBLER = [[0, 0.0035], [0.019, 0.001], [0.0245, 0], [0.0268, 0.0016], [0.0274, 0.006], [0.0282, 0.05], [0.0296, 0.1115], [0.0291, 0.1126], [0.0281, 0.1114], [0.0268, 0.05], [0.0259, 0.013], [0.0236, 0.0094], [0, 0.0086]];
+export const RED = [1.3, 0, 0.012], FULL = 0.088;
+/** The red water of a glass filled to y (metres above the table): it climbs a little at the wall. */
+export function redFill(y = FULL, seg = 24) {
+  const r = 0.0257 + (y - 0.013) * 0.024;
+  return lathe([[0, 0.0092], [0.0232, 0.0098], [0.0255, 0.0135], [(0.0255 + r) / 2, (0.0135 + y) / 2], [r, y + 0.0016], [r - 0.0009, y + 0.0004], [r - 0.004, y - 0.0003], [0, y - 0.0004]], seg);
+}
+function bubbles(y, r, n, seed) {
+  // at the wall and in a ring where the water meets it
+  const R = makeRng(seed), pos = [], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2, top = i % 3 === 0, s = top ? 0.0009 + R() * 0.0011 : 0.0005 + R() * 0.0008, q = r * (top ? 0.95 - R() * 0.1 : 0.97), h = top ? y + 0.0003 : 0.016 + R() * (y - 0.02), b = pos.length / 3;
+    const c = [Math.sin(a) * q, h, Math.cos(a) * q];
+    for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) pos.push(c[0] + d[0] * s, c[1] + d[1] * s, c[2] + d[2] * s);
+    for (const [u, v, w] of [[0, 2, 4], [4, 2, 1], [1, 2, 5], [5, 2, 0], [0, 4, 3], [4, 1, 3], [1, 5, 3], [5, 0, 3]]) idx.push(b + u, b + v, b + w);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** A bendy straw standing in a drink: foot at the origin, h to its bend. */
+export function strawGeo(h = 0.125, n = 13) {
+  return onTile(tube(smoothPath([V(-0.012, 0, 0), V(0.006, h * 0.72, 0), V(0.0125, h, 0), V(0.0165, h + 0.0085, 0), V(0.026, h + 0.0145, 0), V(0.047, h + 0.0175, 0)], n), 0.0026, n > 9 ? 7 : 5), 'plain');
+}
+/**
+ * o: { kind 'glass' | 'bottle', level (0..1 of a full one), straw, strawYaw, strawColor, lean: fewer triangles,
+ *      parts: false = the empty glass only }
+ */
+export function redDrink(k, o = {}) {
+  const glass = o.kind !== 'bottle', L = o.lean ? 1 : 0, few = (p) => (L ? p.filter((q, i) => i < 3 || i % 2 || i > p.length - 2) : p);
+  k.at(o.p, o.r, o.s, () => {
+    const B = BOTTLES.soda.p, lv = Math.round((o.level ?? 1) * 20) / 20, y = glass ? 0.013 + (FULL - 0.013) * lv : 0.02 + 0.135 * lv;
+    if (o.parts !== false) k.add(mat('redwater'), glass ? G(`red:${lv}:${L}`, () => redFill(y, L ? 16 : 24)) : G(`redb:${lv}:${L}`, () => lathe(few(fillProfile(B, y, 0.0021)), L ? 14 : 20)), { color: new THREE.Color(...RED), w: false });
+    if (glass) k.add(mat('glass'), G('tumbler4:' + L, () => lathe(few(TUMBLER), L ? 18 : 26)), { color: 0xc4cccc, w: false });
+    else k.add(mat('glass'), G('sodaClear:' + L, () => lathe(few(B), L ? 16 : 24)), { color: 0xb8c8c0, w: { grime: 0.2, grimeH: 0.03, dust: 0.15, vary: 0.05 } });
+    if (o.parts !== false) k.add(mat('glass'), G(`fizz:${glass}:${lv}:${L}`, () => bubbles(y, glass ? 0.0258 + (y - 0.013) * 0.024 : 0.0288, L ? 11 : 26, glass ? 3 : 4)), { color: 0xffd8d4, w: false });
+    if (o.straw !== false && o.parts !== false) k.add(goodsMat(), G(`straw5:${glass}:${L}`, () => strawGeo(glass ? 0.125 : 0.222, L ? 8 : 13)), { p: glass ? [0, 0.010, 0] : [0.001, 0.008, 0], s: glass ? 1 : [0.72, 1, 1], r: o.strawYaw ?? 0, color: o.strawColor ?? 0xe0708e, w: false });
+  });
+}
+
+/** ข้าวสวย: a small bowl of cooked rice, heaped by hand (0.10 m across). */
+export function riceBowl(k, o = {}) {
+  k.at(o.p, o.r, o.s, () => {
+    if (!shrinesReady()) return bowl(k, { rad: 0.052 });
+    for (const q of shrineParts('rice|near')) k.add(goodsMat(), q.geo, { w: false, uv: 'keep' });
   });
 }
 
@@ -393,7 +449,7 @@ export function garland(k, o = {}) {
       const a = (i / 5) * Math.PI * 2;
       flowerHead(k, i % 2 ? 'crown_white' : 'crown_purple', { p: [Math.cos(a) * 0.014, -L - 0.012 + Math.sin(a) * 0.008, 0.004 + Math.sin(a) * 0.012], dir: [Math.cos(a), 0.25, Math.sin(a) * 0.9 + 0.2], size: 0.026, wilted, spin: a });
     }
-    flowerHead(k, 'rose_red', { p: [0, -L - 0.018, 0.012], dir: [0, -0.25, 1], size: 0.036, wilted: wilted || isWiltedColor(o.rose ?? PAL.rose) });
+    flowerHead(k, 'rose_red', { p: [0, -L - 0.018, 0.012], dir: [0, 0.15, 1], size: 0.036, wilted: wilted || isWiltedColor(o.rose ?? PAL.rose) });
     if (o.ribbon) for (const sx of [-1, 1]) ribbonTail(k, { p: [sx * 0.008, -L - 0.03, 0.002], len: 0.1, color: o.ribbon, yaw: sx * 0.3, swing: sx * 0.12 });
   });
 }
@@ -434,6 +490,7 @@ export function flowerString(k, pts, o = {}) {
   }
 }
 
+export const candleFlame = () => G('flame', () => lathe([[0, 0], [0.003, 0.0022], [0.0052, 0.0075], [0.0054, 0.0125], [0.0036, 0.021], [0.0014, 0.029], [0, 0.034]], 6));
 /** Candle (pillar). o.flame -> emissive flame (glow 'candle'), o.color red/white. */
 export function candle(k, o = {}) {
   const h = o.h ?? 0.12, r = o.rad ?? 0.014;
@@ -456,7 +513,7 @@ export function candle(k, o = {}) {
     }
     if (o.flame !== false) {
       k.add(mat('dark'), G('wick2', () => tube([V(0, -0.004, 0), V(0, 0.004, 0), V(0.0012, 0.009, 0), V(0.0026, 0.012, 0)], 0.0011, 5)), { p: [0, h - 0.004, 0], color: 0x111111, w: false });
-      k.add(glowMat('candle'), G('flame', () => lathe([[0, 0], [0.005, 0.006], [0.006, 0.014], [0.003, 0.024], [0, 0.034]], 6)), { p: [0, h + 0.006, 0], color: 0xffffff, w: false });
+      k.add(glowMat('candle'), candleFlame(), { p: [0, h + 0.006, 0], color: 0xffffff, w: false });
     }
   });
 }

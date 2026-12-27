@@ -166,7 +166,7 @@ export const DJ_LINES = {
     D([28, 30], 'ขอบคุณพี่ ๆ ที่ฟังกันมาทั้งคืนนะคะ... ฟ้าสางแล้ว', 'Thank you for listening all night... the sky\'s getting light.', { emotion: 'smile' }),
   ],
   oldies: [
-    U([21, 30], 'สถานีเพลงเก่า... ใครคิดถึงใคร ฟังจบแล้วโทรหาเขานะครับ', "Old songs, old memories... if you're missing someone, call them when this ends."),
+    U([21, 30], 'สถานีเพลงเก่า... ใครคิดถึงใคร ฟังจบแล้วไปหาเขานะครับ', "Old songs, old memories... if you're missing someone, go and see them when this ends."),
     U([21, 27], 'เพลงนี้ร้องโดยสมาน เสียงทอง ผู้ล่วงลับ', 'This one is by the late Saman Golden-Voice.'),
     U([24, 27], 'ดึกแล้ว เพลงเศร้าหน่อยนะครับ', "It's late. Something a little sad."),
     U([28, 30], 'อรุณสวัสดิ์ครับ... เช้าแล้ว ใครยังขับรถอยู่ ขับดี ๆ', 'Good morning... if you\'re still on the road, drive safe.'),

@@ -36,10 +36,10 @@ class CameraRig {
     this.extraOffset = new THREE.Vector3(); // external offset in base space (body motion, bumps)
     this.fovBase = settings.get('fov') || 72;
     this.fovOffset = 0; // added by cinematics / zoom
+    this._fovOff = 0; // what is shown of it
     this.roll = 0;
     // shake
     this.trauma = 0;
-    this.shakeFreq = 18;
     // cinematic
     this.shot = null; // {position:Vector3|fn, lookAt:Vector3|fn, fov, roll}
     this.cineBlend = 0; // 0 = player, 1 = cinematic
@@ -193,9 +193,11 @@ class CameraRig {
 
     // --- shake ----------------------------------------------------------------
     if (this.trauma > 0) {
-      const t = engine.realTime * this.shakeFreq;
+      // a heavy head: slow and mostly up-down and roll, with a finer tremble on top, never a random jump from frame to frame
+      const t = engine.realTime * 6.5;
       const s = this.trauma * this.trauma;
-      _e.set(noise.noise2D(t, 1.3) * 0.05 * s, noise.noise2D(t, 7.1) * 0.05 * s, noise.noise2D(t, 13.7) * 0.04 * s, 'YXZ');
+      const n = (seed, a, b) => (noise.noise2D(t, seed) * a + noise.noise2D(t * 2.3, seed + 4) * b) * s;
+      _e.set(n(1.3, 0.026, 0.007), n(7.1, 0.014, 0.005), n(13.7, 0.024, 0.006), 'YXZ');
       _q2.setFromEuler(_e);
       cam.quaternion.multiply(_q2);
       this.trauma = Math.max(0, this.trauma - dt * 1.2);
@@ -203,7 +205,10 @@ class CameraRig {
 
     // --- fov --------------------------------------------------------------------
     const shotFov = this.shot && this.shot.fov ? this.shot.fov : this.fovBase;
-    const targetFov = lerp(this.fovBase, shotFov, b) + this.fovOffset;
+    // whoever sets fovOffset, the lens glides there: a scare may punch in fast, but it is never a cut
+    const df = this.fovOffset - this._fovOff;
+    this._fovOff += clamp(df * (1 - Math.exp(-13 * dt)), -95 * dt, 95 * dt);
+    const targetFov = lerp(this.fovBase, shotFov, b) + this._fovOff;
     if (Math.abs(cam.fov - targetFov) > 0.01) {
       cam.fov = targetFov;
       cam.updateProjectionMatrix();

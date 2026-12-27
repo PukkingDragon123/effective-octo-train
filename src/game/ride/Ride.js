@@ -23,6 +23,7 @@ const forkPoint = () => { const f = g.world?.fork; return f ? g.world.road.sampl
 import { setObjective, objectiveDone } from '../systems/Objectives.js';
 import { saveCheckpoint } from '../systems/Checkpoint.js';
 import { installTalk } from './Talk.js';
+import { installLife } from './Life.js';
 import { pickupLandmark } from './pickup.js';
 import * as THREE from 'three';
 import { g } from '../context.js';
@@ -41,6 +42,7 @@ import { dialogueBlock, resolveLines, checkCond } from '../data/logic.js';
 const lineSeconds = (l) => Math.max(1.8, 1.1 + (l.th || '').length * 0.065) + (l.pause ?? 0.35);
 const hasReply = (lines) => (lines || []).some((l) => l.choice);
 
+const HUSH = 3.5; // s of silence between two beats
 export class Ride {
   constructor(index, data) {
     this.index = index;
@@ -229,6 +231,7 @@ export class Ride {
     if (this.playing || !this.queue.length || !g.dialogue.idle) return;
     if (g.qte?.active && g.qte.active.kind !== 'still') return; // nobody chats through a struggle
     if (g.monster) return; // ...nor while one of the seven is at the car
+    if (g.dialogue.quietFor < HUSH && !this.queue[0].event && this.queue[0].kind !== 'block') return; // let the last word fall first
     const item = this.queue.shift();
     this.playing = item;
     this._silence = 0;
@@ -287,8 +290,8 @@ export class Ride {
         this._idleT = this._idleGap();
         const idle = dialogueBlock(this.data, 'idle', ctx);
         if (idle.length) {
-          const l = idle[this._idleIdx++ % idle.length];
-          this.queue.push({ kind: 'idle', lines: [l], startAt: 0, tries: 3 });
+          const l = idle[this._idleIdx++]; // each once: then they have run out of small talk
+          if (l) this.queue.push({ kind: 'idle', lines: [l], startAt: 0, tries: 3 });
         }
       }
     }
@@ -572,6 +575,10 @@ export class Ride {
       } catch (e) {
         console.warn('[ride] talk', e);
       }
+    }
+    if (!this.life) {
+      this.life = installLife(this); // how they take the drive, what they see, what they remember: Life.js
+      this._offs.push(() => this.life.dispose());
     }
     let folding = false;
     let approachFired = false;

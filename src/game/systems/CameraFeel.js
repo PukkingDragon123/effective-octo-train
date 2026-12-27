@@ -144,6 +144,14 @@ export class CameraFeel {
         this._yawRate = damp(this._yawRate, rate, 6, dt);
       }
       this._lastYaw = y;
+      // speed opens the lens; pulling away and braking are felt in it too, and in the neck
+      const v = kmh / 3.6;
+      this._acc = damp(this._acc || 0, clamp((v - (this._v ?? v)) / dt, -9, 5), 5, dt);
+      this._v = v;
+      const wide = clamp((kmh - 20) / 75, 0, 1);
+      fov += (wide * wide * (3 - 2 * wide) * (veh === g.bike ? 11 : 8) + this._acc * (this._acc > 0 ? 0.5 : 0.28)) * fp;
+      o.z -= clamp(-this._acc * 0.0045, -0.012, 0.03) * fp;
+      pitch -= clamp(-this._acc * 0.0024, -0.006, 0.02) * fp;
       // the head trails the turn (and the eyes look into it): small, never more than ~3°
       const lagT = clamp(-this._yawRate * 0.03 * (kmh > 8 ? 1 : kmh / 8), -0.035, 0.035);
       this._lag = damp(this._lag, lagT, 4, dt);
@@ -156,6 +164,8 @@ export class CameraFeel {
       roll += this._bikeRoll * fp;
       o.x += -this._lean * 0.35 * fp;
     } else {
+      this._v = undefined;
+      this._acc = 0;
       this._lastYaw = null;
       this._yawRate = damp(this._yawRate, 0, 4, dt);
       this._lag = damp(this._lag, 0, 4, dt);

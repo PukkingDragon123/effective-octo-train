@@ -89,6 +89,8 @@ const DEFS = {
   // leaf bits, vine stems, broom straw: plant-fibre scan (vertex colours carry the hue)
   flower: { map: 'stem_fibre', normalMap: 'stem_fibre_normal', eff: 1.0, roughness: 0.8, uv: 2.0, side: THREE.DoubleSide, translucency: 0.4, shadows: false },
   glass: { map: null, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, shadows: false, uvMode: 'keep', glass: true },
+  // น้ำแดง: clear red syrup water, seen through (the GLASS patch dims a colour by 0.22: tints go up to 4.5)
+  redwater: { map: null, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide, shadows: false, uvMode: 'keep', glass: true },
   glass_bottle: { map: null, roughness: 0.12, transparent: true, opacity: 0.62, uv: 1.0, shadows: false, glass: true },
   // cables, black plastic, dark insides: the rubber scan at full brightness (vertex colours make it dark)
   dark: { map: 'rubber_worn', normalMap: 'rubber_worn_normal', roughnessMap: 'rubber_worn_rough', rough: 0.9, eff: 1.0, uv: 3.0 },
@@ -100,7 +102,7 @@ const DEFS = {
 // a tin can no longer be seen, so the far level of a prop's clutter (lib/farmesh.js) multiplies it into the
 // vertex colours and draws all of them as one mesh.
 const FAR_TINT = {
-  ash: 0.34, ceramic: 1.0, dark: 1.0, galv: 0.4, bronze: [0.42, 0.34, 0.22], plastic: 0.5, rubber: 0.6, paper: 0.6, flower: 1.0, glass_bottle: 0.7, glaze: 1.0, inox: 0.5, liquid: 1.0, lacquer: [0.30, 0.05, 0.035],
+  ash: 0.34, ceramic: 1.0, dark: 1.0, galv: 0.4, bronze: [0.42, 0.34, 0.22], plastic: 0.5, rubber: 0.6, paper: 0.6, flower: 1.0, glass_bottle: 0.7, glaze: 1.0, inox: 0.5, liquid: 1.0, redwater: 0.2, lacquer: [0.30, 0.05, 0.035],
 };
 /** Allow a material to be flattened into the shared far material; tint = its mean colour (linear). */
 export function farTint(m, tint) {
@@ -167,6 +169,8 @@ export function mat(key) {
   if (d.normalMap) o.normalMap = safeTex(d.normalMap, d.hi);
   if (d.roughnessMap) o.roughnessMap = safeTex(d.roughnessMap, d.hi);
   m = paintedMaterial(o);
+  // three.js draws a two-sided clear thing twice and rebuilds its material each time: once is enough for glass
+  if (d.glass) m.forceSinglePass = true;
   if (d.eff !== undefined && DETAIL_MEAN[d.map]) m.color.setScalar(d.eff / DETAIL_MEAN[d.map]);
   m.userData.uvScale = d.uv ?? 1;
   m.userData.uvMode = d.uvMode ?? 'box';

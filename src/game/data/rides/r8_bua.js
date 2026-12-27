@@ -206,7 +206,7 @@ export const RIDE_BUA = {
       P('ยายขายมาลัยมาห้าสิบปีแล้วนะ', "I've sold garlands for fifty years."),
       P('มะลิปีนี้ดอกเล็ก ฝนน้อย', "Jasmine's small this year. Not enough rain."),
       P('ลูกกินข้าวมาหรือยัง', 'Have you eaten yet, love?'),
-      P('หลานยายมันขายมาลัยทางโทรศัพท์ ยายงงไปหมด', 'My granddaughter sells garlands on her phone now. Baffles me.', { emotion: 'smile' }),
+      P('หลานยายมันบอก สมัยนี้เขาใช้มาลัยพลาสติก ไม่เหี่ยวด้วย… ยายงงไปหมด', 'My granddaughter says people buy plastic garlands now. They never wilt. Baffles me.', { emotion: 'smile' }),
     ],
     onLookBack: [P('หันมาทำไมลูก ยายยังอยู่ ไม่หายไปไหนหรอก', "Why turn round, love? Grandma's still here.", { emotion: 'smile' })],
     onFaceGaze: [P('มองหน้ายายทำไม ยายแก่แล้ว ไม่สวยแล้ว', "Why look at me? Grandma's old, not pretty any more.", { emotion: 'smile', action: 'laugh' })],

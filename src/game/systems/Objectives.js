@@ -53,20 +53,53 @@ export function setObjectiveTarget(t, opts = {}) {
   target = t || null;
   minDist = opts.minDist ?? 2.5;
 }
+/** A lesson borrows the marker for the thing it is about (Lessons.js); null gives it back. */
+let lesson = null;
+export function setLessonTarget(t) {
+  lesson = t || null;
+  // (the marker is hidden while there is no objective: a lesson can come between two of them)
+  if (lesson) objective.cur ||= '·';
+  else if (objective.cur === '·') objective.cur = null;
+}
 const _p = new THREE.Vector3(), _c = new THREE.Vector3();
 let installed = false;
+// the marker is only told when something about it changed (no DOM work on a still picture)
+const M = { x: 0, y: 0, dist: 0, off: false, angle: 0 };
+let shown = false;
+function hide() {
+  if (!shown) return;
+  shown = false;
+  objective.marker(null);
+}
+function place(x, y, dist, off, angle) {
+  x = Math.round(x);
+  y = Math.round(y);
+  dist = Math.round(dist * (dist < 1 ? 0 : 1));
+  if (shown && x === M.x && y === M.y && dist === M.dist && off === M.off && Math.abs(angle - M.angle) < 0.02 && ++still < 30) return;
+  still = 0;
+  M.x = x;
+  M.y = y;
+  M.dist = dist;
+  M.off = off;
+  M.angle = angle;
+  shown = true;
+  objective.marker(M);
+}
+let still = 0;
 function update() {
-  if (!target || !g.engine?.camera) return objective.marker(null);
+  const tgt = lesson || target;
+  if (!tgt || !g.engine?.camera) return hide();
   try {
     const cam = g.engine.camera;
-    if (typeof target === 'function') {
-      const v = target();
-      if (!v) return objective.marker(null);
-      _p.copy(v);
-    } else if (target.isVector3) _p.copy(target);
-    else target.getWorldPosition(_p);
+    if (typeof tgt === 'function') {
+      const v = tgt();
+      if (!v) return hide();
+      if (v.isObject3D) v.getWorldPosition(_p);
+      else _p.copy(v);
+    } else if (tgt.isVector3) _p.copy(tgt);
+    else tgt.getWorldPosition(_p);
     const dist = cam.position.distanceTo(_p);
-    if (dist < minDist || (g.cameraRig?.cineBlend ?? 0) > 0.5) return objective.marker(null);
+    if ((!lesson && dist < minDist) || (g.cameraRig?.cineBlend ?? 0) > 0.5) return hide();
     _c.copy(_p).project(cam);
     const W = window.innerWidth, H = window.innerHeight;
     const behind = _c.z > 1;
@@ -75,15 +108,13 @@ function update() {
       x = -x;
       y = -y;
     }
-    const on = !behind && Math.abs(x) < 0.92 && Math.abs(y) < 0.86;
-    if (on) return objective.marker({ x: (x * 0.5 + 0.5) * W, y: (-y * 0.5 + 0.5) * H - 18, dist, off: false });
+    if (!behind && Math.abs(x) < 0.92 && Math.abs(y) < 0.86) return place((x * 0.5 + 0.5) * W, (-y * 0.5 + 0.5) * H - 18, dist, false, 0);
     // off screen: an arrow on the edge, pointing at it
     const ang = Math.atan2(-y, x);
     const k = 1 / Math.max(Math.abs(Math.cos(ang)) / 0.88, Math.abs(Math.sin(ang)) / 0.8);
-    const ex = Math.cos(ang) * k, ey = Math.sin(ang) * k;
-    objective.marker({ x: (ex * 0.5 + 0.5) * W, y: (ey * 0.5 + 0.5) * H, dist, off: true, angle: ang + Math.PI / 2 });
+    place((Math.cos(ang) * k * 0.5 + 0.5) * W, (Math.sin(ang) * k * 0.5 + 0.5) * H, dist, true, ang + Math.PI / 2);
   } catch (e) {
-    objective.marker(null);
+    hide();
   }
 }
 function install() {

@@ -328,9 +328,10 @@ export function assetShelves(id) {
  * world.build(); factories built before it resolves use their procedural fallbacks.
  * opts {ids = all, base = 'assets/props/', onProgress(fraction)} -> Promise<{loaded, failed}>
  */
-// Models only needed further along the ride (the congee shop, roadside crates): fetched after the
-// boot set, while the menu is up; the world's background build waits for them (propAssetsLateReady).
-const LATE = new Set(['pot_enamel_01', 'wicker_basket_01', 'wicker_basket_02', 'wooden_cutting_board', 'food_lime_01', 'ceramic_pot', 'wooden_crate_02', 'plastic_crate_03', 'carved_wooden_elephant']);
+// Only what stands along the road of the menu's live drive (the fork and its shrine) is worth waiting for before the menu.
+// Everything else (garage, tools, food, the congee shop) comes in while the menu is up; the world's background build waits
+// for it (propAssetsLateReady).
+const EARLY = new Set(['statue_lady', 'statue_kneel', 'food_lychee_01', 'carved_wooden_elephant', 'zebra_statue', 'zebra_statue_lo', 'ceramic_vase_01', 'ceramic_vase_03', 'food_pears_asian_01', 'brass_pot_01', 'brass_vase_01', 'wooden_broom', 'planter_pot_clay', 'wooden_crate_02', 'old_tyre']);
 let lateLoading = null;
 
 function loadIds(ids, base, onProgress) {
@@ -361,12 +362,13 @@ export function loadPropAssets(opts = {}) {
     return loading;
   }
   const all = Object.keys(PROP_ASSETS);
-  const early = all.filter((id) => !LATE.has(id));
-  const late = all.filter((id) => LATE.has(id));
-  // the modelled buildings (+ their furniture) come with the boot set
-  const built = loadBuildings((id, scene, mats) => prepare(id, { scene, mats }), base + 'buildings/').catch((e) => console.warn('[props] buildings failed', e?.message || e));
+  const early = all.filter((id) => EARLY.has(id));
+  const late = all.filter((id) => !EARLY.has(id));
+  // the modelled buildings come with the boot set, their furniture and tools later
+  let furniture = null;
+  const built = loadBuildings((id, scene, mats) => prepare(id, { scene, mats }), base + 'buildings/', (p) => (furniture = p)).catch((e) => console.warn('[props] buildings failed', e?.message || e));
   loading = Promise.all([loadIds(early, base, opts.onProgress), built]).then(() => propAssetsStatus());
-  lateLoading = loading.then(() => loadIds(late, base)).then(() => propAssetsStatus());
+  lateLoading = loading.then(() => Promise.all([loadIds(late, base), furniture?.()])).then(() => propAssetsStatus());
   return loading;
 }
 

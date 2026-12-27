@@ -12,7 +12,6 @@ import { createGiantHand } from '../../creatures/index.js';
 import { roadAhead } from '../encounters/stage.js';
 import { fogFade, placeTaxi } from '../ride/fx.js';
 
-const _v = new THREE.Vector3();
 
 export async function giantHandBrake(ride) {
   const t = g.taxi;
@@ -44,8 +43,6 @@ export async function giantHandBrake(ride) {
   g.cameraRig.shake(0.35);
   g.sky?.setFogBoost?.(2.4, 1.2);
   hand?.rise(1.2)?.catch?.(() => {});
-  // the eyes go to it (the player can still look away)
-  g.cameraRig.setFocus(at.clone().add(_v.set(0, 3.2, 0)), 0.45);
   await wait(0.3);
   // hold the brake: the car is helped to stop short of the hand (the QTE is the reaction, not physics)
   let held = false;
@@ -71,7 +68,6 @@ export async function giantHandBrake(ride) {
     },
     fail: () => t.root.position.distanceTo(at) < 5.2,
   });
-  g.cameraRig.setFocus(null);
   if (!alive()) {
     assist();
     rumble?.stop?.(0.5);

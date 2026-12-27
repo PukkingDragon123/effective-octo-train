@@ -8,6 +8,8 @@
 // (ARKit face units, face-detail axes, the ghost "uncanny"), and proxies (eyes, brows, lashes,
 // teeth, tongue, hair styles, LOD bodies, clothing shells) bound to base vertices so they refit to
 // any blended body (see mhperson.js).
+import { unpack } from '../../core/packed.js';
+import { laterFile } from '../../render/laterFiles.js';
 import * as THREE from 'three';
 import { streamingOn, streamTexture } from '../../render/textureStream.js';
 
@@ -90,9 +92,7 @@ function loadTex(file, srgb = true, dir = 'assets/characters/mh/tex/', repeat = 
   if (texCache.has(url)) return texCache.get(url);
   const p = !BITMAP_OK
     ? loadTexImg(url, srgb, file, repeat)
-    : fetch(url)
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((blob) => (streamingOn ? blob : decodeFlipped(blob)))
+    : (streamingOn ? Promise.resolve(laterFile(url)) : fetch(url).then((r) => (r.ok ? r.blob() : null)).then(decodeFlipped))
         .then((img) => {
           if (!img) throw new Error('missing');
           const t = new THREE.Texture(streamingOn ? null : img);
@@ -120,7 +120,7 @@ export function loadMHPack() {
       ]);
       if (!mr.ok || !br.ok || !tr.ok) throw new Error('character pack missing (HTTP ' + [mr.status, br.status, tr.status].join('/') + ')');
       MH.meta = await mr.json();
-      MH.buf = await br.arrayBuffer();
+      MH.buf = await unpack(await br.arrayBuffer());
       const man = await tr.json();
       const tex = { skins: {}, hair: null, head: null, parts: null, eye: null, rects: man.parts || {}, skinAvg: man.skinAvgLinear || {} };
       const jobs = [];

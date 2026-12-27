@@ -15,6 +15,7 @@ import { LAYERS } from '../../core/layers.js';
 import { resolveLines } from '../data/logic.js';
 import { setObjective, setObjectiveTarget } from '../systems/Objectives.js';
 import { objectiveDone } from '../systems/Objectives.js';
+import { restStop } from '../systems/RestStop.js';
 import { saveCheckpoint } from '../systems/Checkpoint.js';
 import { pickupLandmark } from '../ride/pickup.js';
 import { g } from '../context.js';
@@ -194,6 +195,18 @@ export const ShiftState = {
       }
       if (res !== 'next') return;
       objectiveDone();
+      this._retire(ride);
+      bus.emit('ride:dropped', { index: i, id: data.id, human: data.identity === 'human' });
+      // rest at the congee shop, or on (RestStop.js: the first time he is led there)
+      const after = PASSENGERS[i + 1];
+      if (after) {
+        try {
+          await restStop({ next: INTERLUDES[data.id] ? 'garage' : after.pickupAt || after.pickup, alive });
+        } catch (e) {
+          console.error('[shift] rest stop', e);
+        }
+        if (!alive()) return;
+      }
       // a garage interlude after some rides: back to the KM 9 garage, Ah Kong at the window
       if (INTERLUDES[data.id] && PASSENGERS[i + 1]) {
         await wait(2.5);
@@ -202,7 +215,6 @@ export const ShiftState = {
         if (!alive()) return;
       }
       bus.emit('ride:delivered', { index: i, id: data.id, side });
-      this._retire(ride);
       // the next hour: chapter card, autosave
       const next = PASSENGERS[i + 1];
       if (!next) return;

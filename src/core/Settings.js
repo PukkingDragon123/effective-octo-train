@@ -7,7 +7,7 @@ const KEY = 'dlbih.settings.v1';
 // real pooled lamp lights low 2 / medium 3 / high 4 / ultra 6 (hard cap 8); sun shadow map
 // 1024 (medium) .. 2048 (never larger). Native resolution by default (resolutionScale 1.0 on
 // medium and up, pixel ratio = devicePixelRatio up to 2). Dynamic resolution (down to 0.7
-// while frames are over 16.7 ms) is OFF unless `dynamicResolution` is true. On the first run
+// while frames are over 16.7 ms) is on unless `dynamicResolution` is false. On the first run
 // the menu samples ~2 s of frame times and steps the preset down if slow, never below medium
 // unless it runs under 25 fps and never lowering resolutionScale (`autoQuality` records it).
 export const GRAPHICS_PRESETS = {
@@ -37,8 +37,8 @@ export const DEFAULT_SETTINGS = {
   // graphics
   graphicsPreset: 'medium',
   ...GRAPHICS_PRESETS.medium,
-  dynamicResolution: false, // true: lower the internal render size (to 0.7) while frames are over budget
-  settingsRev: 5,
+  dynamicResolution: true, // lower the internal render size (to 0.7) only while frames are over budget: smooth comes first
+  settingsRev: 6,
   sharpen: 0.65, // contrast-adaptive sharpening after the painterly pass (0..1)
   filmGrain: 0,
   chromaticAberration: 0,
@@ -88,12 +88,21 @@ class Settings {
    */
   _migrate() {
     const v = this.values;
-    if ((v.settingsRev ?? 0) >= 5) return;
+    if ((v.settingsRev ?? 0) >= 6) return;
+    // rev 6 (owner: "game is anything but smooth"): the render size follows the frame time, and the quality test runs again
+    v.dynamicResolution = true;
+    delete v.autoQuality;
+    if (v.settingsRev === 5) {
+      v.settingsRev = 6;
+      this.save();
+      return;
+    }
     if ((v.settingsRev ?? 0) < 4) this._migrateOld(v);
     // rev 5 (owner): motion blur is part of the look again (only real movement, cabin stays sharp); crisper picture
     v.motionBlur = v.graphicsPreset !== 'low';
     if ((v.sharpen ?? 0.5) === 0.5) v.sharpen = 0.65;
-    v.settingsRev = 5;
+    v.dynamicResolution = true;
+    v.settingsRev = 6;
     this.save();
   }
   _migrateOld(v) {

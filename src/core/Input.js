@@ -69,6 +69,7 @@ class Input {
   constructor() {
     this.keys = new Set(); // codes currently held
     this.prevActions = new Set();
+    this._consumed = new Set();
     this.actions = new Set();
     this.axis = { steer: 0, throttle: 0, brake: 0, moveX: 0, moveY: 0, lean: 0 };
     this.look = { dx: 0, dy: 0 };
@@ -201,6 +202,12 @@ class Input {
       }
     }
 
+    // a swallowed key that is still held down is not a new press
+    for (const a of this._consumed) {
+      if (this.actions.has(a)) this.prevActions.add(a);
+      else this._consumed.delete(a);
+    }
+
     // analog axes
     const va = this.virtualAxis;
     padSteer = clamp(padSteer + va.steer, -1, 1);
@@ -257,8 +264,9 @@ class Input {
   released(action) {
     return !this.actions.has(action) && this.prevActions.has(action);
   }
-  /** Swallow an action for the rest of this frame (e.g. a UI click shouldn't also interact). */
+  /** Swallow a press (e.g. a UI click shouldn't also interact): it counts again only after the key was let go. */
   consume(action) {
+    if (this.actions.has(action)) this._consumed.add(action);
     this.actions.delete(action);
     this.prevActions.add(action);
   }

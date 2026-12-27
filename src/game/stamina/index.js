@@ -1,8 +1,11 @@
-// Tiredness (installs itself on the first game state). No bar, no number: his eyes tell it.
-//   g.stamina.value 1..0 (kept for the night in g.save.flags['night.stamina']), .stage 0..4
+// Tiredness (installs itself on the first game state). One slim bar (ui/Energy.js), and his eyes tell the rest.
+//   g.stamina.value 0..max (kept for the night in g.save.flags['night.stamina']), .stage 0..4
+//   g.stamina.max 1..0.45 ('night.staminaMax'): what he can hold at all. It shrinks with every minute at the wheel; crisps,
+//   water and coffee only fill what is left of it, a bowl of congee gives a part of it back, rest() on top of it all of it.
 //   stages: 1 yawns · 2 heavy lids, slow blinks · 3 the head drops, two of everything, the car wanders · 4 blackout
 //   Falls with the time at the wheel, faster in the dark, after scares and on later nights; slower while he talks,
-//   with the radio on or a window open. Congee helps most, coffee fast but not for long, water a little.
+//   with the radio on or a window open. Congee helps most, coffee fast but not for long, water a little; the crisps in
+//   the cab (snacks.js) always help a bit, so no money is ever a way to be stuck. nap(): a rest at Auntie Lek's table.
 //   A nod can be fought: slap his face (interact), wind the window down, turn the radio on.
 // Fair: ride 1 never goes past stage 2; a blackout only after every stage has been seen for a while; it never kills
 // before night 3 (then only by leaving the road at speed, through the usual checkpoint).
@@ -15,11 +18,19 @@ import { clamp, damp, smoothstep } from '../../core/math.js';
 import { createHumanoid } from '../../characters/index.js';
 import { protectedPhase } from '../systems/Fairness.js';
 import { eyelids } from '../../ui/Eyelids.js';
+import { energy } from '../../ui/Energy.js';
 import { teleportAlong } from '../ride/fx.js';
 
 const AT = [0.62, 0.4, 0.2, 0]; // where stage 1, 2, 3 and the blackout begin
 const NIGHT = 60 * 14; // seconds at the wheel from fresh to asleep, night 1
+const MAX_MIN = 0.45, SHRINK = 0.5; // the most he loses of the bar itself, and how fast next to the filling
 const think = (th, en) => g.dialogue?.enqueue?.([{ who: 'player', th, en, tone: 'thought' }]);
+// said when a stage begins, another set each night
+const TIRED = {
+  1: [['หาว… เริ่มง่วงแล้วสิ', "*yawn*... I'm getting sleepy."], ['ปากอ้าไม่หยุดเลย', "I can't stop yawning."], ['คืนนี้ง่วงเร็วกว่าเมื่อวานอีก', "Sleepier than last night, and earlier."]],
+  2: [['ตาจะปิดอยู่แล้ว กินอะไรหน่อยดีกว่า', "I can hardly keep my eyes open. I'd better eat something."], ['เส้นถนนมันเริ่มซ้อนกันแล้ว', 'The road lines are starting to double.'], ['ถ้าพ่อเห็นสภาพนี้ โดนดึงกุญแจแน่', "If Dad saw me like this he'd take the keys away."]],
+  3: [['ไม่ได้… หลับไม่ได้ จอดก่อน', "No... I can't fall asleep. Pull over."], ['อีกนิดเดียวก็หลับแล้ว ต้องจอด', "Any moment now I'll be gone. I have to stop."], ['ต้น ตื่น… ตื่นสิ', 'Ton, wake up... wake up.']],
+};
 const sfx = (id, o) => g.audio?.play?.(id, o);
 
 class Stamina {
@@ -39,15 +50,55 @@ class Stamina {
       if (e?.source === 'auto') return;
       if ((e?.control === 'window' && (e.value?.open ?? e.value) > 0.3) || (e?.control === 'radio' && e.value)) this.fight('air', 0.03);
     });
-    bus.on('congee:bite', ({ amount }) => this.feed(amount * 0.62));
-    bus.on('congee:sip', ({ kind, amount }) => (kind === 'coffee' ? this.coffee(amount) : this.feed(amount * 0.08)));
+    bus.on('congee:bite', ({ amount }) => { this.max += amount * 0.35; this.bowl = (this.bowl || 0) + amount; this.feed(amount * 0.62); });
+    bus.on('congee:sip', ({ kind, amount }) => (kind === 'coffee' ? this.coffee(amount) : this.feed(amount * 0.14)));
+    bus.on('chips:bite', () => { if (g.fsm?.is('shift')) this.feed(0.06); });
     bus.on('game:state', () => this.reset());
   }
   get flags() { return (g.save.flags ||= {}); }
   get value() { return this.flags['night.stamina'] ?? 1; }
-  set value(v) { this.flags['night.stamina'] = clamp(v); }
+  set value(v) { this.flags['night.stamina'] = clamp(v, 0, this.max); }
+  get max() { return this.flags['night.staminaMax'] ?? 1; }
+  set max(v) {
+    this.flags['night.staminaMax'] = v = clamp(v, MAX_MIN, 1);
+    if (this.value > v) this.value = v;
+  }
+  get low() { return this.value < AT[1]; }
 
-  feed(k) { this.value += k; this.calm = 8; }
+  feed(k) { this.value += k; this.ateT = 9; }
+  /** Eyes shut for a while in a chair: with a bowl in him he is as good as new, without one it helps a part of the way. */
+  rest() {
+    this.max = (this.bowl || 0) > 0.4 ? 1 : this.max + 0.25;
+    this.value = this.max;
+    this.bowl = 0;
+    this.crashT = 0;
+    this.act = null;
+    this.nods = 0;
+    this.seen.fill(0);
+    for (const k of ['night.tired.1', 'night.tired.2', 'night.tired.3']) delete this.flags[k];
+    this.ateT = 6;
+  }
+  _run(d, fn) { return new Promise((res) => { let k = 0; const off = g.engine.onUpdate((dt) => { k += dt; fn(Math.min(1, k / d), dt); if (k >= d) { off(); res(); } }, 9); }); }
+  _mix(k) { g.audio?.setBusVolume?.('master', 1 - 0.88 * k); g.audio?.setMuffle?.(k > 0 ? Math.max(0.6, k) : 0); }
+  _lids(a) { this.lid = a; eyelids.close = a; }
+  /** Head on his arms, eyes shut, `dark()` happens meanwhile (the clock, somebody at the counter); then rest(). */
+  async nap(dark) {
+    if (this.out) return;
+    this.out = true;
+    this.act = null;
+    this._wander = 0;
+    const l0 = this.lid;
+    try {
+      await this._run(2.4, (k, dt) => { this._lids(l0 + (1.02 - l0) * smoothstep(0, 1, k) * (1 - 0.14 * Math.sin(k * 9) * (1 - k))); this._head(0.3 * k, dt); this._mix(smoothstep(0.1, 1, k)); });
+      await dark?.();
+      this.rest();
+      await this._run(2.6, (k, dt) => { this._lids(1 - smoothstep(0.25, 1, k)); this._head(0, dt); this._mix(1 - smoothstep(0, 0.8, k)); });
+    } finally {
+      this._mix(0);
+      eyelids.double = 0;
+      this.out = false;
+    }
+  }
   /** Works at once, half of it is gone some minutes later. */
   coffee(k) { this.value += k * 0.42; this.crash = (this.crash || 0) + k * 0.24; this.crashT = 210; }
   scare() { this.rush = 45; this.after = (this.after || 0) + 0.05; if (this.act?.kind === 'nod') this.act.done = true; }
@@ -64,12 +115,21 @@ class Stamina {
   update(dt) {
     if (!(dt > 0) || g.engine.paused) return;
     const drive = this.driving, shift = g.fsm?.is('shift');
+    this._bar(dt, drive, shift);
     if (!shift || g.isDying?.()) { this._eyes(dt, 0, 0); return; }
     if (drive && !this.out) this._tire(dt);
     if (this.crashT > 0) { const d = Math.min(dt, this.crashT); this.value -= (this.crash * d) / this.crashT; this.crash -= (this.crash * d) / this.crashT; this.crashT -= d; }
     this._stage(dt, drive);
     if (this.out) return; // the blackout runs its own eyes
     this._acts(dt, drive);
+  }
+
+  /** The bar: at the wheel on the move, while he eats, or when there is little left. Otherwise nothing on the screen. */
+  _bar(dt, drive, shift) {
+    this.ateT = Math.max(0, (this.ateT || 0) - dt);
+    this.moveT = drive && Math.abs(g.taxi.speedKmh) > 4 ? 5 : Math.max(0, (this.moveT || 0) - dt);
+    const on = shift && !g.isDying?.() && !this.out && (g.cameraRig.cineBlend || 0) < 0.5 && (this.moveT > 0 || this.ateT > 0 || this.low);
+    energy.set(this.value, this.max, on, this.low);
   }
 
   _tire(dt) {
@@ -81,6 +141,7 @@ class Stamina {
     if (g.dialogue?.busy) k *= 0.45;
     if (s.radioOn) k *= 0.68;
     if (Math.max(s.windows?.fr ?? 0, s.windows?.fl ?? 0) > 0.25) k *= 0.8;
+    this.max = Math.max(protectedPhase() ? 0.82 : MAX_MIN, this.max - (k * SHRINK) * dt); // the bar itself gets shorter
     if (this.rush > 0) { // fright keeps him awake, then costs him
       this.rush -= dt;
       k = 0;
@@ -102,9 +163,9 @@ class Stamina {
         const k = 'night.tired.' + st;
         if (!this.flags[k]) {
           this.flags[k] = true;
-          if (st === 1) think('หาว… เริ่มง่วงแล้วสิ', "*yawn*... I'm getting sleepy.");
-          if (st === 2) think('ตาจะปิดอยู่แล้ว แวะร้านโจ๊กป้าเล็กหน่อยดีกว่า', "I can hardly keep my eyes open. I'd better stop at Auntie Lek's.");
-          if (st === 3) think('ไม่ได้… หลับไม่ได้', "No... I can't fall asleep.");
+          const T = TIRED[st];
+          if (T) think(...T[(g.save.loops || 0) % T.length]);
+          bus.emit('stamina:stage', { stage: st });
         }
         this.next = Math.min(this.next, 2.5);
       }
@@ -180,7 +241,7 @@ class Stamina {
   _slap() {
     g.player?.reach?.(this._faceTarget(-0.15, -0.1, -0.13), { hand: 'L', duration: 0.16, hold: 0.06 });
     setTimeout(() => { sfx('footstep_wood', { volume: 0.7, rate: 1.9 }); g.cameraRig.shake?.(0.35, 0.22); }, 170);
-    this.fight('slap' + (this.nods % 2), 0.02);
+    this.fight('slap' + (this.nods % 2), 0.035);
   }
 
   // ------------------------------------------------------------------ blackout
@@ -194,9 +255,7 @@ class Stamina {
     this._wander = 0;
     bus.emit('stamina:blackout', {});
     const t = g.taxi, empty = !g.ride || g.ride.phase === 'approach', moving = Math.abs(t.speedKmh) > 22, park = !moving || (empty && Math.random() < 0.55);
-    const run = (d, fn) => new Promise((res) => { let k = 0; const off = g.engine.onUpdate((dt) => { k += dt; fn(Math.min(1, k / d), dt); if (k >= d) { off(); res(); } }, 9); });
-    const mix = (k) => { g.audio?.setBusVolume?.('master', 1 - 0.88 * k); g.audio?.setMuffle?.(Math.max(0.6, k)); };
-    const lids = (a) => { this.lid = a; eyelids.close = a; };
+    const run = (d, fn) => this._run(d, fn), mix = (k) => this._mix(k), lids = (a) => this._lids(a);
     try {
       // the lids win: twice they come up again, then not any more
       const l0 = this.lid;
@@ -289,7 +348,7 @@ class Stamina {
     this.act = null;
     this._wander = 0;
     const f = this.flags;
-    if (f['night.stamina'] === undefined) { this.seen = [0, 0, 0, 0, 0]; this.nods = 0; }
+    if (f['night.stamina'] === undefined) { this.seen.fill(0); this.nods = 0; this.bowl = 0; }
     this._guest?.dispose();
     this._guest = null;
   }

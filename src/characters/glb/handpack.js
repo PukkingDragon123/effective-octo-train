@@ -7,6 +7,7 @@
 //   public/assets/characters/hands/skin_detail.webp tileable skin micro-relief: normal (rg) + cavity (b)
 // Independent of the MakeHuman pack, so the loading screen can use a hand before the cast is loaded.
 import * as THREE from 'three';
+import { unpack } from '../../core/packed.js';
 
 export const HANDS = { ready: false, meta: null, d: null, tex: null };
 /** linear colour of the back of the scanned hand: the colour map is used as a ratio to it */
@@ -39,7 +40,7 @@ export function loadHandPack() {
         loadTex('hand_col.webp', true, false), loadTex('hand_nrm.webp', false, false), loadTex('skin_detail.webp', false, true),
       ]);
       if (!res.ok || !col || !nrm || !det) throw new Error('missing files');
-      const buf = await res.arrayBuffer();
+      const buf = await unpack(await res.arrayBuffer());
       const head = new Uint32Array(buf, 0, 2);
       if (head[0] !== 0x444e4148) throw new Error('bad header');
       const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, head[1])));

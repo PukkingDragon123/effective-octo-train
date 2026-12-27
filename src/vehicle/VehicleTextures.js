@@ -1212,61 +1212,13 @@ export function woodGrainTex() {
   });
 }
 
-/** Simple tileable grime/dirt alpha (for glass dirt & smudges). Single channel in R. */
+/** What sits on old glass, from real scans: R dust, G finger smears, B dried splashes (tiles). */
 export function glassDirtTex() {
   return cached('glassDirt', () => {
-    const S = 256;
-    const c = makeCanvas(S, S);
-    const g = c.getContext('2d');
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, S, S);
-    const rng = makeRng(404);
-    const n = noiseCanvas(64, 64, { scale: 4, oct: 4, seed: 21, contrast: 1.5, bias: -0.15 });
-    g.globalAlpha = 0.6;
-    g.drawImage(n, 0, 0, S, S);
-    g.globalAlpha = 1;
-    // specks
-    for (let i = 0; i < 400; i++) {
-      g.fillStyle = `rgba(255,255,255,${rng.range(0.1, 0.6)})`;
-      g.beginPath();
-      g.arc(rng() * S, rng() * S, rng.range(0.4, 1.6), 0, Math.PI * 2);
-      g.fill();
-    }
-    // smudge arcs (old wiping marks)
-    g.lineCap = 'round';
-    for (let i = 0; i < 18; i++) {
-      g.strokeStyle = `rgba(255,255,255,${rng.range(0.05, 0.15)})`;
-      g.lineWidth = rng.range(4, 14);
-      g.beginPath();
-      const cx = rng() * S, cy = rng() * S, r = rng.range(20, 80);
-      g.arc(cx, cy, r, rng() * 6, rng() * 6 + rng.range(0.5, 1.6));
-      g.stroke();
-    }
-    return toTexture(c, { srgb: false, wrap: THREE.RepeatWrapping });
-  });
-}
-
-/** Mirror smudge mask (R) for mirrors. */
-export function mirrorDirtTex() {
-  return cached('mirrorDirt', () => {
-    const S = 128;
-    const c = makeCanvas(S, S);
-    const g = c.getContext('2d');
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, S, S);
-    const rng = makeRng(808);
-    for (let i = 0; i < 50; i++) {
-      g.fillStyle = `rgba(255,255,255,${rng.range(0.05, 0.3)})`;
-      g.beginPath();
-      g.arc(rng() * S, rng() * S, rng.range(0.5, 4), 0, Math.PI * 2);
-      g.fill();
-    }
-    const grd = g.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S * 0.75);
-    grd.addColorStop(0, 'rgba(255,255,255,0)');
-    grd.addColorStop(1, 'rgba(255,255,255,0.5)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, S, S);
-    return toTexture(c, { srgb: false });
+    const t = new THREE.TextureLoader().load(new URL('assets/textures/vehicle/glass_film.webp', document.baseURI).href);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    return t;
   });
 }
 

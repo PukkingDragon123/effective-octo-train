@@ -10,7 +10,7 @@ import { g } from '../context.js';
 import { wait } from '../util.js';
 import { easeInOut } from '../../core/math.js';
 import { lm, wpos, yawTo, ground, runLines, resolve } from './common.js';
-import { KONG_IDLE, KONG_SCOLD, KONG_ASK } from '../data/kongTalk.js';
+import { KONG_IDLE, KONG_SCOLD, KONG_ASK, KONG_NIGHT } from '../data/kongTalk.js';
 import { C, O, SIL } from '../data/lines.js';
 
 const SPEED = 1.3; // m/s: brisk for his age
@@ -180,11 +180,13 @@ export function kongAsk(nextLines, opts = {}) {
   if (g.dialogue?.busy) return Promise.resolve();
   const A = KONG_ASK.options;
   const opt = [O('next', A.next.th, A.next.en), O('whyPray', A.whyPray.th, A.whyPray.en)];
+  const f = (g.save.flags ||= {}), doing = !f['night.kongDoing'];
   if (opts.where) opt.push(O('where', A.where.th, A.where.en));
+  else if (doing) opt.push(O('doing', A.doing.th, A.doing.en));
   opt.push(SIL());
-  const next = nextLines?.length ? nextLines : KONG_ASK.nothingLeft;
-  const line = C(opt, { id: 'askKong', timeout: 8, branches: { next: [{ who: 'player', th: A.next.th, en: A.next.en }, ...next], whyPray: [{ who: 'player', th: A.whyPray.th, en: A.whyPray.en }, ...KONG_ASK.whyPray], where: [{ who: 'player', th: A.where.th, en: A.where.en }, ...KONG_ASK.where], silent: [] } });
-  return runLines(resolve([line]));
+  const next = (nextLines?.length ? nextLines : KONG_ASK.nothingLeft).map((l) => ({ ...l, again: true })); // he asked: he is told, every time
+  const line = C(opt, { id: 'askKong', timeout: 8, branches: { next: [{ who: 'player', th: A.next.th, en: A.next.en }, ...next], whyPray: [{ who: 'player', th: A.whyPray.th, en: A.whyPray.en }, ...KONG_ASK.whyPray], where: [{ who: 'player', th: A.where.th, en: A.where.en }, ...KONG_ASK.where], doing: [{ who: 'player', th: A.doing.th, en: A.doing.en }, ...KONG_NIGHT[(g.save.loops || 0) % KONG_NIGHT.length]], silent: [] } });
+  return runLines(resolve([line]), { onChoice: (id, key) => { if (key === 'doing') f['night.kongDoing'] = true; } });
 }
 
 /** Scold, level 1..3 (data/kongTalk.js KONG_SCOLD[ctx]). */
@@ -193,15 +195,20 @@ export function scold(ctx, level) {
   return kongSay(set[Math.max(0, Math.min(2, level - 1))], { queue: level >= 2 });
 }
 
-/** Idle chatter while he waits or watches (one line every 30–50 s, between other talk). */
+/** While he waits or watches: a cigarette, a look round; now and then a word (another one first every night, none twice). */
 export function kongIdle(stage, enabled) {
-  let next = 16 + Math.random() * 10;
-  let i = Math.floor(Math.random() * KONG_IDLE.length);
+  let next = 22 + Math.random() * 12, act = 9, n = 0;
+  let i = (g.save?.loops || 0) * 3;
+  const from = i;
   stage.update((dt) => {
     if (!enabled() || g.dialogue?.busy || !kong()?.root?.visible || g.actions?.inTaxi) return;
+    if ((act -= dt) < 0) {
+      act = 20 + Math.random() * 16;
+      if (!kong().walk) kong().play?.(n++ % 2 ? 'lookAround' : 'smoke')?.catch?.(() => {});
+    }
     next -= dt;
-    if (next > 0) return;
-    next = 30 + Math.random() * 20;
+    if (next > 0 || g.dialogue.quietFor < 8 || i - from >= KONG_IDLE.length) return;
+    next = 60 + Math.random() * 35;
     kongSay([KONG_IDLE[i++ % KONG_IDLE.length]]);
   }, 31);
 }

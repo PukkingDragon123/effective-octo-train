@@ -82,7 +82,7 @@ export const INTRO_GARAGE = [
   K('กุญแจ เอาไป', 'Keys. Take them.', { action: 'giveItem', set: { hasKeys: true } }),
   K('แล้วก็นี่... กฎ', 'And this... the rules.', { action: 'giveItem', set: { hasPaper: true } }),
   K('อ่านให้จำ อย่าทำหาย', "Learn them. Don't lose it."),
-  K('ด้านหลังด้วยนะ อย่าลืมพลิกดู', "The back too. Don't forget to turn it over.", { tone: 'whisper' }),
+  K('กฎมันไม่ได้มีแค่นี้หรอก... เดี๋ยวลื้อก็รู้เอง', "There are more than these... you'll find out.", { tone: 'whisper' }),
   K('กะดึกเส้นนี้ ไม่ได้ยากเพราะถนนหรอก', "This shift isn't hard because of the road."),
   K('ยากเพราะคนที่โบกเรียกนั่นแหละ', "It's hard because of who flags you down."),
   R('garage_ask', [O('pay', 'ค่าแรงเท่าไหร่ครับ', "What's the pay?"), O('car', 'รถคันนี้ของใครครับ', 'Whose cab is this?'), O('fail', 'ถ้าผมพลาดล่ะครับ', 'And if I mess up?')], {
@@ -173,45 +173,11 @@ export const TUTORIAL_STEPS = [
     waitFor: { type: 'steer', amount: 0.6 },
   },
   {
-    id: 'indicator',
-    lines: [K('ไฟเลี้ยว จะจอดรับคนก็เปิดไฟเลี้ยวซ้าย', 'Indicator. Pulling in for a fare, signal left.')],
-    hint: { th: 'ไฟเลี้ยว', en: 'Indicator', keys: ['indicatorLeft', 'indicatorRight'] },
-    waitFor: { type: 'control', control: 'indicator', value: 'left' },
-  },
-  {
-    id: 'wipers',
-    lines: [K('ที่ปัดน้ำฝน คืนนี้ฝนตกแน่', "Wipers. It'll rain tonight, sure as anything.")],
-    hint: { th: 'ที่ปัดน้ำฝน', en: 'Wipers', keys: ['wipers'] },
-    waitFor: { type: 'control', control: 'wipers', min: 1 },
-  },
-  {
-    id: 'cabinLight',
-    lines: [K('ไฟในรถ เปิดดูซิ', 'Cabin light. Try it.')],
-    hint: { th: 'ไฟในรถ', en: 'Cabin light', keys: ['cabinLight'] },
-    waitFor: { type: 'control', control: 'cabinLight', value: true },
-    after: [K('ไฟดวงนั้น บางทีมันก็ดับเองนะ...', 'That light... sometimes it goes out on its own.', { tone: 'whisper' })],
-  },
-  {
     id: 'radio',
     lines: [K('วิทยุ เปิดฟังเป็นเพื่อนได้', 'Radio. Keeps you company.')],
     after: [K('คลื่นสามน่ะ... ปกติมีแต่เสียงซ่า', 'Station three... mostly just static.', { tone: 'whisper' })],
     hint: { th: 'วิทยุ', en: 'Radio', keys: ['radio', 'radioTune'] },
     waitFor: { type: 'control', control: 'radio', value: true },
-  },
-  {
-    id: 'meterOn',
-    lines: [
-      K('มิเตอร์ รับคนแล้วต้องกดทุกครั้ง', 'The meter. Every fare, you press it.'),
-      K('ไฟ "ว่าง" สีแดงหน้ากระจกจะดับ คนจะได้รู้ว่ารถไม่ว่าง', 'The red "vacant" lamp in the windscreen goes off, so people know you\'re taken.'),
-    ],
-    hint: { th: 'มิเตอร์', en: 'Meter', keys: ['meter'] },
-    waitFor: { type: 'control', control: 'meter', value: true },
-  },
-  {
-    id: 'meterOff',
-    lines: [K('กดอีกที ไฟว่างติด ออกไปหาผู้โดยสารได้', 'Press it again. Vacant lamp on. Ready for fares.')],
-    hint: { th: 'มิเตอร์', en: 'Meter', keys: ['meter'] },
-    waitFor: { type: 'control', control: 'meter', value: false },
   },
   {
     id: 'window',
@@ -296,8 +262,8 @@ export const RESTART_LINES = [
       K('ลื้อตายเก่งกว่าคนขับคนก่อนอีกนะ', 'You die better than the last driver did.'),
       R('restart_3', [O('who', 'คนขับคนก่อนคือใครครับ', 'Who was the last driver?'), O('thanks', 'ขอบคุณครับ', 'Thanks.'), SIL()], {
         who: [
-          K('คนที่เขียนด้านหลังกระดาษนั่นแหละ', 'The one who wrote on the back of that paper.', { pause: 1.0 }),
-          K('หมึกแดงนั่น... ลายมือเขา', 'That red ink... his hand.'),
+          K('คนที่เขียนกฎข้อสามนั่นแหละ', 'The one who wrote rule three.', { pause: 1.0 }),
+          K('ลายมือนั้น... ลื้อจำไม่ได้เหรอ', "That hand... don't you know it?"),
         ],
         thanks: [K('ไม่ได้ชม', "That wasn't a compliment.", { emotion: 'smile' })],
         silent: [K('...ไม่ได้ชมนะ', "...that wasn't a compliment.", { emotion: 'smile' })],

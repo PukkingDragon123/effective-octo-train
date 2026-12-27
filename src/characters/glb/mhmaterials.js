@@ -80,7 +80,7 @@ export function makeMHUniforms(t, P) {
     uSkinCol: { value: new THREE.Color(0.5, 0.3, 0.2) }, // target skin colour (linear)
     uHairCol: { value: new THREE.Color(0.02, 0.018, 0.016) },
     // first-person body (MH_FP): shoulder line |x|, garment layer of the trousers, height up to which skin shows,
-    // 0 = no torso; 1 + r = torso from r metres off the eye (he looks down at himself)
+    // 0 = no torso; 1 + r = the shirt's body from r metres off the eye
     uFpCut: { value: new THREE.Vector4(0.2, 0, 1, 0) },
     uRoots: { value: 0 }, // hair roots shaded into the scalp (0 for shaved / balding heads)
     uLook: { value: new THREE.Vector4(0, 0, 0, 0) }, // stubble, hair thinning, balding, sweat

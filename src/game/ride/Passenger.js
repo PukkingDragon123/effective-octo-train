@@ -21,6 +21,7 @@ import { createHumanoid } from '../../characters/index.js';
 import { LAYERS } from '../../core/layers.js';
 import { clamp, damp, lerp } from '../../core/math.js';
 import { CHARACTERS } from '../data/characters.js';
+import { waitingAct } from './Life.js';
 
 const DOOR_OF = { rearLeft: 'rl', rearRight: 'rr', frontPassenger: 'fl', rearCenter: 'rl' };
 const PANE_OF = { rearLeft: 'rl', rearRight: 'rr', frontPassenger: 'fl', rearCenter: 'rl' };
@@ -347,6 +348,7 @@ export class Passenger {
         this._lookT = 1.5;
         const d = h.root.position.distanceTo(t.root.position);
         if (d < 90) h.lookAt(t.anchors.driverEye, { speed: this.ghost ? 1.2 : 3, unlimited: this.ghost });
+        this._waitAct(d);
       }
       return;
     }
@@ -357,6 +359,18 @@ export class Passenger {
     this._updateShadow();
     this._updateMeter(dt);
     this._updateRadio(dt);
+  }
+
+  /** A cigarette, a look up the road, a sway: they were here before he came. */
+  _waitAct(d) {
+    const W = this._wait === undefined ? (this._wait = waitingAct(this.data.id)) : this._wait;
+    if (!W || this._hailing || d > 200 || this.time < (this._waitAt || 0)) return;
+    this._waitAt = this.time + W.every * (0.7 + Math.random() * 0.6);
+    try {
+      this.humanoid.play(W.act, W.act === 'stagger' ? { loop: false, duration: 4 } : {})?.catch?.(() => {});
+    } catch (e) {
+      this._waitAt = Infinity;
+    }
   }
 
   _updateLean(dt) {

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { wait } from '../util.js';
+import { input } from '../../core/Input.js';
 import { resolveEnding } from '../data/logic.js';
 import { driveToStop } from '../ride/fx.js';
 import { finale } from './Finale.js';
@@ -135,6 +136,13 @@ export async function resolveFork(ride, side) {
   if (!alive()) return 'dead';
   const human = data.identity === 'human';
   const pay = p.payment;
+  // the first time he stops the meter himself (systems/Lessons.js), then he is paid
+  if (t.state.meterOn && g.lessons?.wants('meterOff')) {
+    const off = g.engine.onUpdate(() => { if (input.pressed('meter') && t.state.meterOn && !t.controlsEnabled) t.setControl('meter', false, { source: 'hotkey' }); }, 8);
+    await g.lessons.run('meterOff');
+    off();
+    if (!alive()) return 'dead';
+  }
   if (human) {
     // coins / notes from a warm hand
     try {
@@ -174,6 +182,11 @@ export async function resolveFork(ride, side) {
   if (!alive()) return 'dead';
   g.knowledge?.learnPassenger(data.id, data.identity);
   (g.save.delivered ||= {})[data.id] = side;
+  // his first fare: a look into the wallet while the car still stands
+  if (human && g.economy?.paid?.length && g.lessons?.wants('wallet')) {
+    await g.lessons.run('wallet');
+    if (!alive()) return 'dead';
+  }
   // let the walker get a head start, then hand the car back
   t.setControlsEnabled(true);
   g.sky?.setFogBoost?.(1, 6);

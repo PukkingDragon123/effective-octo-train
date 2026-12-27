@@ -37,6 +37,9 @@ import { installShadowBudget } from './Shadows.js';
 import { setHeadlightBeam } from './ShaderPatches.js';
 import { streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, updateTextureStream, bindTextureStream, textureStreamStats, textureStreamList } from './textureStream.js';
 import { slimScenery, slimStats, dropShaderSources } from './slimGeometry.js';
+import '../core/packed.js';
+import { fetchLaterFiles } from './laterFiles.js';
+import { bindPrograms, warmPrograms, warmDraws, pinLights, programStats } from './programs.js';
 import { clamp } from '../core/math.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
@@ -47,6 +50,7 @@ export {
   postfx, sky, lightPool, particles, createVolumetricBeam, silhouetteMaterial, bloodDecalMaterial, GORE_UNIFORM, LIGHT_ACCENTS,
   bloodLiquidMaterial, goreReduced, bloodRunMesh, BloodSim, BLOOD_SURFACE_GLSL, BLOOD_TILES, loadBloodScans, bloodAtlas, bloodFX, faceBlood,
   brushTexture, canvasTexture, glowTexture,
+  warmPrograms, warmDraws, pinLights, programStats, fetchLaterFiles,
   RENDER_CAPS, crispTexture, crispMaterialTextures, setHeadlightBeam,
   slimScenery, streamingOn, streamTexture, streamVariant, streamGLTF, dropParser, forgetPictures, keepPictures, hideUntilReady, texturesReady, boostTextureStream, textureStreamStats, textureStreamList,
 };
@@ -70,13 +74,7 @@ export function updateGlobalUniforms(engine) {
 
 /** Compile every visible material of the scene now (async where the driver allows). */
 export function precompileScene(engine) {
-  const { renderer, scene, camera } = engine;
-  try {
-    const par = renderer.compileAsync && renderer.extensions?.has?.('KHR_parallel_shader_compile');
-    return (par ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera))).catch(() => {});
-  } catch (e) {
-    return Promise.resolve();
-  }
+  return engine.renderer ? warmPrograms({ timeout: 10 }) : Promise.resolve();
 }
 
 let _installed = false;
@@ -94,6 +92,7 @@ export function installRendering(engine) {
   installMaterialInjection();
   const { renderer, scene } = engine;
   dropShaderSources(renderer.getContext());
+  bindPrograms(engine);
   bindTextureStream(renderer, engine); // pictures are decoded when something that wears them comes near
   hideUntilReady(scene);
   captureCaps(renderer); // max anisotropy for every material texture (see caps.js)
@@ -143,6 +142,6 @@ export function installRendering(engine) {
   engine.renderPipeline = (r, s, camera, dt) => postfx.render(r, s, camera, dt);
   // compile hitches: when a state with a new set of objects starts (garage, shift...), compile
   // every visible material in the background (KHR_parallel_shader_compile when available)
-  bus.on('game:state', () => setTimeout(() => precompileScene(engine), 50));
+  bus.on('game:state', () => setTimeout(() => programStats.total && precompileScene(engine), 50));
   return { postfx, sky, lightPool, particles, bloodFX, textures };
 }

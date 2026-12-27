@@ -10,6 +10,7 @@ import { kongAway } from '../opening/kong.js';
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { wait } from '../util.js';
+import { warmPrograms } from '../../render/index.js';
 import { PASSENGERS } from '../data/passengers.js';
 import { clamp, damp, easeInOut, smoothstep } from '../../core/math.js';
 import { ensurePlayerActions } from '../systems/PlayerActions.js';
@@ -22,6 +23,19 @@ const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 
 const SHOTS = ['cabin', 'chase', 'mirror', 'flyby', 'wheel', 'cabin2', 'crane'];
+
+/** Under the black, before the night starts: the rest of the world and all its shaders, so that nothing has to be built while driving. */
+async function settle() {
+  const t0 = performance.now();
+  const show = (f) => performance.now() - t0 > 900 && g.ui.showLoading?.(f, 'กำลังเตรียมถนน…', 'Preparing the road…');
+  try {
+    await g.world?.finish?.((f) => show(f * 0.9));
+    await warmPrograms({ onProgress: (f) => show(0.9 + f * 0.1), timeout: 20 });
+  } catch (e) {
+    console.warn('[menu] settle', e);
+  }
+  if (performance.now() - t0 > 900) g.ui.hideLoading?.();
+}
 
 export const MenuState = {
   name: 'menu',
@@ -124,6 +138,8 @@ export const MenuState = {
     g.ui.hideMainMenu();
     await this._dive();
     if (!this.active) return;
+    await settle();
+    if (!this.active) return;
     g.fsm.go('intro', { fromMenu: true });
   },
 
@@ -156,13 +172,7 @@ export const MenuState = {
     g.ui.hideMainMenu();
     await g.cine.fade(1, 1.4);
     if (!this.active) return;
-    // compile the materials under the black, once, so the first frames of the night don't hitch
-    try {
-      const r = g.engine.renderer;
-      if (r.compileAsync) await Promise.race([r.compileAsync(g.engine.scene, g.engine.camera), new Promise((res) => setTimeout(res, 5000))]);
-    } catch (e) {
-      console.warn('[menu] precompile', e);
-    }
+    await settle();
     if (!this.active) return;
     const s = g.save;
     const loops = s.loops || 0;

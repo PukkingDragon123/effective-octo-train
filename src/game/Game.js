@@ -23,7 +23,7 @@ const { Taxi, Motorcycle } = VehicleModule;
 const { PlayerBody, createHumanoid } = CharactersModule;
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
-import { postfx, sky, lightPool, particles, bloodFX, hideUntilReady, slimScenery } from '../render/index.js';
+import { postfx, sky, lightPool, particles, bloodFX, hideUntilReady, slimScenery, warmPrograms, warmDraws, pinLights, fetchLaterFiles } from '../render/index.js';
 import { installMobileControls } from '../ui/MobileControls.js';
 import { installTestPanel } from '../ui/TestPanel.js';
 import { MenuState } from './states/MenuState.js';
@@ -84,12 +84,19 @@ export async function startGame(ctx) {
     }
     timed(label, t0);
   };
+  // everything is asked for at once: the steps below only wait for their own part
+  const early = {};
+  for (const [k, f] of [['characters', CharactersModule.loadCharacterAssets], ['vehicle', VehicleModule.loadVehicleAssets], ['props', PropsModule.loadPropAssets], ['world', WorldModule.loadWorldAssets]])
+    (early[k] = Promise.resolve().then(() => f?.())).catch(() => {}); // reported by its step
   await step('textures', 'กำลังวาดพื้นผิว…', 'Painting surfaces…', 0.05, () =>
     TexturesModule.preloadTextures?.(undefined, (d, t) => ui.showLoading(0.05 + 0.2 * (d / Math.max(1, t)), 'กำลังวาดพื้นผิว…', 'Painting surfaces…')));
-  await step('characters', 'กำลังปลุกผู้โดยสาร…', 'Waking the passengers…', 0.27, () => CharactersModule.loadCharacterAssets?.());
-  await step('vehicle', 'กำลังเข็นแท็กซี่ออกจากอู่…', 'Rolling the taxi out…', 0.32, () => VehicleModule.loadVehicleAssets?.());
-  await step('props', 'กำลังจัดของในอู่…', 'Cluttering the garage…', 0.36, () => PropsModule.loadPropAssets?.());
-  await step('world assets', 'กำลังหาหินและรากไม้…', 'Gathering roots and stones…', 0.4, () => WorldModule.loadWorldAssets?.());
+  await step('characters', 'กำลังปลุกผู้โดยสาร…', 'Waking the passengers…', 0.27, () => early.characters);
+  await step('vehicle', 'กำลังเข็นแท็กซี่ออกจากอู่…', 'Rolling the taxi out…', 0.32, () => early.vehicle);
+  await step('props', 'กำลังจัดของในอู่…', 'Cluttering the garage…', 0.36, async () => {
+    await early.props;
+    if ((params.get('start') || 'menu') !== 'menu') await PropsModule.propAssetsLateReady?.(); // straight into a night: the whole world is built at once
+  });
+  await step('world assets', 'กำลังหาหินและรากไม้…', 'Gathering roots and stones…', 0.4, () => early.world);
 
   // --- world --------------------------------------------------------------------
   const tWorld = performance.now();
@@ -106,6 +113,7 @@ export async function startGame(ctx) {
   Promise.resolve(world.ready).then(() => {
     PropsModule.releaseBuildingParts();
     slimScenery(world.group, engine, { complete: !!world.complete });
+    fetchLaterFiles(); // pictures nobody has needed yet
   }).catch((err) => console.error('[boot] slim scenery', err));
   engine.onUpdate((dt) => world.update(dt, engine.camera.position), 40);
 
@@ -117,6 +125,8 @@ export async function startGame(ctx) {
   for (const o of [g.taxi.root, g.taxi.bodyInner]) if (o?.addEventListener) hideUntilReady(o); // hands, faces and riders that turn up on or in the car
   g.bike = new Motorcycle({ world });
   engine.scene.add(g.bike.root);
+  pinLights(g.taxi.root); // the same number of lights for every camera, whatever is hidden
+  pinLights(g.bike.root);
 
   const chars = g.data.characters?.CHARACTERS || {};
   g.player = new PlayerBody(chars.player?.appearance || {});
@@ -158,34 +168,15 @@ export async function startGame(ctx) {
       console.error(`[boot] ${name} failed`, err);
     }
   }
+  // every shader now, side by side, so nothing has to be compiled while driving
+  const tWarm = performance.now();
+  await warmPrograms({ onProgress: (f) => ui.showLoading(0.9 + 0.06 * f, 'พร้อมแล้ว', 'Ready') });
+  timed('shaders', tWarm);
+  const tDraws = performance.now();
+  await warmDraws([g.taxi.root, g.bike.root, g.player.root, g.ahKong.root], { onProgress: (f) => ui.showLoading(0.96 + 0.04 * f, 'พร้อมแล้ว', 'Ready') });
+  timed('draws', tDraws);
   ui.showLoading(1, 'พร้อมแล้ว', 'Ready');
   timed('total', bootT0);
-  if (!skipLoading) {
-    // the burnt-down stick is taken by a hand, automatically (audio unlocks later, in the menu)
-    const play = (id, opts) => {
-      try {
-        audio.init();
-        audio.play(id, opts);
-      } catch (e) {
-        /* audio optional */
-      }
-    };
-    // the world must not render (and compile shaders) behind the loading screen while the hand
-    // plays: that stalled the main thread and the pull never showed. It resumes right after.
-    const wasRunning = !!engine.running;
-    if (wasRunning) engine.stop();
-    try {
-      await waitForStartSafe((n) => {
-        if (n === 'start') play('ching', { volume: 0.55 });
-        else if (n === 'reach') play('breath', { volume: 0.5 });
-        else if (n === 'grab') play('sting_low', { volume: 0.7 });
-        else if (n === 'pull') play('paper_rustle', { volume: 0.35, rate: 0.7 });
-      });
-    } finally {
-      if (wasRunning) engine.start();
-    }
-  }
-  hideLoadingSafe();
   g.ready = true;
   window.__game.g = g;
 
@@ -205,6 +196,24 @@ export async function startGame(ctx) {
     debug: true,
   };
   g.fsm.go(start, start === 'menu' ? {} : startParams);
+  // the first frames are drawn while the painting still covers the screen: what they have to upload
+  // or compile is never a black gap after it
+  if (params.get('manual') !== '1') await drawnFrames(6, 4000);
+  if (!skipLoading) {
+    const play = (id, opts) => {
+      try {
+        audio.init();
+        audio.play(id, opts);
+      } catch (e) {
+        /* audio optional */
+      }
+    };
+    await waitForStartSafe((n) => {
+      if (n === 'start') play('ching', { volume: 0.55 });
+      else if (n === 'reach') play('breath', { volume: 0.5 });
+    });
+  }
+  hideLoadingSafe();
   installContextRecovery();
   if (start === 'menu') {
     menuWatchdog();
@@ -212,11 +221,19 @@ export async function startGame(ctx) {
   }
 }
 
+/** Resolves once `n` more frames were drawn, or after `ms`. */
+function drawnFrames(n, ms) {
+  return new Promise((resolve) => {
+    const from = g.engine.frame;
+    const t0 = performance.now();
+    const look = () => (g.engine.frame - from >= n || performance.now() - t0 > ms ? resolve() : setTimeout(look, 30));
+    look();
+  });
+}
+
 /**
- * The start gate + the hand taking the incense. The grab is animated by the loading screen's own
- * render loop; if that loop stalls (lost GL context, a shader that fails on this GPU, a hidden tab)
- * the promise would never settle and the menu would never come. So: once the player has pressed
- * something, the game moves on after a few seconds whatever the animation does.
+ * The end of the loading painting (~1.2 s). If its animation ever stalls (a hidden tab) the promise
+ * would never settle and the menu would never come, so there is a hard stop.
  */
 function waitForStartSafe(cue) {
   return new Promise((resolve) => {
@@ -228,9 +245,7 @@ function waitForStartSafe(cue) {
       if (why !== 'ok') console.warn(`[boot] intro: ${why}, continuing to the menu`);
       resolve();
     };
-    // the hand plays by itself (no click gate; audio unlocks on the first gesture in the menu).
-    // Loading caps it at 6.5 s; this is the hard stop if even that never settles.
-    const timer = setTimeout(() => finish('the hand animation stalled'), 8000);
+    const timer = setTimeout(() => finish('the animation stalled'), 4000);
     let p;
     try {
       p = ui.loading?.playIntro?.(cue);
@@ -253,11 +268,6 @@ function hideLoadingSafe() {
   const force = () => {
     const el = ui.loading?.el;
     if (!el || el.hidden) return;
-    try {
-      ui.loading.scene3d?.dispose?.();
-    } catch (e) {
-      /* ignore */
-    }
     el.classList.remove('is-in', 'is-leaving');
     el.hidden = true;
     console.warn('[boot] loading screen force-hidden');

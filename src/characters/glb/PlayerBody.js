@@ -17,6 +17,7 @@ import { PRESETS } from '../Presets.js';
 import { noMouthView } from './mhperson.js';
 import { MH } from './mhpack.js';
 import { measureTube, heldSheet } from './grip.js';
+import { FPHands, kindOf } from './fphands.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler();
 
@@ -31,7 +32,7 @@ function splitHead(geo, t) {
   const hw = (i) => { let w = 0; for (let k = 0; k < 4; k++) if (head.has(si.getComponent(i, k))) w += sw.getComponent(i, k); return w; };
   const pos = geo.attributes.position, mask = geo.attributes.amask;
   const legs = (MH.meta.garments || []).indexOf('trousers');
-  const cut = [Math.abs(t.Gp[t.index.upperarm_l].x) + 0.03, legs, t.Gp[t.index.foot_l].y + 0.12, 0]; // shoulder line |x|, trousers layer, height up to which skin shows
+  const cut = [Math.abs(t.Gp[t.index.upperarm_l].x) + 0.03, legs, t.Gp[t.index.foot_l].y + 0.12, 1.06]; // shoulder line |x|, trousers layer, height up to which skin shows, 1 + how near the eye the shirt starts
   const sh = (i) => {
     const pt = part ? part.getX(i) : 0;
     if (Math.abs(pos.getX(i)) > cut[0]) return 0;
@@ -139,8 +140,18 @@ export class PlayerBodyGLB {
       const p = h.body.geometry.attributes.position, part = h.body.geometry.attributes.apart, ny = h.t.Gp[h.t.index.neck_01].y;
       let best = -9;
       this._chest = -1;
+      // the opening of the collar: its middle (in the neck bone's space) and radius
+      const top = new THREE.Box3(), v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) if (part && Math.abs(part.getX(i) - 7) < 0.4 && Math.abs(p.getX(i)) < 0.1 && p.getY(i) > ny - 0.01) top.expandByPoint(v.fromBufferAttribute(p, i));
+      if (!top.isEmpty()) {
+        const ib = h.t.index.neck_01;
+        this._collar = top.getCenter(new THREE.Vector3()).sub(h.t.Gp[ib]).applyQuaternion(h.t.Gq[ib].clone().invert());
+        this._collarR = Math.max(top.max.x - top.min.x, top.max.z - top.min.z) * 0.5 * h.scale + 0.02;
+      }
       for (let i = 0; i < p.count; i++) if (part && Math.abs(part.getX(i) - 7) < 0.4 && Math.abs(p.getX(i)) < 0.03 && p.getY(i) < ny - 0.08 && p.getY(i) > ny - 0.22 && p.getZ(i) > best) { best = p.getZ(i); this._chest = i; }
     }
+    h.fpHands = true;
+    this.fp = new FPHands(this); // his hands on what he holds, solved after the camera
     this._off = engine.onUpdate((dt) => this.update(dt), 15);
     this._offLean = engine.onUpdate(() => this._leanOver(), 50.5, { always: true }); // after the camera rig
     // eye point relative to the head bone (between the eyes, slightly forward)
@@ -216,8 +227,9 @@ export class PlayerBodyGLB {
         const tan = new THREE.Vector3(-Math.sin(ang), Math.cos(ang), 0);
         const tb = measureTube(spin, g.position, tan);
         if (tb) g.position.copy(tb.c);
-        h.setHandTarget(side, g, { grip: 1, blend: 0.35, tube: { r: tb ? tb.r : 0.0155, axis: tan.applyQuaternion(g.quaternion.clone().invert()), bend: radial.clone().multiplyScalar(-0.5 / R).applyQuaternion(g.quaternion.clone().invert()) } });
+        h.setHandTarget(side, g, { grip: 1, blend: 0.35, tube: { keep: !!this.fp, r: tb ? tb.r : 0.0155, axis: tan.applyQuaternion(g.quaternion.clone().invert()), bend: radial.clone().multiplyScalar(-0.5 / R).applyQuaternion(g.quaternion.clone().invert()) } });
       }
+      this.fp?.grips.wheel(vehicle, spin, R, toDriver, up, rt);
       if (A.pedalThrottle) h.setFootTarget('R', A.pedalThrottle, { blend: 0.4, orient: false });
       if (A.pedalClutch) h.setFootTarget('L', A.pedalClutch, { blend: 0.4, orient: false });
       // head clearance: measure the headliner above the seat; once seated, the hips settle into the
@@ -238,8 +250,9 @@ export class PlayerBodyGLB {
         const bar = new THREE.Vector3(1, 0, 0);
         const tb = measureTube(A[k], g.position, bar);
         if (tb) g.position.copy(tb.c);
-        h.setHandTarget(side, g, { grip: 1, blend: 0.3, tube: { r: tb ? tb.r : 0.016, axis: bar.applyQuaternion(g.quaternion.clone().invert()) } });
+        h.setHandTarget(side, g, { grip: 1, blend: 0.3, tube: { keep: !!this.fp, r: tb ? tb.r : 0.016, axis: bar.applyQuaternion(g.quaternion.clone().invert()) } });
       }
+      if (A.handleL && A.handleR) this.fp?.grips.bars(vehicle, { L: A.handleL, R: A.handleR });
       if (A.footL) h.setFootTarget('L', A.footL, { orient: false });
       if (A.footR) h.setFootTarget('R', A.footR, { orient: false });
     }
@@ -250,6 +263,7 @@ export class PlayerBodyGLB {
     const h = this.humanoid;
     if (!this.vehicle) return;
     this._seatFit = null;
+    this.fp?.grips.off();
     for (const g of this._grips || []) g.removeFromParent();
     this._grips = [];
     for (const s of ['L', 'R']) { h.setHandTarget(s, null); h.setFootTarget(s, null); }
@@ -265,6 +279,22 @@ export class PlayerBodyGLB {
   /** Reach for a control / object; resolves when the hand arrives (then returns to the wheel). */
   reach(target, opts = {}) {
     const side = opts.hand || (this.mode === 'taxi' ? 'L' : 'R');
+    // holding on to something (hold: until told otherwise): the hand closes on it in its own way (fphands.js); hold 0 lets go
+    if (this.fp && target?.isObject3D) {
+      const has = this.fp.has(target);
+      if ((opts.hold ?? 0.25) > 100 && opts.press === false) {
+        this.fp.grab(side, target, opts.as || kindOf(target));
+        return new Promise((resolve) => setTimeout(() => resolve(true), (opts.duration ?? 0.42) * 1000));
+      }
+      if (has && !(opts.hold > 0)) { this.fp.drop(has); return Promise.resolve(true); }
+      if (!target.parent || (opts.hold === 0 && opts.press === false)) return Promise.resolve(true); // (a thing already let go)
+      if (this.mode === 'taxi') {
+        // a control of the car, with the hand on its side
+        let hand = opts.hand;
+        if (!hand) { target.getWorldPosition(_v2); this.base.worldToLocal(_v2); hand = _v2.x > 0.1 ? 'R' : 'L'; }
+        return this.fp.touch(hand, target, FPHands.control(opts.control), opts);
+      }
+    }
     return new Promise((resolve) => {
       if (this._reach) this._reach.resolve(false);
       this._reach = { target, side, t: 0, dur: opts.duration ?? 0.42, hold: opts.hold ?? 0.25, resolve, done: false, press: opts.press !== false };
@@ -281,6 +311,13 @@ export class PlayerBodyGLB {
     if (item === 'amulet') bus.emit('amulet:hold', { active: true });
   }
 
+  /** Palms together, a slow bow (fphands.js): { sticks: the incense between them, secs, onTouch }. */
+  wai(opts) { return this.fp.wai(opts); }
+  /** The incense into the pot with thumb and two fingers: spot = Object3D where it ends up; onPlant when it stands. */
+  plant(sticks, spot, opts) { return this.fp.plant(sticks, spot, opts); }
+  /** Tears a bag of crisps open and eats from it (fphands.js): { crisp, bites, wipe, onRip(k), onTake(i), onBite(i, at) }. */
+  eatChips(bag, opts) { return this.fp.eatChips(bag, opts); }
+
   /** Wipe condensation at a world point (hand flat, circling); resolves when done. */
   wipe(point, opts = {}) {
     return new Promise((resolve) => {
@@ -288,7 +325,7 @@ export class PlayerBodyGLB {
     });
   }
 
-  dispose() { this._off?.(); this._offLean?.(); this.base.removeFromParent(); this.humanoid.dispose(); }
+  dispose() { this._off?.(); this._offLean?.(); this.fp?.dispose(); this.base.removeFromParent(); this.humanoid.dispose(); }
 
   // ---------------------------------------------------------------- update (order 15, before the humanoid)
   update(dt) {
@@ -341,27 +378,40 @@ export class PlayerBodyGLB {
     }
   }
 
-  /** Seated and looking down at himself he bends his neck: the eyes come forward until they clear the front of his shirt,
-   * and only then is the shirt drawn (before that it would be seen from inside its collar). */
+  /**
+   * Looking down or over a shoulder he bends his neck, as people do: the eyes move out over the arm, just far enough that
+   * the open collar (his neck is never drawn) stays below the picture. So the shirt can always be there, and the sleeves
+   * run into it from every angle instead of ending in the air at the shoulder.
+   */
   _leanOver() {
-    const h = this.humanoid, cut = h.U?.uFpCut?.value;
-    if (!cut) return;
-    let on = 0;
-    if (this.mode !== 'foot' && this._chest >= 0 && !cameraRig.inCinematic && cameraRig.lookDirection) {
-      this.base.updateWorldMatrix(true, false);
-      _m.copy(this.base.matrixWorld).invert();
+    const h = this.humanoid, look = cameraRig.lookDirection, fp = 1 - clamp(cameraRig.cineBlend || 0, 0, 1);
+    if (!this._collar || !look || fp <= 0 || !this.root.visible) return;
+    const cam = engine.camera, L = Math.hypot(look.x, look.z);
+    if (L < 1e-3) return;
+    const p = -Math.asin(clamp(look.y, -1, 1)), V = (cam.fov * Math.PI) / 360, ax = look.x / L, az = look.z / L;
+    let d = 0;
+    // the collar is a ring: how far it stands in front of the lower edge of the picture (the plane n through the eye)
+    const s = Math.sin(V + p), nh = Math.cos(V + p);
+    if (s > 0.2) {
+      _v.copy(this._collar).applyMatrix4(h.rig.bones[h.t.index.neck_01].matrixWorld).sub(cam.position);
+      if (_v.lengthSq() > 1) return; // the view is somewhere else
+      d = (_v.x * ax + _v.z * az + this._collarR + (_v.y * nh) / s) * smoothstep(0.2, 0.6, s);
+    }
+    if (this.mode !== 'foot' && this._chest >= 0) {
+      // facing the wheel or the bars and looking into his lap: clear of the breastbone as well
       this.base.getWorldQuaternion(_q);
-      _v2.copy(cameraRig.lookDirection).applyQuaternion(_q.clone().invert()).normalize();
-      const face = Math.max(0, -_v2.z / Math.max(1e-3, Math.hypot(_v2.x, _v2.z))), k = clamp((-Math.asin(clamp(_v2.y, -1, 1)) - 0.45) / 0.42, 0, 1) * smoothstep(0.3, 0.8, face);
+      _v2.set(0, 0, -1).applyQuaternion(_q);
+      const face = _v2.x * ax + _v2.z * az, k = clamp((p - 0.45) / 0.42, 0, 1) * smoothstep(0.3, 0.8, face);
       if (k > 0) {
-        const cam = engine.camera, z = _v.fromBufferAttribute(h.body.geometry.attributes.position, this._chest) && h.body.applyBoneTransform(this._chest, _v).applyMatrix4(h.body.matrixWorld).applyMatrix4(_m).z - 0.05;
-        const d = clamp(_v2.copy(cam.position).applyMatrix4(_m).z - z, 0, 0.36) * k * k * (3 - 2 * k);
-        cam.position.add(_v2.set(0, 0, -d).applyQuaternion(_q));
-        cam.updateMatrixWorld(true);
-        on = k > 0.97 ? 1.13 : 0;
+        h.body.applyBoneTransform(this._chest, _v.fromBufferAttribute(h.body.geometry.attributes.position, this._chest)).applyMatrix4(h.body.matrixWorld).sub(cam.position);
+        d = Math.max(d, (_v.x * ax + _v.z * az + 0.05) * k * k * (3 - 2 * k));
       }
     }
-    cut.w = on;
+    d = clamp(d, 0, 0.36) * fp;
+    if (d < 1e-4) return;
+    cam.position.x += ax * d;
+    cam.position.z += az * d;
+    cam.updateMatrixWorld(true);
   }
 
   /** Seated in the taxi: settle the hips into the cushion until the hair clears the headliner by 5 cm. */
@@ -500,7 +550,7 @@ export class PlayerBodyGLB {
       if (k >= 1) { this._wipe = null; h.reachReq = null; W.resolve(true); }
     }
     // held items in front of the body (paper raised to read, amulet clasped)
-    if (this.held === 'paper') h.holdReq = { side: 'L', at: 'read' };
+    if (this.fp && this.held && this.held !== 'paper') { h.holdReq = null; this.fp.carry(this.held); } else if (this.held === 'paper') h.holdReq = { side: 'L', at: 'read' };
     else if (this.held === 'amulet') h.holdReq = { side: 'R', at: 'clasp' };
     else if (this.held) h.holdReq = { side: 'R', at: 'show' };
     else h.holdReq = null;

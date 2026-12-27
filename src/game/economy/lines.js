@@ -33,7 +33,7 @@ export const ROAD = {
   sputter: [T('อย่าเพิ่งดับนะ… อย่าดับตรงนี้', 'Do not die on me… not here.')],
   dry: [T('น้ำมันหมด… กลางป่าเนี่ยนะ', 'Out of petrol… out here, of all places.')],
   spare: { th: 'เอาถังสำรองท้ายรถ', en: 'The spare can in the boot' },
-  call: { th: 'โทรหาอากง', en: 'Call Ah Kong' },
+  call: { th: 'วอหาอากง', en: 'Radio Ah Kong' },
   spareDone: [T('เหลือแค่ถังเดียว หมดนี่ก็ไม่มีแล้ว', 'That was the only can. There is no more after this.')],
   called: [K('ดึกป่านนี้… เออ รออยู่ในรถนั่นแหละ ล็อกประตูไว้', 'At this hour… Fine. Stay in the car and lock the doors.')],
   calledDone: [K('สิบลิตร อั๊วจดไว้แล้วนะ… แล้วอย่าจอดแถวนี้อีก', 'Ten litres, and I have written it down… And never stop around here again.')],

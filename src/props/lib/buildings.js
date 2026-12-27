@@ -3,6 +3,7 @@
 //   public/assets/props/buildings/buildings.glb   geometry, one node "<building>|<group>" each
 //   public/assets/props/buildings/materials.glb   shared photo sets (Poly Haven / ambientCG, CC0)
 //   public/assets/props/buildings/clutter.glb     scanned / modelled furniture and tools (credits: docs/credits/props.md)
+//   public/assets/props/shrines/shrines.glb       spirit houses and offerings (lib/goods.js)
 //   public/assets/props/congee/goods.glb          crockery and food of the congee shop, one shared atlas
 // Loaded once by loadPropAssets(). addBuilding(kit, name) merges a group into a prop's Kit, so
 // everything with the same photo set ends in one draw call per prop.
@@ -11,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { paintedMaterial, streamGLTF, dropParser } from '../../render/index.js';
 import { mat } from './materials.js';
+import { takeShrines } from './goods.js';
 
 const DIR = 'assets/props/buildings/';
 const SETS = {}; // name -> { map, normalMap, ormMap } from materials.glb
@@ -38,6 +40,7 @@ function glassDirty() {
     color: 0xffffff, vertexColors: true, map: SETS.moss?.map || null, roughness: 0.32, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false,
     brush: 0.2, wet: 0.2, name: 'props_glass_dirty',
   });
+  m.forceSinglePass = true;
   m.userData.uvMode = 'keep';
   m.userData.shadows = false;
   return m;
@@ -95,21 +98,23 @@ function floats(src, matrix) {
 }
 
 /** Load the building files. addModel(id, scene) registers a clutter model with lib/assets.js. */
-export async function loadBuildings(addModel, dir = DIR) {
+export async function loadBuildings(addModel, dir = DIR, later = (load) => load()) {
   // ?buildings=0 keeps the procedural fallbacks (before / after comparisons)
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('buildings') === '0') return false;
   const loader = streamGLTF(new GLTFLoader()); // pictures are decoded near the camera (render/textureStream.js)
   loader.setMeshoptDecoder(MeshoptDecoder);
   const get = (f) => loader.loadAsync(new URL(dir + f, document.baseURI).href).then(dropParser).catch((e) => (console.warn('[props] building file failed', f, e?.message || e), null));
-  const [mats, geo, clutter, goods] = await Promise.all([loadMaterials(loader, dir), get('buildings.glb'), get('clutter.glb'), get('../congee/goods.glb')]);
-  for (const pack of [clutter, goods]) {
-    const shared = pack === goods ? new Map() : undefined; // the goods share one atlas material
+  const [mats, geo, goods, shrines] = await Promise.all([loadMaterials(loader, dir), get('buildings.glb'), get('../congee/goods.glb'), get('../shrines/shrines.glb')]);
+  takeShrines(shrines, floats);
+  const furnish = (pack, shared) => {
     for (const node of pack ? [...pack.scene.children] : []) {
       const wrap = new THREE.Group();
       wrap.add(node);
       addModel?.(node.name, wrap, shared);
     }
-  }
+  };
+  furnish(goods, new Map()); // the goods share one atlas material
+  later(() => get('clutter.glb').then((pack) => furnish(pack)));
   if (!mats || !geo) return false;
   geo.scene.updateMatrixWorld(true);
   geo.scene.traverse((o) => {
@@ -145,12 +150,14 @@ let released = false;
 /** The whole world stands: the unmerged parts (about 90 MB) are not needed any more. */
 export function releaseBuildingParts() {
   released = parts.size > 0;
-  parts.clear();
+  // small shrines and stools are still put up while the game runs (the garage chores, scares)
+  for (const key of [...parts.keys()]) if (!/^(spirit_|stool)/.test(key)) parts.delete(key);
 }
 
 export function hasBuilding(name) {
-  if (released) console.error('[props] building parts were already released, cannot build', name);
-  return parts.has(name + '|main');
+  const has = parts.has(name + '|main');
+  if (released && !has) console.error('[props] building parts were already released, cannot build', name);
+  return has;
 }
 
 /**

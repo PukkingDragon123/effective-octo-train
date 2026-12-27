@@ -177,7 +177,7 @@ export const RULES = [
   },
   // ---------------------------------------------------------------------------------
   // BACK OF THE PAPER: rules 11-16, in smudged RED ink and a DIFFERENT, shakier hand.
-  // Ah Kong: "ด้านหลังด้วยนะ อย่าลืมพลิกดู" (Turn it over too). It is Somchai's
+  // It is Somchai's
   // handwriting, left for whoever drives next (revealed late in the night).
   // ---------------------------------------------------------------------------------
   {

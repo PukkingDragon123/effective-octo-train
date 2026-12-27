@@ -4,6 +4,7 @@
 // the procedural model is used. Missing files (404 or the dev server's HTML fallback) and
 // broken files fall back silently.
 import * as THREE from 'three';
+import { unpack } from '../core/packed.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { paintedMaterial, streamGLTF, dropParser } from '../render/index.js';
 import { maxAnisotropy } from './VehicleTextures.js';
@@ -19,7 +20,7 @@ async function fetchGLB(url) {
     return null;
   }
   if (!res.ok) return null;
-  const buf = await res.arrayBuffer();
+  const buf = await unpack(await res.arrayBuffer());
   // binary glTF magic 'glTF'
   if (buf.byteLength < 20 || new DataView(buf).getUint32(0, true) !== 0x46546c67) return null;
   const loader = streamGLTF(new GLTFLoader(), { full: true }); // decoded near the camera (render/textureStream.js)

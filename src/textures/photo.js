@@ -12,6 +12,7 @@
 // colour bled under the alpha must survive). Browsers without ImageBitmap options fall back to
 // HTMLImageElement + a canvas halving (flipY at upload). Colour maps are sRGB, *_normal / *_rough
 // / *_height are NoColorSpace data maps.
+import { laterFile } from '../render/laterFiles.js';
 import * as THREE from 'three';
 import { streamingOn, streamTexture } from '../render/textureStream.js';
 
@@ -210,8 +211,8 @@ export function loadPhoto(section, key, { scale = 1, into = null } = {}) {
   if (!e) return Promise.resolve(null);
   const t0 = performance.now();
   const t = into || (section === 'textures' ? new THREE.Texture() : placeholderTexture(!!e.alpha));
-  // streamed (render/textureStream.js): only the file's bytes are fetched now, decoded when it is needed near the camera
-  const file = streamingOn && fetch(BASE + e.file, { cache: 'force-cache' }).then((r) => (r.ok ? r.blob() : null)).then((blob) => blob && { blob, bitmap: true }).catch(() => null);
+  // streamed (render/textureStream.js): fetched and decoded when it is needed near the camera, or by fetchLaterFiles()
+  const file = streamingOn && Promise.resolve({ blob: laterFile(BASE + e.file), bitmap: true });
   const promise = (file || loadSource(e, scale < 1 && typeof document !== 'undefined')).then((res) => {
     pending.delete(ck);
     if (!res) {

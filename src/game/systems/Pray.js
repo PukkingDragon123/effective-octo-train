@@ -5,7 +5,6 @@
 import { g } from '../context.js';
 import { bus } from '../../core/Events.js';
 import { input, KEY_BINDINGS } from '../../core/Input.js';
-import { firstHint } from './FirstHints.js';
 
 const COOLDOWN = 25;
 const CALM = 14;
@@ -72,10 +71,6 @@ function tick() {
     if (!lm?.pos || !pos) continue;
     const d = lm.pos.distanceTo(pos);
     const key = k + ':' + (g.ride?.index ?? 0) + ':' + (g.save?.loops || 0);
-    if (d < 40 && !passed.has(key + ':hint')) {
-      passed.add(key + ':hint');
-      firstHint('pray');
-    }
     if (d < 12 && !passed.has(key)) {
       passed.add(key);
       setTimeout(() => {

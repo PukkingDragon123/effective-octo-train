@@ -14,6 +14,25 @@ The site's licence page (https://freestocktextures.com/license/) puts every phot
 (src/ui/RulesPaper.js) and the sheet Ton holds (src/characters/glb/rulesSheet.js) both use it; code only
 sets the handwriting (Charm) into it. Icons are simple SVG line work in the UI code.
 
+## The loading picture (public/assets/ui/ink/*, index.html, src/ui/Loading.js)
+
+Real ink paintings, all in the public domain. The scans are cropped, turned to one ink tone, cut out by
+the difference from their own paper or silk, and faded; seals and writing are cropped away. Nothing is
+painted or generated. Each work's own record was checked: Met `isPublicDomain: true` (Open Access, CC0),
+Cleveland `share_license_status: CC0`, Mia `rights_type: Public Domain` (its open access page,
+https://collections.artsmia.org/info/open-access: free to use and share without restriction).
+
+| file | source | author | licence |
+|---|---|---|---|
+| mist.webp, veil.webp | Landscape, 16th century, The Metropolitan Museum of Art 51.95, https://www.metmuseum.org/art/collection/search/45070 | Kano Motonobu | Public domain, CC0 1.0 (Met Open Access) |
+| bamboo_l.webp, bamboo_r.webp, stick.webp, ash.webp (the stick and its ash are straightened strokes of the culms) | Misty Bamboo on a Distant Mountain, 1753, The Metropolitan Museum of Art 1990.322a–d, https://www.metmuseum.org/art/collection/search/44620 | Zheng Xie | Public domain, CC0 1.0 (Met Open Access) |
+| ghost1.webp, ghost1_wet.webp | Ghost (right of a pair), 1900, Minneapolis Institute of Art 2013.29.145.2, https://collections.artsmia.org/art/117161 | Terasaki Kōgyō | Public domain |
+| ghost2.webp, ghost2_wet.webp | Ghost, late 19th century, Minneapolis Institute of Art 2013.29.114, https://collections.artsmia.org/art/116899 | Inagaki Ranpo | Public domain |
+| ghost3.webp, ghost3_wet.webp | Ghost, c. 1883, Minneapolis Institute of Art 2013.29.153, https://collections.artsmia.org/art/117173 | Tsukioka Yoshitoshi | Public domain |
+| ghost4.webp, ghost4_wet.webp | Ghost, early 19th century, Minneapolis Institute of Art 2013.29.1262, https://collections.artsmia.org/art/117051 | Shibata Gitō | Public domain |
+| ghost5.webp, ghost5_wet.webp | Ghost, early 19th century, Minneapolis Institute of Art 2015.114.36, https://collections.artsmia.org/art/123843 | unknown, Japan | Public domain |
+| smoke.webp (the wisp over the lamp) | Ghost and Oil Lamp, 1810, The Cleveland Museum of Art 1992.71, https://clevelandart.org/art/1992.71 | Tani Bun'ichi | CC0 1.0 |
+
 ## Code used by the two-player mode (src/coop, loaded only when เล่นสองคน is chosen)
 
 | package | use | author | licence |

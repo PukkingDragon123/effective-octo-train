@@ -5,16 +5,23 @@
 // a few crumbs fall to the floor.
 //
 //   createChips(stage, { position, yaw, enabled }) -> { state 'table'|'held'|'gone', eaten, lastEatAt, putAway() }
+//   in the cab (src/game/stamina/snacks.js): opts { parent (the bag lies in this object), quaternion, hand 'L', count, id,
+//   back: true (putAway puts it back where it lay, a finished bag is 'gone' until refill()) }
+//   bus 'chips:bite' {} for every crisp eaten
+// With the rider's own hands (player.eatChips) one press is a small meal: he rips the bag open, eats a few, puts it back.
 import * as THREE from 'three';
 import { g } from '../context.js';
+import { bus } from '../../core/Events.js';
 import { input } from '../../core/Input.js';
 import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { clamp, smoothstep, easeInOut, makeRng, noise } from '../../core/math.js';
 import { paintedMaterial } from '../../render/index.js';
 import { sfx, ground } from './common.js';
+import { wait } from '../util.js';
+import { tearBag } from '../../characters/glb/fphands.js';
 
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const BAG = { w: 0.15, h: 0.21, t: 0.027 };
 
 /** The pillow bag: two crinkled foil faces that meet at the side folds and the crimped seals. */
@@ -138,8 +145,9 @@ export function createChips(stage, opts = {}) {
   const root = new THREE.Group();
   root.name = 'chipsBag';
   root.add(bag);
-  const grip = new THREE.Object3D(); // where the right hand holds it (lower edge, facing side)
-  grip.position.set(0.04, -0.07, 0.01);
+  const hand = opts.hand || 'R', sd = hand === 'L' ? -1 : 1, COUNT = opts.count ?? 14;
+  const grip = new THREE.Object3D(); // where the hand holds it (lower edge, facing side)
+  grip.position.set(0.04 * sd, -0.07, 0.01);
   root.add(grip);
   const crispMat = paintedMaterial({ color: 0xd9a24a, roughness: 0.6, brush: 0.3, side: THREE.DoubleSide, name: 'crisp' });
   const crisp = new THREE.Mesh(crispGeometry(), crispMat);
@@ -163,20 +171,28 @@ export function createChips(stage, opts = {}) {
   // on the table, lying a little crumpled
   const tablePos = opts.position.clone();
   const tableQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.06, 0, (opts.yaw ?? 0) + 0.5, 'YXZ'));
-  root.position.copy(tablePos).add(_v.set(0, BAG.t * 0.7, 0));
-  root.quaternion.copy(tableQ);
+  if (opts.quaternion) tableQ.copy(opts.quaternion);
+  else tablePos.y += BAG.t * 0.7;
+  const lay = () => {
+    if (opts.parent) opts.parent.add(root);
+    root.position.copy(tablePos);
+    root.quaternion.copy(tableQ);
+    root.scale.setScalar(1);
+  };
+  lay();
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.12), new THREE.MeshBasicMaterial());
   hit.layers.set(LAYERS.INTERACT);
   root.add(hit);
   const C = { state: 'table', eaten: 0, lastEatAt: -1e9, anim: null, pick: 0 };
   const item = interact.register({
-    id: 'garage.chips', object: hit, labelTH: 'หยิบขนม', labelEN: 'Pick up the crisps', icon: 'hand', reach: 1.7,
+    id: opts.id || 'garage.chips', object: hit, labelTH: 'หยิบขนม', labelEN: 'Pick up the crisps', icon: 'hand', reach: 1.7,
     enabled: () => C.state === 'table' && (opts.enabled ? opts.enabled() : true),
     onUse: () => pickUp(),
   });
   stage.add(() => {
     interact.unregister(item);
     hit.geometry.dispose();
+    if (C.auto) g.player?.fp?.stop?.();
     releaseHand();
   });
 
@@ -191,11 +207,46 @@ export function createChips(stage, opts = {}) {
     if (C.state !== 'table') return;
     C.state = 'held';
     C.pick = 0;
+    C.back = 0;
+    if (opts.parent) g.engine.scene.attach(root);
     C.from = root.position.clone();
     C.fromQ = root.quaternion.clone();
     hit.layers.disable(LAYERS.INTERACT);
     sfx('paper_rustle', { object: root, volume: 0.75, rate: 1.25 });
-    g.player?.reach?.(grip, { hand: 'R', duration: 0.4, hold: 1e6, press: false });
+    if (g.player?.eatChips) return meal();
+    g.player?.reach?.(grip, { hand, duration: 0.4, hold: 1e6, press: false });
+  }
+  /** Rip, a few crisps, wipe the fingers (the hands and the bag are moved by player.eatChips). */
+  function meal() {
+    C.auto = true;
+    let heard = false;
+    g.player.eatChips(root, {
+      crisp, bites: Math.min(4, COUNT - C.eaten), size: [BAG.w, BAG.h],
+      onRip: (k) => {
+        tearBag(root, k, [BAG.w, BAG.h]);
+        if (!heard) { heard = true; sfx('paper_unfold', { object: root, volume: 0.9, rate: 1.7 }); }
+      },
+      onTake: () => sfx('paper_rustle', { object: root, volume: 0.45, rate: 1.5 }),
+      onBite: () => {
+        const cam = g.engine.camera;
+        crumbsAt(mouth.copy(cam.position).add(_v.set(0, -0.08, -0.06).applyQuaternion(cam.quaternion)), 7);
+        crunch(0.8);
+        wait(0.3).then(() => crunch(0.5));
+        C.eaten++;
+        C.lastEatAt = g.engine.time;
+        bus.emit('chips:bite', { n: C.eaten });
+      },
+    }).catch((e) => console.warn('[chips]', e)).then(() => {
+      C.auto = false;
+      if (C.state === 'held') goBack();
+    });
+  }
+  function goBack() {
+    C.state = 'back';
+    C.back = 0;
+    C.from.copy(root.position);
+    C.fromQ.copy(root.quaternion);
+    g.player?.reach?.(grip, { hand, duration: 0.15, hold: 1e6, press: false });
   }
   function eat() {
     if (C.state !== 'held' || C.anim) return;
@@ -206,28 +257,51 @@ export function createChips(stage, opts = {}) {
   C.eat = () => eat();
   C.putAway = () => {
     if (C.state !== 'held') return;
-    C.state = 'gone';
     sfx('paper_rustle', { volume: 0.5, rate: 0.9 });
+    crisp.visible = false;
+    C.anim = null;
+    if (opts.back) { // back to where it lay, in his hand all the way
+      goBack();
+      if (C.auto) g.player.fp?.stop?.();
+      return;
+    }
+    C.state = 'gone';
+    if (C.auto) g.player.fp?.stop?.();
     releaseHand();
     root.visible = false;
-    crisp.visible = false;
   };
+  /** Another bag lies there (only call it while nobody looks). */
+  C.refill = () => {
+    if (C.state !== 'gone') return;
+    C.state = 'table';
+    C.eaten = 0;
+    root.userData.open = 0;
+    if (geo.userData.shut) {
+      geo.attributes.position.array.set(geo.userData.shut);
+      geo.attributes.position.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+    lay();
+    root.visible = true;
+    hit.layers.enable(LAYERS.INTERACT);
+  };
+  C.root = root;
 
   // the held pose, in front of the chest, low right, label toward the eyes
   const heldPose = (lift, outPos, outQ) => {
     const cam = g.engine.camera;
     const f = _v.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const u = _v2.set(0, 1, 0).applyQuaternion(cam.quaternion);
-    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
-    outPos.copy(cam.position).addScaledVector(f, 0.31 - 0.1 * lift).addScaledVector(u, -0.17 + 0.1 * lift).addScaledVector(r, 0.1 - 0.07 * lift);
-    outQ.copy(cam.quaternion).multiply(_q.setFromEuler(_e.set(-0.4 + 0.75 * lift, -0.3 + 0.2 * lift, 0.12, 'YXZ')));
+    const r = _v3.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    outPos.copy(cam.position).addScaledVector(f, 0.31 - 0.1 * lift).addScaledVector(u, -0.17 + 0.1 * lift).addScaledVector(r, (0.1 - 0.07 * lift) * sd);
+    outQ.copy(cam.quaternion).multiply(_q.setFromEuler(_e.set(-0.4 + 0.75 * lift, (-0.3 + 0.2 * lift) * sd, 0.12 * sd, 'YXZ')));
   };
   const hp = new THREE.Vector3(), hq = new THREE.Quaternion();
   const mouth = new THREE.Vector3();
   let next = 0;
   stage.update((dt) => {
     const t = g.engine.time;
-    if (C.state === 'held') {
+    if (C.state === 'held' && !C.auto) {
       let lift = 0;
       const A = C.anim;
       if (A) {
@@ -260,11 +334,36 @@ export function createChips(stage, opts = {}) {
           C.anim = null;
           C.eaten++;
           C.lastEatAt = t;
-          if (C.eaten >= 14) C.putAway();
+          bus.emit('chips:bite', { n: C.eaten });
+          if (C.eaten >= COUNT) C.putAway();
         }
       } else if (input.pressed('interact') && !interact.current && C.pick >= 1) {
         input.consume?.('interact');
         eat();
+      }
+    }
+    if (C.state === 'back') {
+      C.back = Math.min(1, C.back + dt / 0.55);
+      const k = easeInOut(C.back), P = opts.parent;
+      if (P) {
+        P.localToWorld(_v3.copy(tablePos));
+        P.getWorldQuaternion(_q).multiply(tableQ);
+      } else {
+        _v3.copy(tablePos);
+        _q.copy(tableQ);
+      }
+      root.position.lerpVectors(C.from, _v3, k);
+      root.quaternion.slerpQuaternions(C.fromQ, _q, k);
+      if (C.back >= 1) {
+        releaseHand();
+        if (C.eaten >= COUNT) {
+          C.state = 'gone';
+          root.visible = false;
+        } else {
+          C.state = 'table';
+          lay();
+          hit.layers.enable(LAYERS.INTERACT);
+        }
       }
     }
     // crumbs
@@ -279,7 +378,7 @@ export function createChips(stage, opts = {}) {
         q.p.addScaledVector(q.v, dt);
         q.r.x += dt * 9;
         q.r.z += dt * 7;
-        const gy = ground(q.p.x, q.p.z) + 0.003;
+        const gy = opts.parent ? -1e9 : ground(q.p.x, q.p.z) + 0.003;
         if (q.p.y <= gy) {
           q.p.y = gy;
           q.rest = true;
@@ -290,6 +389,7 @@ export function createChips(stage, opts = {}) {
       crumbs.setMatrixAt(i, m4);
     }
     if (any || next) crumbs.instanceMatrix.needsUpdate = true;
+    crumbs.visible = any;
     next = any ? 1 : 0;
   }, 52);
 
@@ -302,7 +402,7 @@ export function createChips(stage, opts = {}) {
       q.p.copy(p).add(_v.set((rng() - 0.5) * 0.04, -0.02, (rng() - 0.5) * 0.04));
       q.v.set((rng() - 0.5) * 0.5, rng() * 0.4, (rng() - 0.5) * 0.5);
       q.r.set(rng() * 6, rng() * 6, rng() * 6);
-      q.life = 9;
+      q.life = opts.parent ? 0.45 : 9; // (in the cab they are gone in his lap)
       q.rest = false;
     }
   }

@@ -8,7 +8,7 @@ import { particles, lightPool } from '../render/index.js';
 import * as THREE from 'three';
 import { LAYERS } from '../core/layers.js';
 import { settings } from '../core/Settings.js';
-import { mirrorDirtTex } from './VehicleTextures.js';
+import { glassDirtTex } from './VehicleTextures.js';
 import { roundRectPlane } from './geom.js';
 
 const _C = new THREE.Vector3(), _N = new THREE.Vector3(), _U = new THREE.Vector3(), _R = new THREE.Vector3();
@@ -29,7 +29,8 @@ const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 
  */
 export function reducedPass(fn) {
   const hidden = [];
-  for (const o of [particles?.group, lightPool?.group]) if (o?.visible) {
+  // the lamps' sprites only: hiding the lights too would change the light count and compile every shader a second time
+  for (const o of [particles?.group, ...(lightPool?.group.children || []).filter((c) => !c.isLight)]) if (o?.visible) {
     o.visible = false;
     hidden.push(o);
   }
@@ -93,7 +94,8 @@ void main() {
   vec2 uv = p.xy / p.w;
   vec3 c = texture2D(tMirror, uv).rgb * uTint;
   c = mix(vec3(0.004), c, uValid);
-  float d = texture2D(tDirt, vUv).r * uDirtAmt;
+  vec3 im = texture2D(tDirt, vUv * vec2(0.6, 0.22) + 0.13).rgb;
+  float d = (im.r * 0.35 + im.g * 0.45 + im.b * 0.5) * uDirtAmt;
   c = c * (1.0 - d * 0.45) + vec3(0.012, 0.012, 0.011) * d;
   vec2 e = abs(vUv - 0.5) * 2.0;
   float edge = smoothstep(0.86, 1.0, max(e.x, e.y));
@@ -121,7 +123,7 @@ class Mirror {
     this.rt = null;
     this.uniforms = {
       tMirror: { value: null },
-      tDirt: { value: mirrorDirtTex() },
+      tDirt: { value: glassDirtTex() },
       uMirrorMatrix: { value: this.texMatrix },
       uValid: { value: 0 },
       uDirtAmt: { value: opts.dirt ?? 0.5 },

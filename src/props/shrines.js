@@ -1,19 +1,14 @@
-// Spirit houses (ศาลพระภูมิ Thai style, small Chinese red shrine, twin ศาลตายาย),
-// incense pots and tri-colour cloth wraps for sacred trees.
-import { addBuilding, hasBuilding } from './lib/buildings.js';
+// Spirit houses (ศาลพระภูมิ, ศาลตายาย), incense pots, the three-coloured cloth and the tray of rice and red water;
+// roof pieces shared with the temple and the sala.
 import * as THREE from 'three';
-import { Kit, bevelBox, bbox, lathe, cyl, tube, torus, sphere, quad, extrude, smoothPath, blob, squareMoulding, baluster, makeRng, noise } from './lib/kit.js';
+import { bmat } from './lib/buildings.js';
+import { Kit, bevelBox, bbox, lathe, cyl, tube, sphere, extrude, smoothPath, blob } from './lib/kit.js';
 
-// moulding profiles [[outward offset, y]] (metres at size 1)
-const M_BASE = [[0.03, 0], [0.03, 0.02], [0.018, 0.03], [0.022, 0.045], [0.008, 0.06], [0.004, 0.075], [0, 0.08]];
-const M_CAP = [[0, 0], [0.006, 0.006], [0.02, 0.018], [0.016, 0.03], [0.03, 0.042], [0.036, 0.06], [0.036, 0.072], [0.02, 0.076]];
-const M_CORNICE = [[0, 0], [0.008, 0.008], [0.008, 0.016], [0.022, 0.026], [0.03, 0.04], [0.03, 0.05], [0.0, 0.05]];
-import { mat, glowMat, signMat } from './lib/materials.js';
-import { hangCloth } from './lib/cloth.js';
+import { mat, glowMat } from './lib/materials.js';
 import { lightSpec } from './lib/lights.js';
-import { G, PAL, bottle, candle, incensePot, garland, flowerString, fruitPlate, zebras, dancers, plate, glassWater, teacup, offeringTray, lantern, useAsset } from './lib/small.js';
-import { elderGeo, dancerGeo } from './lib/figures.js';
-import { jossPaper, card, findPrint } from './lib/print.js';
+import { G, RED, candleFlame, incensePot, redDrink, redFill, riceBowl, strawGeo } from './lib/small.js';
+import { goodsMat, shrineParts, whenShrines } from './lib/goods.js';
+import { Drape, drapeMesh } from './lib/drape.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function anchor(parent, name, x, y, z, yaw = 0) {
@@ -106,214 +101,112 @@ const _bc = new THREE.Color();
 // ---------------------------------------------------------------------------
 // Spirit houses
 // ---------------------------------------------------------------------------
+// ศาลพระภูมิ: a little temple hall and its railed terrace on ONE slim post. ศาลตายาย: a small wooden Thai house on
+// four thin legs, with a ladder. Both are modelled in tools/blender/shrines.py with their offerings on them; drinks,
+// flames, the three-coloured cloth and the garland are added here. Everything is built once and shared.
+const HOUSES = {
+  phum: {
+    deck: 1.5, front: 0.345, half: [0.48, 0.42], candles: [[0.115, 0.1, 0.372], [-0.115, 0.085, 0.372]], offering: [-0.1, 0.012, 0.262],
+    drinks: [['glass', -0.215, 0.335, 0.9], ['bottle', 0.3, 0.325, 0.8], ['bottle', -0.385, 0.33, 1]],
+    drape(d) {
+      d.cloth({ r: 0.0635, y: 1.07, h: 0.13, tails: 5, len: 0.42, w: 0.062 });
+      d.garland(V(0.185, 1.6, 0.418), { L: 0.14, r: 0.0135, wide: 0.036, front: 0.055, tassel: 0.062 });
+      return { cols: [{ x: 0, z: 0, r: 0.066, y0: 0, y1: 1.29 }, { x: 0, z: 0, hx: 0.456, hz: 0.437, y0: 1.38, y1: 1.5 }, { x: 0.185, z: 0.4, hx: 0.018, hz: 0.018, y0: 1.5, y1: 1.59 }] };
+    },
+  },
+  yai: {
+    deck: 1, front: 0.3, half: [0.42, 0.4], candles: [[0.11, 0.06, 0.325], [-0.11, 0.075, 0.325]], offering: [-0.1, 0.012, 0.225],
+    drinks: [['glass', -0.225, 0.27, 0.95], ['glass', -0.31, 0.24, 0.6], ['bottle', 0.335, 0.27, 0.85]],
+    drape(d) {
+      d.cloth({ r: 0.030, y: 0.8, h: 0.085, tails: 5, len: 0.3, w: 0.05 });
+      return { cols: [{ x: 0, z: 0, r: 0.032, y0: 0, y1: 0.95 }] };
+    },
+    at: [-0.303, 0, 0.262], // the front leg the cloth is tied to
+    drape2(d) {
+      d.garland(V(0.17, 1.09, 0.388), { L: 0.13, r: 0.0135, wide: 0.034, front: 0.02, tassel: 0.06 });
+      return { cols: [{ x: 0, z: 0, hx: 0.42, hz: 0.392, y0: 0.94, y1: 1.0 }] };
+    },
+  },
+};
+const NEAR = 14, GONE = 84; // metres: full model; nothing at all
+const models = new Map();
+
+/** Shared by every shrine of a kind: finished meshes near by, one plain mesh further off. */
+function houseModel(id) {
+  let M = models.get(id);
+  if (M) return M;
+  const H = HOUSES[id], k = new Kit(3, {}), g = new Kit(4, {}), raw = { w: false, uv: 'keep' };
+  for (const { geo, key } of shrineParts(id + '|near')) {
+    const [name, two] = key.split('|');
+    if (name === 'goods') g.add(goodsMat(), geo, raw);
+    else k.add(bmat(name, !!two), geo, raw);
+  }
+  for (const [kind, x, z, level] of H.drinks) redDrink(g, { kind, lean: true, p: [x, H.deck, z], level, s: kind === 'glass' ? 0.85 : 0.9, strawYaw: x * 9 + 1, strawColor: x > 0 ? 0xd8d4cc : 0xe0708e });
+  for (const [x, h, z] of H.candles) g.add(glowMat('candle'), candleFlame(), { p: [x, H.deck + h + 0.004, z], s: 0.8, w: false });
+  const meshes = (kit) => {
+    const root = kit.build({ name: 'spiritHouse' }), out = [...root.children];
+    for (const m of out) m.geometry.attributes.position.needsUpdate = true; // shared: its arrays must stay (render/slimGeometry.js)
+    return out;
+  };
+  const d = new Drape(id === 'phum' ? 5 : 8), first = H.drape(d);
+  if (H.at) { // built round the post at the origin, then moved to its leg
+    for (let i = 0; i < d.p.length; i += 3) (d.p[i] += H.at[0]), (d.p[i + 1] += H.at[1]), (d.p[i + 2] += H.at[2]);
+    for (const c of first.cols) (c.x += H.at[0]), (c.z += H.at[2]);
+  }
+  if (H.drape2) first.cols.push(...H.drape2(d).cols);
+  const f = new Kit(5, {});
+  for (const { geo } of shrineParts(id + '|far')) f.add(mat('far'), geo, raw);
+  M = { house: meshes(k), goods: meshes(g), far: meshes(f), drape: d.build(first) };
+  models.set(id, M);
+  return M;
+}
+
 /**
- * ศาลพระภูมิ / ศาลตายาย / small Chinese shrine.
- * opts {style:'thai'|'chinese'|'twin', size=1, seed, offerings=true, age=0.7, lights=false}
- * -> { object, incenseAnchor, candleAnchor, offeringAnchor, smokeAnchor, candleAnchors[],
- *      lights (candle glows / red lamps), colliders }
+ * A spirit house. opts { style: 'thai' (ศาลพระภูมิ) | 'twin' | 'chinese' (both ศาลตายาย), size=1, seed, offerings=true }
+ * -> { object, incenseAnchor, candleAnchor, offeringAnchor, smokeAnchor, candleAnchors[], groundOfferingAnchor,
+ *      lights (candle glows), lightSpec, colliders }
+ * offeringAnchor: a free strip of the deck left of the censer.
  */
 export function createSpiritHouse(opts = {}) {
-  const style = opts.style ?? 'thai';
-  const seed = opts.seed ?? 1;
-  const age = opts.age ?? 0.7;
-  const S = opts.size ?? 1;
+  const style = opts.style ?? 'thai', S = opts.size ?? 1, id = style === 'thai' ? 'phum' : 'yai', H = HOUSES[id];
   const group = new THREE.Group();
   group.name = 'spiritHouse_' + style;
-  const k = new Kit(seed, { grime: 0.45 * age + 0.1, grimeH: 0.5, mossLow: 0.7 * age, mossH: 0.45, moss: 0.25 * age, streak: 0.4 * age, vary: 0.16 });
-  const rng = makeRng(seed * 11 + 7);
   const out = { object: group, lights: [], candleAnchors: [], colliders: [] };
-  k.push(null, null, S);
-  let deck = 0;
-  const modelled = 'spirit_' + style;
-  if (addBuilding(k, modelled)) deck = style === 'thai' ? 1.55 : style === 'chinese' ? 0.32 : 1.01; // deck heights of tools/blender/buildings/shrines.py
-  else if (style === 'thai') deck = buildThaiHouse(k, rng, age, opts);
-  else if (style === 'chinese') deck = buildChineseShrine(k, rng, age, opts, group, out);
-  else deck = buildTwinHouse(k, rng, age, opts);
-  // ---- offerings ------------------------------------------------------------
-  const front = style === 'chinese' ? 0.36 : style === 'twin' ? 0.32 : 0.38;
-  if (opts.offerings !== false) k.details(() => {
-    k.push([0, deck, 0]);
-    if (style !== 'chinese') {
-      incensePot(k, { p: [0, 0, front], rad: 0.055, seed: seed + 1, color: 0xb0a070, metal: true, legs: true, sticks: 16 });
-      for (const sx of [-1, 1]) candle(k, { p: [sx * 0.11, 0, front + 0.03], h: 0.09 + rng() * 0.05, color: rng() < 0.5 ? 0xd8d0b8 : 0xb8241c });
-      // red soda bottles with straws, lined along the front edge
-      // a few soda bottles with straws at the front corners (the rest on the ground)
-      const nb = style === 'thai' ? 2 + Math.floor(rng() * 2) : 3;
-      for (let i = 0; i < nb; i++) {
-        const sx = i % 2 ? 1 : -1;
-        const onDeck = style === 'twin' && hasBuilding(modelled); // modelled deck: keep them behind the lip, left of the censer
-        const x = style === 'thai' ? sx * (0.4 - Math.floor(i / 2) * 0.08) : onDeck ? -0.38 + i * 0.1 : -0.3 + i * 0.12;
-        bottle(k, { p: [x, 0, front + (style === 'thai' ? 0.04 : onDeck ? 0.02 : 0.11) - Math.floor(i / 2) * 0.08], straw: true, strawYaw: rng() * 6, kind: 'soda', color: rng() < 0.8 ? PAL.sodaRed : PAL.sodaGreen, s: 0.9 });
-      }
-      dancers(k, { p: [0.24, 0, front - 0.1], n: 1, size: 1.0 });
-      dancers(k, { p: [-0.24, 0, front - 0.1], n: 1, size: 1.0 });
-      fruitPlate(k, { p: [-0.12, 0, front - 0.1], kind: ['banana', 'orange', 'lychee', 'pear'][Math.floor(rng() * 4)], s: 0.7, seed: seed + 3 });
-      glassWater(k, { p: [0.12, 0, front - 0.1], s: 0.8 });
-      if (style === 'twin' && hasBuilding(modelled)) for (const sx of [-1, 1]) garland(k, { p: [sx * 0.29, 0.24, 0.10], len: 0.1, s: 0.8, color: sx > 0 ? PAL.marigold : PAL.jasmine });
-      if (style === 'thai') garland(k, hasBuilding(modelled) ? { p: [0, 0.36, 0.2], len: 0.12, s: 0.9 } : { p: [0, 0.55, 0.17], len: 0.12, s: 0.9 });
+  whenShrines(() => {
+    const M = houseModel(id), lod = new THREE.LOD(), near = new THREE.Group(), far = new THREE.Group();
+    const put = (m, to) => {
+      const c = new THREE.Mesh(m.geometry, m.material);
+      c.name = m.name;
+      c.castShadow = m.castShadow && !/gilt/.test(m.material.name);
+      c.receiveShadow = true;
+      c.matrixAutoUpdate = false;
+      to.add(c);
+    };
+    for (const m of M.house) put(m, near);
+    if (opts.offerings !== false) {
+      near.add(drapeMesh(M.drape)); // before the glass: same place, drawn in this order
+      for (const m of M.goods) put(m, near);
     }
-    if (style === 'chinese' && hasBuilding(modelled)) {
-      // the earth lord's low house: clay censer, stub candles, water, two servants, a fresh garland on the door
-      incensePot(k, { p: [0, 0, front], rad: 0.07, seed: seed + 1, color: 0x7a5a44, sticks: 18 });
-      for (const sx of [-1, 1]) candle(k, { p: [sx * 0.15, 0, front + 0.02], h: 0.04 + rng() * 0.07, color: 0xd8b060 });
-      dancers(k, { p: [0.3, 0, front - 0.12], n: 1, size: 1.25 });
-      dancers(k, { p: [-0.3, 0, front - 0.13], n: 1, size: 1.25 });
-      glassWater(k, { p: [0.16, 0, front - 0.13], s: 0.9 });
-      fruitPlate(k, { p: [-0.13, 0, front - 0.12], kind: 'banana', s: 0.75, seed: seed + 3 });
-      garland(k, { p: [0, 0.36, 0.16], len: 0.13, s: 0.9 });
-    }
-    k.pop();
-    // ground-level clutter: zebras, old bottles, dried garlands, more figurines
-    const gz = style === 'chinese' ? 0.55 : 0.55;
-    zebras(k, { p: [0.0, 0, gz], n: 2 + Math.floor(rng() * 3), spread: 0.75, seed: seed + 5, moss: age * 0.5 });
-    for (let i = 0; i < 5; i++) bottle(k, { p: [-0.45 + rng() * 0.9, 0, gz + 0.12 + rng() * 0.2], straw: rng() < 0.7, strawYaw: rng() * 6, color: rng() < 0.85 ? PAL.sodaRed : PAL.sodaGreen, s: 1 });
-    if (rng() < 0.7) bottle(k, { p: [0.3, 0.03, gz + 0.2], r: [Math.PI / 2, rng() * 6, 0], straw: false, color: 0x6a1010 });
-    garland(k, { p: [-0.25, 0.01, gz + 0.05], r: [-Math.PI / 2 + 0.1, rng() * 3, 0], len: 0.14, color: 0x8a7a5a, accent: 0x6a4a2a, rose: 0x4a1a14 });
-    dancers(k, { p: [0.32, 0, gz - 0.05], n: 1, size: 1.2 });
-    // printed offerings: a stack of gold joss paper, lottery tickets left for a lucky number,
-    // a little amulet card tucked against the post base
-    jossPaper(k, { p: [-0.42, 0, gz + 0.32], r: rng() * 6, n: 5, loose: 2, seed: seed + 9 });
-    // carved wooden elephants offered for a granted wish (CC0 model when loaded)
-    for (let i = 0; i < (style === 'chinese' ? 1 : 2); i++) useAsset(k, 'carved_wooden_elephant', { p: [0.42 - i * 0.16, 0, gz + 0.1 + i * 0.05], r: -0.3 + i * 0.5 }, { fit: { h: 0.11 + i * 0.03 }, w: { moss: 0.3 * age, grime: 0.3 } });
-    const lot = findPrint([['lottery']], rng);
-    if (lot) for (let i = 0; i < 2; i++) card(k, lot.kind, lot.opts, { p: [0.18 + i * 0.05, 0.004 + i * 0.001, gz + 0.38 + i * 0.03], r: [-Math.PI / 2, 0, rng() * 6, 'XYZ'], curl: 0.008, seed: seed + 50 + i, wt: { grime: 0.4, ground: -0.4, vary: 0.3 } });
-    const bc = findPrint([['amulet_card']], rng);
-    if (bc && style === 'thai') card(k, bc.kind, bc.opts, { p: [0.02, 0.215, 0.087], r: [-0.25, 0, 0.05], scale: 1.2, seed: seed + 60, wt: false });
+    for (const m of M.far) put(m, far);
+    lod.name = 'spiritHouse:LOD';
+    lod.scale.setScalar(S);
+    lod.addLevel(near, 0);
+    lod.addLevel(far, NEAR, 0.06);
+    lod.addLevel(new THREE.Object3D(), GONE);
+    group.add(lod);
   });
-  k.pop();
-  group.add(k.build({ name: 'spiritHouse', detailDistance: opts.detailDistance ?? 32 }));
-  // anchors (scaled)
-  const ay = deck * S;
-  out.incenseAnchor = anchor(group, 'incense', 0, ay + 0.06 * S, front * S);
-  out.smokeAnchor = anchor(group, 'smoke', 0, ay + 0.15 * S, front * S);
-  out.candleAnchor = anchor(group, 'candle', 0.11 * S, ay + 0.12 * S, (front + 0.03) * S);
-  out.candleAnchors.push(out.candleAnchor, anchor(group, 'candle2', -0.11 * S, ay + 0.12 * S, (front + 0.03) * S));
-  out.offeringAnchor = anchor(group, 'offering', -0.12 * S, ay + 0.02 * S, (front - 0.1) * S);
-  out.groundOfferingAnchor = anchor(group, 'groundOffering', 0, 0, 0.6 * S);
+  const a = (name, x, y, z) => anchor(group, name, x * S, y * S, z * S), D = H.deck, F = H.front;
+  out.incenseAnchor = a('incense', 0, D + 0.075, F);
+  out.smokeAnchor = a('smoke', 0, D + 0.2, F);
+  H.candles.forEach(([x, h, z], i) => out.candleAnchors.push(a(i ? 'candle2' : 'candle', x, D + h + 0.02, z)));
+  out.candleAnchor = out.candleAnchors[0];
+  out.offeringAnchor = a('offering', H.offering[0], D + H.offering[1], H.offering[2]);
+  out.groundOfferingAnchor = a('groundOffering', 0, 0, 0.6);
   // no halo sprite: the light sits in front of the flame, a halo there would hang in the air
-  if (style !== 'chinese' || hasBuilding(modelled)) for (const a of out.candleAnchors) out.lights.push(lightSpec('candle', a, { intensity: 0.5, glow: false, offset: new THREE.Vector3(0, 0.05, 0.08) }));
+  for (const c of out.candleAnchors) out.lights.push(lightSpec('candle', c, { intensity: 0.5, glow: false, offset: new THREE.Vector3(0, 0.05, 0.08) }));
   out.lightSpec = out.lights[0];
-  out.colliders.push(style === 'twin' ? { x: 0, z: 0, hx: 0.55 * S, hz: 0.35 * S, yaw: 0 } : style === 'thai' ? { x: 0, z: 0, hx: 0.48 * S, hz: 0.42 * S, yaw: 0 } : { x: 0, z: 0, hx: 0.42 * S, hz: 0.36 * S, yaw: 0 });
+  out.colliders.push({ x: 0, z: 0, hx: H.half[0] * S, hz: H.half[1] * S, yaw: 0 });
   return out;
-}
-
-function buildThaiHouse(k, rng, age, opts) {
-  const postH = 1.25;
-  const white = 0xe8e0cc, gold = 0xd8a848, red = 0x9a2418;
-  // tiled plinth + post
-  k.add(mat('concrete'), bbox(0.52, 0.14, 0.52, 0.02, 0.15), { color: 0xc8c0b0, w: { mossLow: 0.9 * age, grime: 0.6 } });
-  k.add(mat('ceramic'), bbox(0.46, 0.06, 0.46, 0.008, 0.1), { p: [0, 0.14, 0], color: 0x8a3a2a, w: { grime: 0.5, grimeH: 0.3 } });
-  k.add(mat('plaster'), bbox(0.17, postH, 0.17, 0.015, 0.25), { p: [0, 0.2, 0], color: white, w: { mossLow: 0.6 * age, mossH: 0.7, streak: 0.5 * age } });
-  // moulded post base + lotus-band capital (mitred mouldings, not stacked slabs)
-  k.add(mat('gold'), G('shBase', () => squareMoulding(0.085, 0.085, M_BASE, { top: false })), { p: [0, 0.2, 0], color: gold, w: { grime: 0.5, grimeH: 0.3, ground: 0 } });
-  k.add(mat('gold'), G('shCap', () => squareMoulding(0.085, 0.085, M_CAP, { top: true })), { p: [0, postH + 0.03, 0], color: gold });
-  k.add(mat('gold'), G('shCollar', () => squareMoulding(0.085, 0.085, [[0, 0], [0.012, 0.006], [0.012, 0.022], [0, 0.028]])), { p: [0, 0.62, 0], color: gold });
-  // bracket flare under the deck
-  k.add(mat('plaster'), G('flare2', () => cyl(0.44, 0.1, 0.2, 4, 0.01).rotateY(Math.PI / 4)), { p: [0, postH + 0.06, 0], color: white, w: { streak: 0.6 * age } });
-  const deck = postH + 0.3;
-  // everything above the deck is built at 1.3x around the deck point (a generous house)
-  k.push([0, deck, 0], null, 1.3);
-  k.push([0, -deck, 0]);
-  // deck with balustrade
-  k.add(mat('plaster'), bbox(0.78, 0.05, 0.78, 0.012, 0.15), { p: [0, deck - 0.05, 0], color: white, w: { moss: 0.5 * age, dust: 0.2 } });
-  k.add(mat('gold'), G('deckCornice', () => squareMoulding(0.39, 0.39, [[0.0, 0], [0.012, 0.004], [0.012, 0.012], [0.006, 0.018], [0.018, 0.03], [0.02, 0.04], [0.006, 0.045], [0, 0.05]])), { p: [0, deck - 0.075, 0], color: gold });
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.add(mat('gold'), G('bpost', () => bbox(0.03, 0.11, 0.03, 0.006, 0.1)), { p: [sx * 0.37, deck, sz * 0.37], color: gold });
-  for (const s of [-1, 1]) {
-    k.add(mat('lacquer'), G('brail', () => bbox(0.74, 0.02, 0.02, 0.005, 0.15)), { p: [0, deck + 0.09, s * 0.37], color: red });
-    k.add(mat('lacquer'), G('brail', () => bbox(0.74, 0.02, 0.02, 0.005, 0.15)), { p: [s * 0.37, deck + 0.09, 0], r: Math.PI / 2, color: red });
-    for (let i = -2; i <= 2; i++) {
-      if (s > 0 && Math.abs(i) < 1) continue; // front opening
-      k.add(mat('gold'), G('baluster2', () => baluster(0.09, 0.011, 8)), { p: [i * 0.13, deck, s * 0.37], color: gold });
-      k.add(mat('gold'), G('baluster2', () => baluster(0.09, 0.011, 8)), { p: [s * 0.37, deck, i * 0.13], color: gold });
-    }
-  }
-  // house body (set back so the porch in front holds offerings)
-  const bz = -0.08;
-  k.add(mat('plaster'), bbox(0.42, 0.36, 0.4, 0.01, 0.12), { p: [0, deck, bz], color: 0xece4d0, w: { streak: 0.45 * age, grime: 0.2, grimeH: 0.1, ground: deck } });
-  // corner pilasters + gold mouldings
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(mat('gold'), G('pilaster', () => bbox(0.04, 0.37, 0.04, 0.006, 0.12)), { p: [sx * 0.21, deck, bz + sz * 0.2], color: gold });
-  k.add(mat('gold'), G('bodyCornice', () => squareMoulding(0.21, 0.2, M_CORNICE, { top: true })), { p: [0, deck + 0.33, bz], color: gold });
-  k.add(mat('gold'), G('bodyBase', () => squareMoulding(0.21, 0.2, [[0.02, 0], [0.02, 0.012], [0.01, 0.02], [0.004, 0.03], [0, 0.034]])), { p: [0, deck, bz], color: gold });
-  // door: dark niche + gold frame + tiny Phra Phum figure inside
-  k.add(mat('dark'), bbox(0.15, 0.24, 0.02, 0.004, 0.1), { p: [0, deck + 0.03, bz + 0.195], color: 0x1a0c08, w: false });
-  k.add(mat('gold'), G('doorframe', () => {
-    const s = new THREE.Shape();
-    s.moveTo(-0.1, 0);
-    s.lineTo(0.1, 0);
-    s.lineTo(0.1, 0.26);
-    s.lineTo(0.0, 0.31);
-    s.lineTo(-0.1, 0.26);
-    s.closePath();
-    const hole = new THREE.Path();
-    hole.moveTo(-0.075, 0.0);
-    hole.lineTo(0.075, 0.0);
-    hole.lineTo(0.075, 0.24);
-    hole.lineTo(-0.075, 0.24);
-    hole.closePath();
-    s.holes.push(hole);
-    return extrude(s, 0.02, 0.003);
-  }), { p: [0, deck + 0.03, bz + 0.21], color: gold, w: false });
-  k.add(mat('gold'), dancerGeo(), { p: [0, deck + 0.03, bz + 0.15], s: 0.75, color: 0xe8c060, w: false });
-  // side windows
-  for (const s of [-1, 1]) {
-    k.add(mat('dark'), G('win', () => bbox(0.012, 0.12, 0.1, 0.003, 0.1)), { p: [s * 0.212, deck + 0.13, bz], color: 0x1a0c08, w: false });
-    k.add(mat('gold'), G('winframe', () => bbox(0.016, 0.15, 0.13, 0.003, 0.1)), { p: [s * 0.214, deck + 0.115, bz], color: gold, w: false });
-  }
-  // two-tier roof (gable to the front)
-  const ry = deck + 0.37;
-  k.push([0, ry - 0.06, bz - 0.02]);
-  thaiRoofTier(k, { w: 0.62, d: 0.66, h: 0.2, roofColor: 0xa82a1a, borderColor: 0x2a7a4a, trim: gold, scale: 1, eaveY: 0 });
-  k.pop();
-  k.push([0, ry + 0.08, bz - 0.02]);
-  thaiRoofTier(k, { w: 0.46, d: 0.44, h: 0.24, roofColor: 0xb0301c, borderColor: 0x2a7a4a, trim: gold, scale: 1.1, eaveY: 0 });
-  k.pop();
-  // garlands draped on the front corners of the balustrade
-  for (const sx of [-1, 1]) garland(k, { p: [sx * 0.37, deck + 0.1, 0.37], len: 0.13, color: PAL.jasmine, accent: PAL.marigold });
-  flowerString(k, [V(-0.36, deck + 0.1, 0.375), V(-0.2, deck + 0.02, 0.39), V(0, deck - 0.01, 0.39), V(0.2, deck + 0.02, 0.39), V(0.36, deck + 0.1, 0.375)], { color: PAL.marigold, accent: PAL.rose, rad: 0.014 });
-  k.pop();
-  k.pop();
-  // faded ribbons tied to the post (ผ้าสามสี)
-  wrapBands(k, 0.088, 0.85, 1.05, rng, [0xd04a6a, 0xd8b030, 0x2a8a4a], { square: true });
-  return deck;
-}
-
-function buildChineseShrine(k, rng, age, opts, group, out) {
-  const red = 0x9a1a12, gold = 0xd8a848;
-  // low tiled base on the ground
-  k.add(mat('concrete'), bbox(0.85, 0.3, 0.7, 0.02, 0.15), { color: 0xb8b0a0, w: { mossLow: 0.9 * age, grime: 0.6, grimeH: 0.25 } });
-  k.add(mat('ceramic'), bbox(0.8, 0.02, 0.66, 0.005, 0.15), { p: [0, 0.3, 0], color: 0x8a2a1a, w: { grime: 0.3, dust: 0.3 } });
-  const deck = 0.32;
-  // red cabinet with open front
-  k.add(mat('lacquer'), bbox(0.6, 0.5, 0.42, 0.012, 0.15), { p: [0, deck, -0.08], color: red, w: { streak: 0.5 * age, grime: 0.2, ground: deck } });
-  k.add(mat('dark'), bbox(0.42, 0.36, 0.02, 0.004, 0.1), { p: [0, deck + 0.05, 0.135], color: 0x200606, w: false });
-  // gold board + couplets (signTex)
-  k.add(signMat('shrine_board', { th: 'เจ้าที่', cn: '土地公' }), G('cboard', () => quad(0.25, 0.097)), { p: [0, deck + 0.46, 0.142], color: 0xffffff, w: false, uv: 'keep' });
-  for (const s of [-1, 1]) k.add(signMat('couplet', { side: s < 0 ? 'left' : 'right' }), G('couplet', () => quad(0.064, 0.34)), { p: [s * 0.25, deck + 0.22, 0.142], color: 0xffffff, w: false, uv: 'keep' });
-  k.add(mat('gold'), bbox(0.64, 0.03, 0.46, 0.006, 0.12), { p: [0, deck + 0.5, -0.08], color: gold });
-  // curved glazed roof with upturned corners
-  k.push([0, deck + 0.53, -0.08]);
-  chineseRoof(k, { w: 0.82, d: 0.62, h: 0.18, color: 0x2a6a4a, ridge: 0xd8a040 });
-  k.pop();
-  // altar items inside + in front
-  const deityPlace = [0, deck + 0.05, 0.02];
-  k.add(mat('gold'), dancerGeo(), { p: deityPlace, s: 0.9, color: 0xe0b860, w: false });
-  incensePot(k, { p: [0, deck, 0.22], rad: 0.06, metal: true, color: 0xb08a40, sticks: 14, seed: 4 });
-  for (const s of [-1, 1]) {
-    teacup(k, { p: [s * 0.12, deck, 0.22] });
-    fruitPlate(k, { p: [s * 0.25, deck, 0.2], kind: s < 0 ? 'orange' : 'lychee', s: 0.65, seed: 7 + s });
-  }
-  // red lamp bulbs in little lotus holders (emissive)
-  const lampMat = glowMat('red');
-  for (const s of [-1, 1]) {
-    k.add(mat('gold'), G('lotusHolder', () => lathe([[0, 0], [0.025, 0], [0.03, 0.02], [0.045, 0.04], [0.03, 0.045], [0, 0.04]], 10)), { p: [s * 0.2, deck + 0.04, 0.05], color: gold, w: false });
-    k.add(lampMat, G('redbulb', () => sphere(0.026, 10, 8).scale(1, 1.3, 1)), { p: [s * 0.2, deck + 0.105, 0.05], color: 0xffffff, w: false });
-    const a = anchor(group, 'redlamp' + s, s * 0.2, deck + 0.11, 0.05);
-    out.lights.push(lightSpec('altar', a, { color: 0xffa050, intensity: 1.0, distance: 2.5, glow: false }));
-  }
-  // paper offerings stack + candles on the base
-  for (const s of [-1, 1]) candle(k, { p: [s * 0.33, deck, 0.22], h: 0.15, rad: 0.018, color: 0xb81a14 });
-  k.add(mat('paper'), G('joss', () => bbox(0.12, 0.05, 0.08, 0.003, 0.1)), { p: [0.3, 0.0, 0.45], r: 0.3, color: 0xd8b040, w: { grime: 0.3 } });
-  return deck;
 }
 
 /** Chinese style roof: ridge along X (width w), slopes to ±Z (depth d), upturned corners. Origin eave centre. */
@@ -342,65 +235,6 @@ export function chineseRoof(k, o) {
   k.add(mat('gold'), G('pearl', () => sphere(0.03, 10, 8)), { p: [0, h + 0.12, 0], color: 0xe0b050, w: false });
 }
 
-function buildTwinHouse(k, rng, age, opts) {
-  // a shared wooden stand on 4 legs with two simple houses (grandpa & grandma)
-  const legH = 0.95;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(mat('concrete'), G('tlegs', () => bbox(0.08, legH, 0.08, 0.01, 0.2)), { p: [sx * 0.48, 0, sz * 0.26], color: 0xc8c0b0, w: { mossLow: 0.8 * age, mossH: 0.5 } });
-  k.add(mat('wood'), bbox(1.12, 0.06, 0.66, 0.01, 0.15), { p: [0, legH, 0], color: 0x9a7a5a, w: { moss: 0.6 * age, grime: 0.2, ground: legH } });
-  const deck = legH + 0.06;
-  for (const sx of [-1, 1]) {
-    k.at([sx * 0.29, deck, -0.08], null, null, () => {
-      k.add(mat('wood'), bbox(0.36, 0.3, 0.32, 0.008, 0.1), { color: 0xa88a64, w: { streak: 0.5 * age, grime: 0.25, grimeH: 0.1, ground: 0 } });
-      k.add(mat('dark'), G('tdoor', () => bbox(0.16, 0.2, 0.02, 0.004, 0.1)), { p: [0, 0.02, 0.155], color: 0x140a06, w: false });
-      k.add(mat('statue'), elderGeo(sx > 0), { p: [0, 0.02, 0.1], s: 0.95, w: false });
-      k.push([0, 0.3, 0]);
-      thaiRoofTier(k, { w: 0.46, d: 0.42, h: 0.17, mat: 'wood', roofColor: 0x6a4a34, trim: 0x8a6a44, chofa: true, gablePanel: false, scale: 0.8, eaveY: 0 });
-      k.pop();
-    });
-  }
-  // shared front porch rail
-  k.add(mat('wood'), bbox(1.1, 0.03, 0.03, 0.005, 0.15), { p: [0, deck + 0.08, 0.31], color: 0x7a5a3a });
-  return deck;
-}
-
-/** Add tri-colour cloth bands around a vertical post/trunk of radius r between y0..y1. */
-function wrapBands(k, r, y0, y1, rng, colors, opts = {}) {
-  const n = colors.length;
-  const bh = (y1 - y0) / n;
-  colors.forEach((c, i) => {
-    const ya = y0 + i * bh * 0.92, tilt = (rng() - 0.5) * (opts.square ? 0.05 : 0.18);
-    const g = cyl(r + 0.006 + i * 0.004, r + 0.006 + i * 0.004, bh * 1.08, 24, 0, 4, false);
-    k.add(mat('cloth_static'), g, {
-      p: [0, ya, 0], r: [tilt, opts.square ? 0 : rng() * 6, tilt * 0.5], color: c, w: { grime: 0.15, vary: 0.25 },
-      deform: (p) => {
-        const a = Math.atan2(p.z, p.x);
-        let f = 1 + 0.018 * Math.sin(a * 11 + p.y * 30) + 0.012 * Math.sin(a * 5);
-        if (opts.square) {
-          const n = 8, ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a));
-          f *= 1.02 / Math.pow(Math.pow(ca, n) + Math.pow(sa, n), 1 / n) * 0.995;
-        }
-        p.x *= f;
-        p.z *= f;
-      },
-    });
-  });
-  // knot + hanging tails at the front
-  const ky = y0 + (y1 - y0) * 0.6;
-  const kr = opts.square ? r * 1.02 : r;
-  k.add(mat('cloth_static'), G('knot', () => sphere(0.035, 8, 6)), { p: [0, ky, kr + 0.02], s: [r / 0.12, 0.8, 0.8], color: colors[0], jitter: 0.01, jitterFreq: 30, w: false });
-  // hanging tails: verlet cloth (lib/cloth.js) that sways in the wind near the camera
-  const nt = opts.tails ?? 2;
-  for (let i = 0; i < nt; i++) {
-    const L = (0.25 + rng() * 0.3) * (opts.tailLen ?? 1);
-    const f = nt > 1 ? i / (nt - 1) - 0.5 : 0;
-    hangCloth(k, mat('cloth_static'), 0.06 + (opts.tailLen > 1 ? 0.03 : 0), L, {
-      p: [f * 0.04 * Math.min(nt, 4), ky - 0.02, kr + 0.03], r: [0.12, f * 0.6, f * 0.25], color: colors[(i + 1) % colors.length], w: { grime: 0.2, vary: 0.25 },
-      nu: 1, nv: Math.max(5, Math.round(L / 0.08)), wind: opts.wind ? 1 : 0.6, back: 0.01,
-      deform: (p) => { p.z += Math.sin(p.y * 12) * 0.015 + p.y * p.y * 0.25; },
-    });
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Incense pot (stand-alone, e.g. in front of a sacred tree)
 // ---------------------------------------------------------------------------
@@ -425,20 +259,71 @@ export function createIncensePot(opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Cloth wrap (ผ้าแพรสามสี) for sacred trees
+// Three-coloured cloth and what is laid out with it
 // ---------------------------------------------------------------------------
-/** Colourful cloth wrapped around a trunk of radius r between heights y0..y1. opts {seed, colors, garland=true, tails=2, tailLen=1} -> Object3D (tails are verlet cloth) */
+/**
+ * ผ้าสามสี round a trunk of radius r between heights y0..y1: gathered cloth, a knot in front, torn ends that hang and move.
+ * opts {seed, colors, garland=true (a string of marigolds under the knot), tails=2, tailLen=1} -> Object3D
+ */
 export function createClothWrap(radius = 0.8, y0 = 0.8, y1 = 1.6, opts = {}) {
-  const rng = makeRng((opts.seed ?? 1) * 5 + 2);
-  const k = new Kit(opts.seed ?? 1, { grime: 0, vary: 0.2 });
-  const palettes = [[0xd84a7a, 0xe0b830, 0x2a9a5a], [0xc82a2a, 0xe8c040, 0x3a8a3a, 0xd86aa0], [0xe07090, 0xd8c040, 0x30a060]];
-  const colors = opts.colors || palettes[Math.floor(rng() * palettes.length)];
-  wrapBands(k, radius * 1.03 + 0.012, y0, y1, rng, colors, { wind: true, tails: opts.tails, tailLen: opts.tailLen });
-  if (opts.garland !== false) {
-    // a jasmine/marigold garland hung on the cloth knot
-    const ky = y0 + (y1 - y0) * 0.6;
-    flowerString(k, [V(-radius * 0.55, ky + 0.12, radius * 0.85), V(-radius * 0.2, ky - 0.15, radius + 0.06), V(0.0, ky - 0.25, radius + 0.08), V(radius * 0.2, ky - 0.15, radius + 0.06), V(radius * 0.55, ky + 0.12, radius * 0.85)], { color: PAL.marigold, accent: PAL.jasmine, rad: 0.022 });
-  }
-  const obj = k.build({ name: 'clothWrap' });
+  const obj = new THREE.Group(), r = radius * 1.03 + 0.012, h = Math.min(y1 - y0, 0.55), y = y0 + (y1 - y0) * 0.6;
+  obj.name = 'clothWrap';
+  whenShrines(() => {
+    const d = new Drape((opts.seed ?? 1) * 5 + 2);
+    d.cloth({ r, y, h, colors: opts.colors, tails: 3 + (opts.tails ?? 2), len: Math.min(y - 0.25, 0.62 * (opts.tailLen ?? 1)), w: 0.1 + 0.03 * h, knot: 0.05 });
+    if (opts.garland !== false) {
+      const pts = [], n = 20, a1 = Math.min(1.1, 0.42 / r); // pinned at the cloth's upper edge left and right, hanging in front
+      for (let i = 0; i < n; i++) {
+        const t = (i / (n - 1)) * 2 - 1, a = t * a1, q = r + 0.008 + 0.055 * Math.min(1, (1 - t * t) * 2); // its ends are tucked into the cloth
+        pts.push(V(Math.sin(a) * q, y + h * 0.36 - (1 - t * t) * 0.36, Math.cos(a) * q));
+      }
+      d.marigolds(pts, { size: 0.052, white: true });
+    }
+    obj.add(drapeMesh(d.build({ cols: [{ x: 0, z: 0, r: r + 0.012, y0: 0, y1: 9 }], wind: 1, hide: 45 })));
+  });
   return obj;
+}
+
+/**
+ * A loose three-coloured cloth, knotted at the origin, ends hanging down local -Y: for a hand, a mirror, a rail. Tilted
+ * so that local +Z points up it lies on whatever is at local z = 0 and never sinks into it. o { len, tails, w } -> Mesh
+ */
+export function createThreeColourCloth(o = {}) {
+  const obj = new THREE.Group();
+  obj.name = 'threeColourCloth';
+  whenShrines(() => {
+    const d = new Drape(o.seed ?? 7);
+    d.cloth({ colors: o.colors, tails: o.tails ?? 6, len: o.len ?? 0.2, w: o.w ?? 0.03, knot: o.knot ?? 0.015, flat: true, lift: 0.0105 });
+    const m = drapeMesh(d.build({ free: true, flat: true, wind: 0.3, settle: 60 }));
+    m.castShadow = true;
+    obj.add(m);
+  });
+  return obj;
+}
+
+/** ข้าวกับน้ำแดง on a small tin tray (0.27 m): what is left out for the spirits. -> { object, liquid, straw, level(0..1) } */
+export function createOfferingTray() {
+  const k = new Kit(31, { grime: 0.25, vary: 0.15 }), grp = new THREE.Group();
+  k.add(mat('inox'), G('tinTray', () => lathe([[0, 0.0012], [0.112, 0.001], [0.1165, 0.0022], [0.124, 0.0092], [0.1315, 0.0125], [0.1335, 0.0118], [0.134, 0.0134], [0.1325, 0.0146], [0.1305, 0.0142], [0.1225, 0.011], [0.1145, 0.0038], [0.11, 0.0024], [0, 0.0024]], 48)), { color: 0xb0aca0, w: { grime: 0.35, grimeH: 0.01, vary: 0.2 } });
+  riceBowl(k, { p: [-0.052, 0.0024, 0.01], s: 1.02 });
+  redDrink(k, { p: [0.05, 0.0024, 0], parts: false });
+  const body = k.build({ name: 'offeringTray', shadows: true });
+  const water = new THREE.Mesh(redFill(), mat('redwater')), straw = new THREE.Mesh(strawGeo(), goodsMat());
+  for (const [m, c] of [[water, RED], [straw, [0.72, 0.17, 0.27]]]) {
+    const n = m.geometry.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set(c, i * 3);
+    m.geometry.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    m.position.set(0.05, 0.0024, 0);
+  }
+  straw.position.y += 0.01;
+  straw.rotation.y = 0.7;
+  grp.add(straw, water, ...body.children);
+  const colour = water.geometry.attributes.color;
+  const level = (f) => {
+    const g = redFill(0.013 + 0.075 * f);
+    g.setAttribute('color', colour);
+    water.geometry.dispose();
+    water.geometry = g;
+  };
+  return { object: grp, liquid: water, straw, level };
 }

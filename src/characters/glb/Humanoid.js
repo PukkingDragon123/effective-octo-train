@@ -1297,7 +1297,7 @@ export class HumanoidGLB {
       this._mergeReq(R.side, ed ? { w: R.w, fingers: 'sheet', ...ed } : { w: R.w, pos: R.pos.clone(), along, palm, fingers: R.fingers === 'sheet' ? 'pinch' : R.fingers });
     }
     // held items in view: each hand fades in / out over ~0.35 s (switching items or hands never snaps)
-    const H = this.holdReq;
+    const H = this.fpHands && heldSheet.root?.visible ? null : this.holdReq; // (the player's hands on a sheet: fphands.js)
     const HS = this._holdS || (this._holdS = { L: { w: 0, at: null }, R: { w: 0, at: null } });
     const want = H ? (H.at === 'read' ? 'L' : H.at === 'clasp' ? 'R' : H.side) : null;
     const k = 1 - Math.exp(-Math.max(dt, 1 / 240) / 0.12);
@@ -1527,7 +1527,7 @@ export class HumanoidGLB {
     const inv = _gm.copy(hb.matrixWorld).invert();
     const C = _ga.copy(slot.pos).applyMatrix4(inv).applyQuaternion(t.Gq[ih]).add(t.Gp[ih]);
     const U = _gb.copy(slot.tube.axis).applyQuaternion(slot.target.getWorldQuaternion(_q)).transformDirection(inv).applyQuaternion(t.Gq[ih]);
-    if (!G.set || G.C.distanceToSquared(C) > 1e-6 || Math.abs(G.U.dot(U)) < 0.9998) {
+    if (!G.set || (!slot.tube.keep && (G.C.distanceToSquared(C) > 1e-6 || Math.abs(G.U.dot(U)) < 0.9998))) { // (keep: solved once, fphands.js places the hand)
       G.C.copy(C);
       G.U.copy(U);
       let bend = null;

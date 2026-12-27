@@ -192,3 +192,9 @@ of an injured person is used.
 | `spatter.webp`, `prints.webp` (pool) | A data set of bloodstain patterns for teaching and research in bloodstain pattern analysis: Impact beating spatters. Data in Brief 18 (2018) 648-654, doi:10.1016/j.dib.2018.02.070 (laboratory scans, swine blood) | D. Attinger, Y. Liu, T. Bybee, K. De Brabanter | CC BY 4.0 | <https://pmc.ncbi.nlm.nih.gov/articles/PMC5996142> | cropped (HP_34, HP_4, HP_52, C4, HP_50), colour removed, turned into height |
 | `prints.webp` (hands) | Ink hand impressions, plates XLVI and LII of "Cheiro's Language of the Hand" (1897), Wellcome Collection copy | Cheiro (W. J. Warner, 1866-1936) | Public domain | <https://archive.org/details/b28096563> | cropped, levels |
 | `prints.webp` (smears), `smear_rgba.webp`, wiper streaks | 100 grunge brushstrokes and splatters set | Dino0040, OpenGameArt | CC0 1.0 | <https://opengameart.org/content/100-grunge-brushstrokes-and-splatters-set> | cropped, coloured |
+
+## Elephant road sign (`public/assets/textures/printed/road_sign__elephant.webp`)
+
+The silhouette is cut from "Drawing of an Elephant", India, c. 1700, The Cleveland Museum of Art, accession 1969.65,
+**CC0 1.0** — <https://www.clevelandart.org/art/1969.65>. Changes: background and chain removed, filled black, worn like the
+other signs (`tools/photobash/printed.py`).

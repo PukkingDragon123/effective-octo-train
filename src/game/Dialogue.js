@@ -15,7 +15,10 @@
 //   enqueue(lines, opts) -> same result, but waits until nothing else is playing
 //   interrupt()                                     stop now (closes an open reply with its default)
 //   speakPlayer(text)                               Ton's voice, no subtitle (picked replies)
-//   busy / idle
+//   busy / idle · quietFor (s since the last spoken line ended)
+//   forget(who?)                                    the night's memory of what was said (below)
+// Nothing is said twice in a night: a line that has been heard to its end is skipped when it comes up again (its flags are
+// still set). A reply prompt, a line of a few letters, a sung or shouted line and `again: true` (line or opts) are exempt.
 // Events: 'dialogue:line' {line, index, depth} (before the line plays; line.set already applied),
 //         'dialogue:choice' {id, key, option}, 'dialogue:end' {completed}.
 // Speaker labels honour line.speakerTH / speakerEN; unknown `who` ids fall back to
@@ -40,6 +43,8 @@ const actionName = (a) => {
 
 const estDuration = (line) => Math.max(1.8, 1.1 + (line.th || '').length * 0.065 + (line.en || '').length * 0.012);
 const NEUTRAL = { smile: 0, sad: 0, fear: 0, anger: 0, creepy: 0, surprise: 0 };
+const lineKey = (l) => l.who + '|' + l.th;
+const repeatable = (l) => l.again || l.tone === 'shout' || l.tone === 'sing' || (l.th || '').length <= 7;
 const isSilentText = (t) => !t || /^[\s.…]*$/.test(t);
 const isSpeakable = (line) => !isSilentText(line.th) && line.tone !== 'thought' && line.who !== 'player_thought';
 
@@ -51,6 +56,21 @@ export class Dialogue {
     this.busy = false;
     this.current = null;
     this._chain = Promise.resolve();
+    this.said = new Set(); // this night
+    this.lastEnd = -1e9; // engine time the last line ended
+    bus.on('game:state', ({ state, params } = {}) => {
+      if (state === 'menu' || state === 'intro' || (state === 'garage' && (params?.restart || params?.newNight))) this.forget();
+      else if (state === 'shift' && params?.respawn) this.forget('passenger'); // the ride starts over
+    });
+  }
+
+  get quietFor() {
+    return this.busy ? 0 : g.engine.time - this.lastEnd;
+  }
+  /** A new night, or a ride that starts over: these lines may be said again. who: one speaker only. */
+  forget(who = null) {
+    if (!who) this.said.clear();
+    else for (const k of this.said) if (k.startsWith(who + '|')) this.said.delete(k);
   }
 
   /** Register / update a speaker. who-ids: 'player', 'ahKong', 'passenger', 'somchai', 'radio', 'voice', or any character id. */
@@ -178,10 +198,12 @@ export class Dialogue {
     return { completed, choices, stoppedAt: completed ? -1 : state.top };
   }
 
-  /** Play after whatever is running now (and anything queued before) has finished. */
+  /** Play after whatever is running now (and anything queued before) has finished. opts.fresh (s): drop it if it had to wait longer. */
   enqueue(lines, opts = {}) {
+    const t0 = g.engine.time;
     const run = async () => {
       await until(() => !this.busy);
+      if (opts.fresh && g.engine.time - t0 > opts.fresh) return { completed: false, choices: {}, stoppedAt: 0 };
       return this.play(lines, opts);
     };
     const p = this._chain.then(run, run);
@@ -196,6 +218,17 @@ export class Dialogue {
       const line = lines[i];
       if (!line) continue;
       if (line.set && g.save) Object.assign((g.save.flags ||= {}), line.set);
+      const key = line.choice ? null : lineKey(line);
+      if (key && !opts.again && !repeatable(line) && this.said.has(key)) {
+        // heard already tonight: only what it does still counts
+        try {
+          opts.onLine?.(line, i, depth);
+        } catch (e) {
+          console.error(e);
+        }
+        if (line.set) bus.emit('dialogue:line', { line, index: i, depth, skipped: true });
+        continue;
+      }
       const sp = this._speaker(line.who);
       this.current = sp;
       try {
@@ -277,6 +310,8 @@ export class Dialogue {
         if (line.emotion) hum.setExpression({ [line.emotion]: 0.25 });
       }
       if (token !== this.token) return false;
+      this.said.add(key);
+      this.lastEnd = g.engine.time;
       await wait(line.pause ?? DIALOGUE_EVENT_PARAMS.lineGapSeconds ?? 0.4);
     }
     return token === this.token;

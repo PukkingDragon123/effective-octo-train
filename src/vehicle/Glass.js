@@ -192,7 +192,12 @@ void main() {
   float ndv = dot(N, V);
   if (ndv < 0.0) { N = -N; ndv = -ndv; }
   float fres = 0.04 + 0.96 * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0);
-  float dirt = texture2D(tDirt, vUv * 0.55).r * uDirt;
+  // real scans: r dust, g greasy finger smears, b dried splashes. Grime sits where neither a wiper nor a sleeve gets to
+  vec3 im = texture2D(tDirt, vUv * 0.85 + uSeed * 0.31).rgb;
+  float rim = 1.0 - smoothstep(0.0, 0.2, min(min(vM.x, 1.0 - vM.x) * 1.5, min(vM.y, (1.0 - vM.y) * 1.2)));
+  float dirt = (im.r * (0.16 + rim * 0.75) + im.g * (0.3 + rim * 0.3) + im.b * im.b * (0.35 + rim * 0.5)) * uDirt;
+  // a cold night: breath hangs along the bottom edge and in the corners
+  fog = max(fog, smoothstep(0.55, 1.15, rim + im.r * 0.35) * 0.3);
   float smearStreak = smear * (0.6 + 0.4 * sin(vUv.x * 160.0 + vUv.y * 40.0));
 
   vec3 col;
@@ -214,7 +219,9 @@ void main() {
     vec3 milk = blur * (0.42 + 0.4 * smoothstep(0.25, 1.2, bl)) + uCabin * 0.45 + vec3(0.006, 0.007, 0.008);
     col = mix(col, milk, fog * 0.85);
     // dirt glare (light sources bloom through the grime)
-    col = col * (1.0 - dirt * 0.22) + blur * dirt * 0.6;
+    col = col * (1.0 - dirt * 0.22) + blur * dirt * 0.6 + uCabin * dirt * 0.1;
+    // the lit dash mirrors faintly in the bottom of the glass
+    col += uCabin * pow(1.0 - clamp(vM.y, 0.0, 1.0), 5.0) * 0.1 * (0.6 + im.r * 0.6) * fres * 6.0;
     col *= uTint;
   } else {
     // the scene behind has not been captured yet: clear glass, drops and dirt only darken a little
@@ -334,7 +341,7 @@ class Pane {
       uReflect: { value: 0 },
       uReflectMatrix: { value: new THREE.Matrix4() },
       uCabin: system.uniforms.uCabin,
-      uTint: { value: new THREE.Color(0.9, 0.96, 0.93) },
+      uTint: { value: new THREE.Color(0.94, 0.95, 0.955) },
       uSeed: { value: (id.charCodeAt(0) * 7 + id.length * 13) % 97 },
       uFogCol: GLOBAL_UNIFORMS.uFogColor,
       uFogDen: GLOBAL_UNIFORMS.uFogDensity,

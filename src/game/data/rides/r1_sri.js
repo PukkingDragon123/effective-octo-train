@@ -47,11 +47,11 @@ export const RIDE_SRI = {
     hail: [P('แท็กซี่! แท็กซี่จ้ะ! จอดก่อน!', 'Taxi! Taxi, dear! Stop!', { tone: 'shout', action: 'hail' })],
     greet: [
       P('โอ๊ย ขอบใจนะหนุ่ม นึกว่าจะไม่มีรถผ่านแล้ว', 'Oh, thank you, dear. I thought no car would ever come.', { emotion: 'smile', action: 'enterCar' }),
-      P('ยืนรอตั้งชั่วโมง ยุงกัดจนพรุนไปหมด', 'Stood there an hour. Mosquitoes ate me alive.', { pause: 0.4 }),
+      P('กดมิเตอร์ด้วยนะ ป้าไม่เอาเหมา', 'Turn the meter on, okay? No flat fares for me.', { emotion: 'smile', if: { taxi: { meterOn: false } } }),
     ],
     destination: [
       P('ไปบ้านห้วยทรายจ้ะ เลยศาลเจ้าไปทางขวานะ', 'Huai Sai Village, dear. Past the shrine, keep right.'),
-      P('กดมิเตอร์ด้วยนะ ป้าไม่เอาเหมา', 'Turn the meter on, okay? No flat fares for me.', { emotion: 'smile' }),
+      P('ยืนรอตั้งชั่วโมง ยุงกัดจนพรุนไปหมด', 'Stood there an hour. Mosquitoes ate me alive.', { pause: 0.4 }),
       // Died with her before (the giant hand on the left road): Ton can promise "right" this time.
       C([O('right', 'ขวาครับ คราวนี้ขวาแน่', 'Right. This time, definitely right.'), SIL()], {
         id: 'sri_right',
@@ -197,7 +197,7 @@ export const RIDE_SRI = {
         trigger: { type: 'progress', at: 0.66 },
         lines: [
           P('หนาวจัง กระจกฝ้าหมดแล้ว', "So cold. My window's all fogged up.", { action: 'reachOut' }),
-          P('ลูกสาวป้าโทรตามอีกแล้ว ห่วงแม่จะแย่', "My daughter's calling again. Worried sick about her mum."),
+          P('ป่านนี้ลูกสาวป้ายืนชะเง้ออยู่หน้าบ้านแล้ว', "My daughter must be out at the gate by now, craning her neck."),
         ],
       },
       {

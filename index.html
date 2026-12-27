@@ -5,17 +5,163 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>หลอนยันปลายทาง</title>
   <meta name="description" content="A Thai supernatural night-shift taxi horror game. Made by Pukking Dragon." />
+  <link rel="preload" as="image" type="image/webp" href="/assets/ui/ink/mist.webp" fetchpriority="high" />
   <style>
     html, body { margin: 0; height: 100%; background: #050607; overflow: hidden; }
     #app { position: fixed; inset: 0; }
     #app canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
     html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
     #ui { position: fixed; inset: 0; pointer-events: none; }
+
+    /* The loading picture (src/ui/Loading.js drives it). It must be on screen before the game's code
+       arrives and stay alive while the main thread is busy, so its styles are here and everything
+       that moves is an opacity or transform animation, run by the compositor. No % in a moving
+       transform: a distance that depends on the box's size keeps it on the main thread. */
+    @font-face { font-family: 'Trirong'; font-weight: 400; font-display: block; src: url('./node_modules/@fontsource/trirong/files/trirong-thai-400-normal.woff2') format('woff2'); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+    @font-face { font-family: 'Trirong'; font-weight: 400; font-display: block; src: url('./node_modules/@fontsource/trirong/files/trirong-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+    .ld { --w: min(60vw, 1500px); position: fixed; inset: 0; z-index: 60; overflow: hidden; background: #050607; pointer-events: none; transition: opacity 0.6s cubic-bezier(0.65, 0, 0.35, 1); contain: strict; }
+    .ld[hidden] { display: none !important; }
+    .ld.is-leaving { opacity: 0; }
+    .ld img { display: block; -webkit-user-drag: none; }
+    .ld i, .ld-ghost, .ld-stage, .ld-stage > img { position: absolute; }
+    /* one 16:9 picture that always covers the window: the layers keep their places in it */
+    .ld-stage { left: 50%; top: 50%; width: max(100vw, 177.78vh); height: max(100vh, 56.25vw); transform: translate(-50%, -50%); }
+    .ld-clip, .ld-rod, .ld-tip { will-change: transform; }
+    .ld-dark, .ld-ghost img { will-change: opacity; }
+    .ld-base { inset: 0; width: 100%; height: 100%; }
+    .ld-bam { top: -2%; height: 104%; width: auto; transform-origin: 50% 104%; animation: ld-sway 13s ease-in-out infinite alternate; will-change: transform; }
+    .ld-bam.is-l { left: -1.6%; }
+    .ld-bam.is-r { right: -1.8%; animation-duration: 17s; animation-direction: alternate-reverse; }
+    .ld-veil { width: 74%; height: 62%; animation: ld-drift 46s linear infinite alternate; will-change: transform; }
+    .ld-veil.is-a { left: -6%; top: 26%; opacity: 0.55; }
+    .ld-veil.is-b { left: 34%; top: 40%; opacity: 0.42; animation-duration: 61s; animation-direction: alternate-reverse; }
+    .ld-dark, .ld-night, .ld-black { inset: 0; opacity: 0; background: #040506; }
+    .ld-ghost { animation: ld-hover 9s ease-in-out infinite alternate; }
+    .ld-ghost img { position: absolute; opacity: 0; }
+    .ld-dry { inset: 0; width: 100%; height: 100%; }
+    .ld-wet { top: -8.7%; height: 117.4%; left: calc(-1 * var(--px)); width: calc(100% + 2 * var(--px)); }
+    .ld-g1 { left: 54.6%; top: 44%; height: 19%; aspect-ratio: 211 / 520; --px: 21.3%; }
+    .ld-g2 { left: 30.5%; top: 37%; height: 35%; aspect-ratio: 257 / 700; --px: 23.7%; }
+    .ld-g3 { left: 67.5%; top: 27%; height: 56%; aspect-ratio: 339 / 1000; --px: 25.7%; animation-duration: 11s; }
+    .ld-g4 { left: 14.5%; top: 14%; height: 100%; aspect-ratio: 613 / 1300; --px: 18.4%; animation-duration: 13s; }
+    .ld-g5 { left: 39%; top: 1%; height: 124%; aspect-ratio: 1154 / 1500; --px: 11.4%; animation-duration: 15s; }
+    .ld-scrim { inset: 58% 0 0; background: linear-gradient(180deg, rgba(4, 5, 6, 0), rgba(4, 5, 6, 0.72) 62%, rgba(4, 5, 6, 0.9)); }
+
+    /* the incense stick: a window slides over the stick while the stick stays still under it */
+    .ld-hud { position: absolute; left: 50%; bottom: calc(clamp(44px, 9.5vh, 130px) + env(safe-area-inset-bottom, 0px)); width: var(--w); transform: translateX(-50%); }
+    .ld-stick { position: relative; height: clamp(4px, 0.62vh, 9px); }
+    .ld-trace, .ld-rod { inset: 0; width: 100%; height: 100%; }
+    .ld-stick > img, .ld-rod { position: absolute; }
+    .ld-trace { opacity: 0.13; }
+    .ld-stick .ld-clip { inset: 0; overflow: hidden; animation: ld-in 40s linear both; }
+    .ld-rod { animation: ld-out 40s linear both; }
+    .ld-stick .ld-tip { inset: 0; animation: ld-in 40s linear both; }
+    .ld-ash { position: absolute; right: 100%; top: 50%; width: clamp(56px, 5.4vw, 130px); height: auto; margin: 0 -2px 0 0; transform: translateY(-31%); }
+    .ld-ember { left: -3px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: radial-gradient(closest-side, #ffd9a0 0, #ff9a3c 38%, rgba(214, 92, 22, 0.75) 66%, rgba(180, 70, 14, 0) 100%); }
+    .ld-ember::after { content: ''; position: absolute; inset: -26px -34px; background: radial-gradient(closest-side, rgba(255, 150, 62, 0.34), rgba(255, 130, 44, 0.09) 52%, rgba(255, 120, 40, 0) 100%); animation: ld-glow 3.6s ease-in-out infinite alternate; }
+    .ld-smoke { --h: clamp(130px, 33vh, 480px); position: absolute; left: 1px; bottom: 1px; height: var(--h); width: calc(var(--h) * 0.24); margin-left: calc(var(--h) * -0.115); opacity: 0; transform-origin: 48% 100%; animation: ld-smoke 11s linear infinite; }
+    .ld-smoke:nth-of-type(2) { --h: clamp(105px, 26vh, 380px); animation-delay: -4.2s; animation-duration: 13s; }
+    .ld-smoke:nth-of-type(3) { --h: clamp(150px, 40vh, 580px); animation-delay: -8s; animation-duration: 16s; }
+
+    .ld-tips { position: relative; height: 1.7em; margin-top: clamp(14px, 2.6vh, 36px); font: 400 clamp(17px, 1.5vw, 36px)/1.7 'Trirong', 'Thonburi', 'Leelawadee UI', serif; color: #d9d2c4; text-align: center; }
+    .ld-tips p { position: absolute; left: 50%; top: 0; width: max-content; max-width: 90vw; margin: 0; transform: translateX(-50%); opacity: 0; text-wrap: balance; animation: ld-tip 108s linear infinite; }
+    .ld-tips b { font-weight: 400; color: #fff6e4; padding: 0 0.1em; text-decoration: underline 1px rgba(217, 210, 196, 0.55); text-underline-offset: 0.26em; }
+
+    @keyframes ld-in { from { transform: translateX(0); } to { transform: translateX(calc(var(--w) * 0.045)); } }
+    @keyframes ld-out { from { transform: translateX(0); } to { transform: translateX(calc(var(--w) * -0.045)); } }
+    @keyframes ld-sway { from { transform: rotate(-0.35deg); } to { transform: rotate(0.45deg); } }
+    @keyframes ld-drift { from { transform: translate3d(-5vw, 0, 0); } to { transform: translate3d(6.5vw, -2vh, 0); } }
+    @keyframes ld-hover { from { transform: translate3d(0, 0.2vh, 0); } to { transform: translate3d(0.15vh, -0.35vh, 0); } }
+    @keyframes ld-glow { from { opacity: 0.55; } to { opacity: 1; } }
+    @keyframes ld-smoke {
+      0% { opacity: 0; transform: scale(0.42, 0.78); }
+      30% { opacity: 0.5; }
+      65% { opacity: 0.28; }
+      100% { opacity: 0; transform: scale(1.25, 1.14); }
+    }
+    @keyframes ld-tip { 0% { opacity: 0; } 0.95% { opacity: 1; } 4.7% { opacity: 1; } 5.5% { opacity: 0; } 100% { opacity: 0; } }
+
+    @media (max-aspect-ratio: 1/1) {
+      .ld { --w: 80vw; }
+      .ld-stage { left: calc(50% - 20vh); }
+      .ld-hud { bottom: calc(15vh + env(safe-area-inset-bottom, 0px)); }
+    }
+    @media (max-height: 460px) { .ld-tips { font-size: 16px; margin-top: 10px; } }
+    @media (prefers-reduced-motion: reduce) {
+      .ld-bam, .ld-veil, .ld-ghost { animation: none; }
+      .ld-ember::after { animation-duration: 7s; }
+      .ld-smoke { animation: none; opacity: 0.32; transform: scaleX(0.7); }
+      .ld-smoke:nth-of-type(n + 2) { opacity: 0; }
+    }
   </style>
 </head>
 <body>
   <div id="app"></div>
   <div id="ui"></div>
+  <!-- the loading picture: real ink paintings, credits in docs/credits/ui.md -->
+  <section id="dlb-loading" class="ld" lang="th">
+    <div class="ld-stage" aria-hidden="true">
+      <img class="ld-base" src="/assets/ui/ink/mist.webp" alt="" fetchpriority="high" />
+      <div class="ld-ghost ld-g1" data-at="0.1"><img class="ld-wet" src="/assets/ui/ink/ghost1_wet.webp" alt="" /><img class="ld-dry" src="/assets/ui/ink/ghost1.webp" alt="" decoding="async" /></div>
+      <div class="ld-ghost ld-g2" data-at="0.26"><img class="ld-wet" src="/assets/ui/ink/ghost2_wet.webp" alt="" /><img class="ld-dry" src="/assets/ui/ink/ghost2.webp" alt="" decoding="async" /></div>
+      <img class="ld-veil is-a" src="/assets/ui/ink/veil.webp" alt="" />
+      <div class="ld-ghost ld-g3" data-at="0.43"><img class="ld-wet" src="/assets/ui/ink/ghost3_wet.webp" alt="" /><img class="ld-dry" src="/assets/ui/ink/ghost3.webp" alt="" decoding="async" /></div>
+      <img class="ld-bam is-l" src="/assets/ui/ink/bamboo_l.webp" alt="" />
+      <img class="ld-bam is-r" src="/assets/ui/ink/bamboo_r.webp" alt="" />
+      <i class="ld-dark"></i>
+      <img class="ld-veil is-b" src="/assets/ui/ink/veil.webp" alt="" />
+      <div class="ld-ghost ld-g4" data-at="0.6"><img class="ld-wet" src="/assets/ui/ink/ghost4_wet.webp" alt="" /><img class="ld-dry" src="/assets/ui/ink/ghost4.webp" alt="" decoding="async" /></div>
+      <i class="ld-night"></i>
+      <div class="ld-ghost ld-g5" data-at="0.8"><img class="ld-wet" src="/assets/ui/ink/ghost5_wet.webp" alt="" /><img class="ld-dry" src="/assets/ui/ink/ghost5.webp" alt="" decoding="async" /></div>
+      <i class="ld-scrim"></i>
+    </div>
+    <div class="ld-hud">
+      <div class="ld-stick" role="progressbar" aria-label="กำลังโหลด" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <img class="ld-trace" src="/assets/ui/ink/stick.webp" alt="" />
+        <i class="ld-clip"><img class="ld-rod" src="/assets/ui/ink/stick.webp" alt="" /></i>
+        <i class="ld-tip"><img class="ld-smoke" src="/assets/ui/ink/smoke.webp" alt="" /><img class="ld-smoke" src="/assets/ui/ink/smoke.webp" alt="" /><img class="ld-smoke" src="/assets/ui/ink/smoke.webp" alt="" /><img class="ld-ash" src="/assets/ui/ink/ash.webp" alt="" /><i class="ld-ember"></i></i>
+      </div>
+      <div class="ld-tips" aria-hidden="true"></div>
+    </div>
+    <i class="ld-black"></i>
+  </section>
+  <script>
+    // Tips: one line every 6 s, turned over by CSS alone (18 lines = the 108 s of ld-tip). k = needs a keyboard.
+    // Keys are the defaults; Loading.js puts in the player's own once the settings are read.
+    (function () {
+      var el = document.getElementById('dlb-loading');
+      if (/[?&]sandbox=/.test(location.search)) el.hidden = true; // module test scenes show no loading screen
+      var k = function (action, key) { return '<b data-k="' + action + '">' + key + '</b>'; };
+      var keyed = [
+        'กด ' + k('pray', 'R') + ' พนมมือไหว้ สิ่งที่ตามมาจะสงบลงครู่หนึ่ง',
+        'กด ' + k('paper', 'Tab') + ' หยิบกฎของอากงขึ้นมาอ่าน',
+        'กระจกหน้ามัว กด ' + k('wipers', '3') + ' เปิดที่ปัดน้ำฝน กดค้างไว้เพื่อฉีดน้ำล้าง',
+        'ผ่านศาลข้างทาง กด ' + k('horn', 'H') + ' บีบแตรสองครั้ง ขอทางเจ้าที่',
+        'ผู้โดยสารขอให้ปิดวิทยุ กด ' + k('radio', '4') + ' ปิดให้เขาทันที',
+      ];
+      var plain = [
+        'ได้ยินอะไรจากเบาะหลังก็ตาม อย่าหันไปมอง',
+        'อยากรู้ว่าข้างหลังมีใคร ให้ดูจากกระจก',
+        'ใครโบกก็ต้องรับ ไม่ว่าเขาจะเป็นคนหรือไม่ใช่คน',
+        'ถึงทางแยกศาลเจ้ามารวย ซ้ายสำหรับคนตาย ขวาสำหรับคนเป็น',
+        'ถ้าเขาไม่มีเงาในกระจก อย่ามองหน้าเขาตรง ๆ',
+        'เปลือกตาเริ่มหนักเมื่อไร แวะกินโจ๊กร้านป้าเล็กก่อน',
+        'กาแฟทำให้ตื่นทันที แต่อยู่ได้ไม่นานเท่าโจ๊ก',
+        'ไฟเตือนน้ำมันขึ้นแล้ว เติมได้ที่อู่ของอากง',
+        'รถบุบหรือไฟหน้าแตก ให้อากงซ่อมที่อู่ได้',
+        'คืนจะยาวเสมอ สำหรับคนที่ยังไม่ได้ขอโทษ',
+        'บางคนขึ้นรถเพื่อกลับบ้าน บางคนไม่มีบ้านให้กลับแล้ว',
+        'กระจกไม่เคยโกหก',
+        'ธูปหมดดอกเมื่อไร ก็ถึงเวลาออกเดินทาง',
+      ];
+      var touch = window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches;
+      var list = touch ? plain : keyed.concat(plain);
+      for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t; }
+      var html = '';
+      for (var n = 0; n < 18; n++) html += '<p style="animation-delay:' + (n ? n * 6 - 108 : 0) + 's">' + list[n % list.length] + '</p>';
+      el.querySelector('.ld-tips').innerHTML = html;
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

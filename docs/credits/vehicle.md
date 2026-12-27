@@ -77,3 +77,8 @@ embedding as outlines).
 ## Blood on the glass, seats and dash
 
 Scans listed under "Blood" in `textures.md` (Attinger et al. 2018, CC BY 4.0; public domain hand impressions; CC0 strokes). The liquid itself is simulated in `src/render/BloodSim.js`.
+
+## Dirt on the glass and mirrors
+
+`public/assets/textures/vehicle/glass_film.webp`: ambientCG SurfaceImperfections015 (dust), Smear004 (finger smears) and
+SurfaceImperfections013 (dried splashes), CC0 1.0, <https://ambientcg.com>. Levels raised, packed into R, G, B.

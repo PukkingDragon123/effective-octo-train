@@ -2,8 +2,10 @@
 // her chair: calling her takes a few tries, a hand on her shoulder wakes her at once. She cooks, he eats (Eating.js),
 // pays through g.economy; what he cannot pay she writes down.
 //   g.congee = { shop, state: 'asleep'|'waking'|'awake'|'cooking'|'served'|'gone', meal, update }
+// Later in a night, or on another night, she may be up already, stirring; at her counter or at the table he can talk with
+// her (data/lekTalk.js), and rest his head on his arms: a little time passes and he is awake again (g.stamina.nap).
 //   sleepPose(humanoid, shop, instant)   used by the sandbox too
-// Events: 'congee:bite' { amount, hot }, 'congee:sip' { kind, amount } (src/game/stamina), 'exploration:bought'.
+// Events: 'congee:bite' { amount, hot }, 'congee:sip' { kind, amount } (src/game/stamina), 'congee:rested', 'exploration:bought'.
 import * as THREE from 'three';
 import { g } from '../context.js';
 import { wait } from '../util.js';
@@ -14,6 +16,8 @@ import { makeRng } from '../../core/math.js';
 import { createHumanoid } from '../../characters/index.js';
 import { createShopLife, Congee, createCup } from '../../props/congee/index.js';
 import { CHARACTERS } from '../data/characters.js';
+import { GREET, TALK, REST, REST_ALONE } from '../data/lekTalk.js';
+import { resolveLines } from '../data/logic.js';
 import { Meal } from './Eating.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -41,7 +45,7 @@ const LINES = {
   odd: [{ who: 'player', th: 'ป้ายังหลับอยู่… แล้วใครพูด', en: "She's still asleep... so who said that?", tone: 'thought' }],
   alone: [LEK('คุยกับใครอยู่ลูก ป้าอยู่คนเดียวนะ', "Who were you talking to? I'm on my own here.", { emotion: 'fear' })],
 };
-const priceLine = (eat, coffee) => (eat && coffee ? LEK('โจ๊กกับกาแฟ สี่สิบห้าบาทจ้ะ', 'Congee and coffee, forty-five baht.') : eat ? LEK('โจ๊กสามสิบบาทจ้ะ', 'Thirty baht for the congee.') : LEK('กาแฟสิบห้าบาทจ้ะ', 'Fifteen baht for the coffee.'));
+const priceLine = (eat, coffee) => (eat && coffee ? LEK('โจ๊กกับกาแฟ สี่สิบห้าบาทจ้ะ', 'Congee and coffee, forty-five baht.', { again: true }) : eat ? LEK('โจ๊กสามสิบบาทจ้ะ', 'Thirty baht for the congee.', { again: true }) : LEK('กาแฟสิบห้าบาทจ้ะ', 'Fifteen baht for the coffee.', { again: true }));
 
 /** Asleep in the chair: chin on the chest, hands in the lap, slow heavy breaths. */
 export function sleepPose(h, shop, instant = false) {
@@ -99,10 +103,20 @@ class CongeeStop {
     h.setGroundFn?.((x, z) => g.world.getHeight(x, z));
     g.engine.scene.add(h.root);
     g.dialogue.setSpeaker('auntieLek', { nameTH: ch.nameTH, nameEN: ch.nameEN, voice: ch.voice || {}, humanoid: h, object: h.root });
-    sleepPose(h, this.shop, true);
-    this.state = 'asleep';
+    this._floor = this.shop.vendorSpot.getWorldPosition(V()).y;
     this.calls = 0;
     this.strange = this._strange();
+    if (!this.strange && this._up()) {
+      h.setGroundFn?.(() => this._floor);
+      h.root.position.copy(this.shop.vendorSpot.getWorldPosition(V())).setY(this._floor);
+      this.shop.vendorSpot.getWorldQuaternion(h.root.quaternion);
+      this.state = 'awake';
+      this.greet = true;
+      this._stirring(true);
+    } else {
+      sleepPose(h, this.shop, true);
+      this.state = 'asleep';
+    }
     this._items();
   }
   /** Some later nights a voice answers for her (never the first two nights, once). */
@@ -111,7 +125,24 @@ class CongeeStop {
     if (n < 2 || f['night.congeeVoice']) return false;
     return makeRng(n * 71 + 5)() < 0.5;
   }
+  /** Is she up when he comes? Never the first time ever; then every other visit. */
+  _up() {
+    const f = (g.save.flags ||= {}), n = (f['k.lekVisits'] || 0);
+    return n > 0 && (n + (g.save.loops || 0)) % 2 === 1;
+  }
+  /** At the pot, going round and round, eyes on it. */
+  _stirring(on) {
+    const S = this.shop, h = this.lek;
+    if (!on) { this.stir = null; h.setHandTarget('L', null, { blend: 0.3 }); return; }
+    const pot = this._pot || (this._pot = new THREE.Object3D());
+    S.steamAnchor.add(pot);
+    h.lookAt(S.steamAnchor, { speed: 3 });
+    h.setHandTarget('L', pot, { fingers: 'grip', grip: 1, blend: 0.4 });
+    const t0 = this.t;
+    this.stir = () => { const a = (this.t - t0) * 2.1; pot.position.set(0.09 * Math.cos(a), 0.1, 0.07 * Math.sin(a) - 0.06); };
+  }
   _far() {
+    this.stir = null;
     if (!this.shop || this.meal || this.busy) return;
     for (const it of this.items.splice(0)) { g.interact.unregister(it); it.object.removeFromParent(); it.object.geometry.dispose(); it.object.material.dispose(); }
     g.dialogue.setSpeaker('auntieLek', { humanoid: null, object: null });
@@ -134,7 +165,9 @@ class CongeeStop {
     this._item(S.sleepSeat, [0.55, 1.1, 0.6], [0, 0.25, -0.1], { id: 'congee.touch', labelTH: 'สะกิดไหล่ป้า', labelEN: 'Touch her shoulder', icon: 'hand', reach: 1.7, enabled: () => asleep() && dist() < 1.45, onUse: () => this.wake('touched') });
     this._item(S.sleepSeat, [0.9, 1.4, 0.9], [0, 0.3, -0.1], { id: 'congee.call', labelTH: 'เรียกป้า', labelEN: 'Call her', icon: 'talk', reach: 6, enabled: () => asleep() && dist() >= 1.45, onUse: () => this.call() });
     this._item(S.counterAnchor, [2.5, 0.6, 0.8], [0, 0.1, -0.3], { id: 'congee.order', labelTH: 'สั่งของ', labelEN: 'Order', icon: 'talk', reach: 2.4, enabled: () => this.onFoot() && this.state === 'awake' && !this.ordered, onUse: () => this.order() });
-    this._item(S.seat, [0.5, 0.6, 0.5], [0, -0.1, 0], { id: 'congee.sit', labelTH: 'นั่ง', labelEN: 'Sit down', icon: 'hand', reach: 2.4, enabled: () => this.onFoot() && !!this.ordered, onUse: () => this.sit() });
+    this._item(this.lek.root, [0.5, 1.5, 0.5], [0, 0.85, 0], { id: 'congee.talk', labelTH: 'คุยกับป้า', labelEN: 'Talk to her', icon: 'talk', reach: 3.2, enabled: () => !this.busy && g.dialogue.idle && !this.lek.asleep && ['awake', 'served', 'gone'].includes(this.state) && (this.onFoot() || (this.meal?.seated && this.meal.phase === 'rest')) && this._nextTalk() >= 0, onUse: () => this.talk() });
+    this._item(S.seat, [0.5, 0.6, 0.5], [0, -0.1, 0], { id: 'congee.sit', labelTH: 'นั่ง', labelEN: 'Sit down', icon: 'hand', reach: 2.4, enabled: () => this.onFoot(), onUse: () => this.sit() });
+    this._item(S.bowlSpot, [0.56, 0.06, 0.15], [0, 0, 0.21], { id: 'congee.rest', labelTH: 'ฟุบพักสายตา', labelEN: 'Rest your head', icon: 'hand', reach: 1.6, enabled: () => !!this.meal?.seated && !this.busy && this.meal.phase === 'rest' && !this.meal.drinking && this.t > (this.restAt || 0), onUse: () => this.rest() });
     const at = (k) => !!this.meal?.items[k] && this.meal.seated && !this.busy;
     this._item(S.bowlSpot, [0.17, 0.08, 0.17], [0, 0.05, 0], { id: 'congee.eat', labelTH: 'ตักกิน', labelEN: 'Take a spoonful', icon: 'hand', reach: 1.6, enabled: () => at('congee') && this.meal.left > 0.02 && this.meal.phase === 'rest', onUse: ({ point }) => { if (this.meal.press('congee', point)) this._hint('blow'); } });
     this._item(S.cupSpot, [0.09, 0.13, 0.09], [0, 0.06, 0], { id: 'congee.water', labelTH: 'ดื่มน้ำ', labelEN: 'Drink', icon: 'grab', reach: 1.6, enabled: () => at('water') && this.meal.items.water.cup.level > 0.03, onUse: () => this.meal.press('water') });
@@ -231,23 +264,18 @@ class CongeeStop {
   async _cook() {
     const S = this.shop, h = this.lek;
     this.state = 'cooking';
-    this._floor = S.vendorSpot.getWorldPosition(V()).y;
     h.setGroundFn?.(() => this._floor);
     h.lookAt(null);
-    h.detach(g.engine.scene);
-    h.setMode('stand');
-    await wait(0.7);
-    if (!(await this._walk(h, ...S.way, S.vendorSpot))) return;
+    if (h._seated) {
+      h.detach(g.engine.scene);
+      h.setMode('stand');
+      await wait(0.7);
+      if (!(await this._walk(h, ...S.way, S.vendorSpot))) return;
+    }
     // stirs the pot, ladles
-    const pot = this._pot || (this._pot = new THREE.Object3D());
-    S.steamAnchor.add(pot);
-    h.lookAt(S.steamAnchor, { speed: 3 });
-    h.setHandTarget('L', pot, { fingers: 'grip', grip: 1, blend: 0.4 });
-    const t0 = this.t, spin = () => { const a = (this.t - t0) * 2.1; pot.position.set(0.09 * Math.cos(a), 0.1, 0.07 * Math.sin(a) - 0.06); };
-    this.stir = spin;
+    this._stirring(true);
     for (let i = 0; i < 3; i++) { g.audio?.play?.('coins', { object: S.steamAnchor, volume: 0.12, rate: 0.55 }); await wait(1.7); }
-    this.stir = null;
-    h.setHandTarget('L', null, { blend: 0.3 });
+    this._stirring(false);
     // she carries the bowl in both hands
     const c = (this._carry ||= this._makeCarry());
     h.root.add(c.object);
@@ -283,6 +311,8 @@ class CongeeStop {
   }
   _put() {
     const m = this._meal();
+    this._table?.dispose(); // the last bowl makes room
+    this._table = null;
     if (this.ordered.congee) m.serve('congee');
     if (this.ordered.coffee) m.serve('coffee');
     m.serve('water');
@@ -313,6 +343,42 @@ class CongeeStop {
       this._allowed = true;
     });
   }
+  // ------------------------------------------------------------------ company
+  /** The next talk of tonight: another one first every night; -1 when she has told him everything. */
+  _nextTalk() {
+    const f = (g.save.flags ||= {}), n = TALK.length, from = (g.save.loops || 0) * 5;
+    for (let i = 0; i < n; i++) if (!f['night.lek.' + ((from + i) % n)]) return (from + i) % n;
+    return -1;
+  }
+  talk() {
+    return this._do(async () => {
+      const i = this._nextTalk();
+      if (i < 0) return;
+      g.save.flags['night.lek.' + i] = true;
+      this.calm(60);
+      this.lek.lookAt(g.engine.camera, { speed: 2.5, weight: 0.8 });
+      await g.dialogue.enqueue(resolveLines(TALK[i], { save: g.save, hour: g.clock?.hour }));
+      if (this.stir && this.lek) this.lek.lookAt(this.shop.steamAnchor, { speed: 2 });
+    });
+  }
+  /** Head on his arms: she keeps watch (if she is awake), a quarter of an hour goes by, he is himself again. */
+  rest() {
+    return this._do(async () => {
+      this.calm(150);
+      const f = (g.save.flags ||= {}), n = (f['k.lekRests'] || 0), up = !this.lek.asleep, R = REST[(n + (g.save.loops || 0)) % REST.length];
+      f['k.lekRests'] = n + 1;
+      this.restAt = this.t + 90;
+      if (up) await g.dialogue.enqueue(R.before);
+      const c = g.clock;
+      await g.stamina?.nap?.(async () => {
+        await wait(3.2);
+        if (c) c.hour = c.target = Math.max(c.hour, Math.min(c.hour + 0.2, Math.ceil(c.hour + 1e-4) - 0.03)); // (never over the hour: the rides ring those)
+      });
+      bus.emit('congee:rested', {});
+      await g.dialogue.enqueue(up ? R.wake : REST_ALONE[n % REST_ALONE.length]);
+      this._hint('leave');
+    });
+  }
   leave() {
     return this._do(async () => {
       const m = this.meal, eat = this.ordered?.congee && m.items.congee, coffee = this.ordered?.coffee && m.items.coffee;
@@ -331,6 +397,7 @@ class CongeeStop {
       g.actions.setAllowed({ vehicle: true });
       this._allowed = false;
       this.done = !!(eat || coffee);
+      if (this.done) g.save.flags['k.lekVisits'] = (g.save.flags['k.lekVisits'] || 0) + 1;
       if (this.done) { this.ordered = null; this.state = 'gone'; this._table = m; this.meal = null; this._sleepSoon = this.t + 14; } // the empty bowl stays on the table
     });
   }
@@ -366,13 +433,18 @@ class CongeeStop {
     this.stirT = Math.max(0, (this.stirT || 0) - dt);
     sleepUpdate(this.lek, this.t, dt, Math.min(1, this.stirT));
     this.stir?.();
+    if (this.greet && this.onFoot() && g.dialogue.idle && g.player.root.position.distanceTo(this.lek.root.position) < 5.5) { // she looks up from the pot
+      this.greet = false;
+      this.lek.lookAt(g.engine.camera, { speed: 2.5, weight: 0.8 });
+      g.dialogue.enqueue(GREET[((g.save.loops || 0) + (g.save.flags['k.lekVisits'] || 0)) % GREET.length]);
+    }
     if (this.meal) {
       const m = this.meal;
       m.hold = input.down('interact');
       m.update(dt);
       if (m.seated && !this.busy && !m.drinking && m.phase === 'rest' && input.pressed('vehicle')) { input.consume?.('vehicle'); this.leave(); }
     }
-    if (this._sleepSoon && this.t > this._sleepSoon && g.player.root.position.distanceTo(this.shop.sleepSeat.getWorldPosition(V())) > 4) { this._sleepSoon = 0; this._sleep(); }
+    if (this._sleepSoon && !this.busy && this.t > this._sleepSoon && g.player.root.position.distanceTo(this.shop.sleepSeat.getWorldPosition(V())) > 4) { this._sleepSoon = 0; this._sleep(); }
   }
   /** Another state took over (death, ending, garage): nothing of the meal may stay behind. */
   _reset() {

@@ -21,6 +21,7 @@
 // Drawn before it is there: a stand-in that does nothing (no glow, no shine), counted in textureStreamStats.late;
 // that must stay 0 once a scene is on screen. ?keepImages=1 turns streaming off (everything decoded at load), for comparisons; it is
 // also off in sandboxes stepped by a script. The whole game in stepped mode draws again when its pictures are in.
+import { startPrograms, programsReady } from './programs.js';
 import * as THREE from 'three';
 import { crispTexture } from './caps.js';
 import { settings } from '../core/Settings.js';
@@ -40,7 +41,7 @@ const PLAIN = query.get('keepImages') === '1' || (STEPPED && query.has('sandbox'
 export const streamingOn = SUPPORTED && !PLAIN;
 
 const FLOOR = 128; // smallest size worth keeping (px, longest side)
-const DECODES = 4; // at the same time
+const DECODES = 6; // at the same time (the download of a picture that was not fetched yet counts too)
 const READY_MAX = 48 << 20; // decoded bytes that may wait for their upload
 const RANGE = 300; // metres: pictures of things nearer than this are kept, hidden or not; further off only what is drawn
 const KEEP_S = 45; // seconds without need before a picture may leave the GPU
@@ -362,6 +363,7 @@ function upload(rec) {
   settleWaiters(rec);
 }
 
+let sentBytes = 0;
 /** Off the GPU (its bytes stay): the next need decodes it again. */
 function gone(rec) {
   if (!rec.size) return;
@@ -386,8 +388,13 @@ const needs = (r) => short(r) && !r.loading && performance.now() > r.retryAt && 
 
 function pump() {
   const boost = performance.now() < boostUntil;
-  // uploads: one or two per frame, at most about one 2048 picture; many while the screen is covered
+  // uploads: one or two per frame; many while the screen is covered
   let left = boost ? 1e9 : 17 << 20, n = boost ? 24 : 2;
+  // while playing a big one is followed by frames without any: a steady stream, never a row of slow frames
+  if (!boost && sentBytes > 0) {
+    sentBytes -= 6 << 20;
+    n = 0;
+  }
   if (ready.length > 1) ready.sort((a, b) => a.prio - b.prio);
   while (ready.length && n > 0) {
     const r = ready[0];
@@ -395,6 +402,7 @@ function pump() {
     ready.shift();
     left -= r.next.bytes;
     n--;
+    if (!boost) sentBytes = r.next.bytes - (6 << 20);
     try {
       upload(r);
     } catch (e) {
@@ -661,7 +669,8 @@ function checkNewcomers(dt) {
       r.prio = 0;
       r.seen = now;
     }
-    if (!recs.size) continue;
+    startPrograms(root);
+    if (!recs.size && programsReady(root)) continue;
     const masks = [];
     root.traverse((o) => {
       if (o.isMesh || o.isPoints || o.isSprite) masks.push([o, o.layers.mask]), (o.layers.mask = 0);
@@ -677,7 +686,8 @@ function checkNewcomers(dt) {
     // behind the loading screen or a full fade nobody sees it missing: that time does not count (20 s at most)
     const dark = !engine.time || textureStreamStats.covered();
     if (!dark && OWN.has(h.root.name)) h.left = 0;
-    if (open.length && (dark && (h.dark = (h.dark || 0) + dt) < 20 ? true : (h.left -= dt) > 0)) continue;
+    const wait = open.length || !programsReady(h.root);
+    if (wait && (dark && (h.dark = (h.dark || 0) + dt) < 20 ? true : (h.left -= dt) > 0)) continue;
     if (open.length) console.error(`[render] shown without all its pictures: ${h.root.name || h.root.type}, ${open.length} of ${h.recs.size}:`, open.slice(0, 6).map((r) => `${r.name} ${r.size}/${r.want}${r.loading ? ' decoding' : ''}${r.missing ? ' other form' : ''}`).join(', '));
     for (const [o, mask] of h.masks) if (o.layers.mask === 0) o.layers.mask = mask;
     hidden.splice(i, 1);
