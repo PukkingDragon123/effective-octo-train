@@ -278,7 +278,7 @@ export class TaxiLights {
     if (this.override.cabin !== null) domeT = this.override.cabin;
     if (this.override.flicker > 0) domeT *= Math.random() < this.override.flicker ? 0.05 : 1;
     this.domeLevel = damp(this.domeLevel, domeT, domeT > this.domeLevel ? 30 : 9, dt);
-    this.dome.intensity = this.domeLevel * 1.05;
+    this.dome.intensity = this.domeLevel * 0.45;
     this.parts.im.dome.emissiveIntensity = this.domeLevel * 2.2;
     // dash backlight + gauges
     const dashT = elec * (lightsOn ? 1 : 0.55);
@@ -286,7 +286,7 @@ export class TaxiLights {
     this.dash.intensity = this.dashLevel * 0.16;
     const inside = this.taxi.isCameraInside?.() ? 1 : 0;
     this.fillLevel = damp(this.fillLevel, inside * (1 - this.domeLevel * 0.8), 3, dt);
-    this.fill.intensity = this.fillLevel * 0.32;
+    this.fill.intensity = this.fillLevel * 0.32 + this.domeLevel * 0.2; // (and what the headlining throws back)
     const gIntensity = this.dashLevel * 1.15;
     for (const k in this.parts.im.gauges) this.parts.im.gauges[k].emissiveIntensity = gIntensity;
     this.parts.im.needle.emissiveIntensity = 0.15 + this.dashLevel * 1.4;

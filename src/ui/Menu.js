@@ -1,6 +1,6 @@
 // Main menu (over the live cinematic) and the pause menu.
-import { h, enter, leave, letters } from './dom.js';
-import { screen, TITLE, menuItem } from './common.js';
+import { h, enter, leave } from './dom.js';
+import { screen, titleArt, menuItem } from './common.js';
 import { settings } from '../core/Settings.js';
 
 /** Once, before the first game: what is in it, and a way to turn the blood down. */
@@ -52,7 +52,7 @@ export class MainMenu {
     this.el = screen('dlb-menu',
       h('div', { class: 'dlb-menu__shade' }),
       h('div', { class: 'dlb-menu__col' },
-        h('h1', { class: 'dlb-name', attrs: { lang: 'th', 'aria-label': TITLE.th } }, TITLE.lines.map((l, i) => h('div', { style: { '--d': `${i * 0.75}s` } }, letters(l, 'dlb-letters')))),
+        titleArt(),
         this.list));
     ui.layer.appendChild(this.el);
     ui.root?.classList.add('is-menu'); // (settings and credits over the menu let the scene through)

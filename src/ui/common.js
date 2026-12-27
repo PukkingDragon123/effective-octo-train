@@ -1,5 +1,5 @@
 // Shared building blocks: title lockup, menu items, grain texture, screen shells.
-import { h, letters } from './dom.js';
+import { h } from './dom.js';
 import { navItem } from './nav.js';
 import * as NARRATIVE from '../game/data/index.js';
 
@@ -7,10 +7,13 @@ import * as NARRATIVE from '../game/data/index.js';
 export const TITLE = { l1: 'HAUNTED', l2: 'to the last stop', th: NARRATIVE.GAME_TITLE?.th || 'หลอนยันปลายทาง', lines: ['หลอนยัน', 'ปลายทาง'] };
 
 /** The game title lockup. opts { presents=false, align:'left'|'center' } */
+/** The title's own lettering: cut in relief, old gold leaf over dark lacquer (made by tools/title/). */
+export const titleArt = () => h('h1', { class: 'dlb-title-art', attrs: { 'aria-label': TITLE.th } }, h('img', { attrs: { src: 'assets/ui/title.webp', alt: '', width: 1800, height: 779, draggable: 'false', decoding: 'async' } }));
+
 export function titleLockup({ presents = false, align = 'left' } = {}) {
   return h('div', { class: `dlb-name-block is-${align}` },
     presents ? h('div', { class: 'dlb-name-by' }, 'Pukking Dragon') : null,
-    h('h1', { class: 'dlb-name', attrs: { lang: 'th', 'aria-label': TITLE.th } }, letters(TITLE.th, 'dlb-letters')),
+    titleArt(),
     h('div', { class: 'dlb-name-latin', attrs: { 'aria-hidden': 'true' } }, h('i'), h('span', null, 'Haunted to the Last Stop')));
 }
 

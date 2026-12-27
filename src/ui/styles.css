@@ -186,11 +186,13 @@
   gap: clamp(26px, 6vh, 72px);
   transition: opacity 0.7s var(--ease), transform 0.9s var(--ease);
 }
-/* the title comes up out of the dark, letter by letter, then the entries */
-.dlb-menu .dlb-name { font-weight: 600; font-size: clamp(56px, min(7.6vw, 14vh), 170px); line-height: 1.22; }
-.dlb-menu .dlb-name .dlb-letters > span { opacity: 0; }
-.dlb-menu.is-in .dlb-name .dlb-letters > span { animation: dlb-title 2.4s cubic-bezier(0.2, 0.6, 0.2, 1) forwards; animation-delay: calc(1.1s + var(--d, 0s) + var(--i) * 95ms); }
-@keyframes dlb-title { 0% { opacity: 0; color: #6d4a2c; } 45% { color: #d9a873; } 100% { opacity: 1; color: var(--bone-hi); } }
+/* the gold title comes up out of the dark, as if a light passed over it; then the entries */
+.dlb-title-art { margin: 0; width: clamp(340px, min(44vw, 82vh), 1180px); line-height: 0; }
+.dlb-title-art img { width: 100%; height: auto; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 34px rgba(0, 0, 0, 0.55)); }
+.dlb-name-block.is-center .dlb-title-art { margin: 0 auto; width: min(560px, 70vw); }
+.dlb-menu .dlb-title-art { margin-left: clamp(-34px, -2vw, 0px); -webkit-mask-image: linear-gradient(102deg, #000 42%, transparent 58%); mask-image: linear-gradient(102deg, #000 42%, transparent 58%); -webkit-mask-size: 260% 100%; mask-size: 260% 100%; -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+.dlb-menu.is-in .dlb-title-art { animation: dlb-title 3.2s cubic-bezier(0.35, 0.1, 0.25, 1) 0.9s forwards; }
+@keyframes dlb-title { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
 .dlb-menu .dlb-menu__list > * { transition: opacity 0.9s var(--ease), transform 0.5s var(--ease), color var(--fast) linear; }
 .dlb-menu:not(.is-in) .dlb-menu__list > * { opacity: 0; transform: translateY(8px); }
 .dlb-menu.is-in .dlb-menu__list > * { transition-delay: calc(1.5s + var(--n, 0) * 0.11s), 0s, 0s; }

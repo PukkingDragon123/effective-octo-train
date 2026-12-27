@@ -39,3 +39,6 @@ https://collections.artsmia.org/info/open-access: free to use and share without 
 |---|---|---|---|
 | trystero 0.27.0 (with @trystero-p2p/core and /nostr 0.27.0), https://github.com/dmotz/trystero | joins two games over WebRTC by room code | Dan Motzenbecker | MIT |
 | @noble/secp256k1 3.3.0, https://github.com/paulmillr/noble-secp256k1 | signing of the join messages, comes with trystero | Paul Miller | MIT |
+
+## The title lettering (`public/assets/ui/title.webp`, store pictures, trailer)
+Made by `tools/title/letter.py` and `tools/title/gold.py`. The letter bodies start from **Srisakdi Bold** (Cadson Demak, SIL OFL 1.1), re-cut and warped, with three strokes grown into long fingers. The surface is real scans: gold leaf **Foil002** and **Metal034** (ambientCG, CC0 1.0), lit by the studio HDRI **studio_small_08** (Poly Haven, CC0 1.0).
