@@ -143,9 +143,12 @@ export class CarPhysics {
     // ---- steering --------------------------------------------------------------------------
     const maxA = CAR.maxSteer * lerp(1, 0.16, smoothstep(0, 28, speed)); // quick in the yard, calm at speed
     const target = -inp.steer * maxA;
-    const rate = 2.6;
-    this.wheelAngle += clamp(target - this.wheelAngle, -rate * dt, rate * dt);
-    this.wheelAngle = clamp(this.wheelAngle, -CAR.maxSteer, CAR.maxSteer);
+    // an old car without power steering: the wheel gathers speed, runs, and settles into the angle. Back to the
+    // middle it goes by itself, a little faster
+    const back = Math.abs(target) < Math.abs(this.wheelAngle) || target * this.wheelAngle < 0 ? 1.35 : 1;
+    const rate = lerp(1.2, 0.62, smoothstep(2, 26, speed)) * back;
+    this._steerV = damp(this._steerV || 0, clamp((target - this.wheelAngle) * 13, -rate, rate), 18, dt);
+    this.wheelAngle = clamp(this.wheelAngle + this._steerV * dt, -CAR.maxSteer, CAR.maxSteer);
 
     // ---- drivetrain ------------------------------------------------------------------------
     const engineOn = state.engineOn;
