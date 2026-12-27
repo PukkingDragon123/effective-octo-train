@@ -21,7 +21,7 @@ export async function run(E) {
       dbl.dispose();
     });
   }
-  const set = (v) => (target.setOverrides ? target.setOverrides({ neckTwist: v, stare: 1 }, 7) : target.setGhost({ neckTwist: v, stare: v ? 1 : 0 }, 7));
+  const set = (v) => (target.overrides ? target.setOverrides({ neckTwist: v, stare: 1 }, 7) : target.setGhost({ neckTwist: v, stare: v ? 1 : 0 }, 7));
   E.event('encounter:twistedNeckReflection');
   // wait for a look into the rear-view mirror, then twist; it holds only while you keep looking
   await E.until(() => S.lookingAtMirror('mirror_rear'), E.scheduled ? 12 : 4);

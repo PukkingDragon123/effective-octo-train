@@ -675,7 +675,7 @@ export class HumanoidGLB {
     this.time = src.time;
   }
   setFollow(v) { this.followSource = v; }
-  setOverrides(o, speed = 3) { Object.assign(this.overrides, o); this.ghostLayer.setTargets(o, speed); }
+  setOverrides(o, speed = 3) { Object.assign((this.overrides ||= {}), o); this.ghostLayer.setTargets(o, speed); }
 
   _updateDouble(dt) {
     const src = this.source;
