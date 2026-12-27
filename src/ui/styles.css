@@ -452,8 +452,8 @@
 
 /* ---------------------------------------------------- tutorial hint (Ah Kong) -- */
 .dlb-toast { display: none !important; }
-.dlb-hint { position: absolute; left: 50%; bottom: calc(clamp(120px, 23vh, 240px) + var(--sab)); z-index: 3; display: flex; align-items: center; gap: 16px; padding: 8px 18px 9px; transform: translate(-50%, 6px); opacity: 0; transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease); text-shadow: var(--edge); }
-.dlb-hint::before { content: ''; position: absolute; inset: -14px -46px; z-index: -1; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
+.dlb-hint { position: absolute; left: 50%; bottom: calc(clamp(150px, 35vh, 390px) + var(--sab)); z-index: 3; display: flex; align-items: center; gap: 16px; padding: 8px 18px 9px; transform: translate(-50%, 6px); opacity: 0; transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease); text-shadow: var(--edge); }
+.dlb-hint::before { content: ''; position: absolute; inset: -14px -46px; z-index: -1; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0)); }
 .dlb-hint.is-in { opacity: 1; transform: translate(-50%, 0); }
 .dlb-ui:has(.dlb-choice.is-in) .dlb-hint { opacity: 0; }
 .dlb-hint__keys { display: flex; gap: 4px; padding-right: 16px; border-right: 1px solid var(--line-hi); }

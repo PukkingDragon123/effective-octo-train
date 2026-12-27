@@ -1,5 +1,5 @@
 // A fair start, then a ramp.
-//   * No deaths in the intro, the garage, the tutorial or ride 1: scares there are atmosphere only
+//   * No deaths in the intro, the garage, the tutorial, ride 1 or between rides: scares there are atmosphere only
 //     (an off-road fall there just puts Ton back at the checkpoint, quietly).
 //   * From ride 2: QTE windows generous early, tight late (difficulty()); a rule death always gets a
 //     clear warning and a few seconds' grace first; a failed jumpscare QTE on the first two nights
@@ -85,7 +85,7 @@ export function difficulty() {
   const loops = g.save?.loops || 0;
   return clamp((ride - 1) / 7 + loops * 0.08, 0, 1);
 }
-/** Deaths are off: intro, garage, tutorial, ride 1. */
+/** Deaths are off: intro, garage, tutorial, ride 1. (Between two rides too, see fairGate.) */
 export function protectedPhase() {
   const st = g.fsm?.currentName;
   if (['intro', 'garage', 'tutorial', 'menu'].includes(st)) return true;
@@ -115,12 +115,13 @@ let softBusy = false;
 export function fairGate(type, opts = {}) {
   if (opts.debug || opts.fair) return 'kill';
   const rule = /^r\d+$/.test(opts.cause || '') ? opts.cause : null;
-  if (protectedPhase()) return 'avert';
+  // no ride: after a drop-off, at the congee shop, on the way to the next one. Time to breathe
+  if (protectedPhase() || (opts.encounterId && !g.ride && g.fsm?.is('shift'))) return 'avert';
   if (rule && !isRuleGiven(rule)) return 'avert';
   const early = (g.save?.loops || 0) < 2; // nights 1 and 2
   // a failed QTE / a jumpscare costs a scare through night 2
   if (early && (opts.cause === 'jumpscare' || opts.fromQte)) return 'avert';
-  if (rule || RULE_DEATH.has(type)) {
+  if (rule || opts.encounterId || RULE_DEATH.has(type)) {
     // deaths only for clear, repeated breaks: 3 of the same through night 2, 2 later
     const f = flags();
     const key = 'night.breaks.' + (rule || type);
