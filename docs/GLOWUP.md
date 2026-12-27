@@ -91,7 +91,7 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): rider (first-person arms, grips, chips, motorbike) = `a33a9a85cfc2f194c`; story (energy, tutorial, dialogue, rest) = `a97ff14e099802b24`; offerings (shrines, food, cloth, garlands, fork shrine) = `a020580473e2a3431`. Loading screen: done.
+Nobody is running (four people at most, owner: save tokens). Rider, story, offerings and loading are done and shipped on 2026-12-27.
 **Message nobody else:** a message restarts a stopped agent. If you need something of a finished one, use what is in the repo now.
 
 ### 6b. Start-up and frames, how it works now (don't undo)
