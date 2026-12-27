@@ -4,7 +4,7 @@ import { navItem } from './nav.js';
 import * as NARRATIVE from '../game/data/index.js';
 
 /** Title lockup text. The Thai title follows the narrative data (GAME_TITLE.th) when present. */
-export const TITLE = { l1: 'HAUNTED', l2: 'to the last stop', th: NARRATIVE.GAME_TITLE?.th || 'หลอนยันปลายทาง' };
+export const TITLE = { l1: 'HAUNTED', l2: 'to the last stop', th: NARRATIVE.GAME_TITLE?.th || 'หลอนยันปลายทาง', lines: ['หลอนยัน', 'ปลายทาง'] };
 
 /** The game title lockup. opts { presents=false, align:'left'|'center' } */
 export function titleLockup({ presents = false, align = 'left' } = {}) {

@@ -198,7 +198,7 @@ class UI {
         this.news?.prewarm();
         setTimeout(() => this.hands?.prewarm(), 1500);
       };
-      setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 6000 }) : warm()), 2500);
+      setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 6000 }) : warm()), 11000); // (not while the camera makes its first move)
     }
   }
   hideMainMenu() {

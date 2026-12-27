@@ -173,49 +173,39 @@
 .dlb-menu__shade {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(90deg, rgba(3, 4, 4, 0.88) 0%, rgba(3, 4, 4, 0.62) 28%, rgba(3, 4, 4, 0.16) 52%, rgba(3, 4, 4, 0) 66%),
-    linear-gradient(0deg, rgba(3, 4, 4, 0.6) 0%, rgba(3, 4, 4, 0) 36%);
+  background: radial-gradient(120% 95% at 0% 72%, rgba(3, 4, 5, 0.78) 0%, rgba(3, 4, 5, 0.5) 34%, rgba(3, 4, 5, 0) 66%);
+  transition: opacity 1.2s var(--ease);
 }
 .dlb-menu__col {
   position: absolute;
   left: var(--pad-x);
-  bottom: calc(var(--pad-yb) + clamp(0px, 3vh, 40px));
+  bottom: calc(var(--pad-yb) + clamp(0px, 4vh, 56px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: clamp(22px, 5vh, 56px);
-  transition: opacity var(--mid) var(--ease);
+  gap: clamp(26px, 6vh, 72px);
+  transition: opacity 0.7s var(--ease), transform 0.9s var(--ease);
 }
-.dlb-menu__col > .dlb-rule { display: none; }
-.dlb-menu .dlb-name-block,
-.dlb-menu .dlb-menu__list > * { transition: opacity 0.6s var(--ease), transform 0.8s var(--ease), color var(--fast) linear; }
-.dlb-menu:not(.is-in) .dlb-name-block { opacity: 0; transform: translateY(10px); }
-.dlb-menu:not(.is-in) .dlb-menu__list > * { opacity: 0; transform: translateY(6px); }
-.dlb-menu.is-in .dlb-menu__list > *:nth-child(1) { transition-delay: 0.35s, 0.35s, 0s; }
-.dlb-menu.is-in .dlb-menu__list > *:nth-child(2) { transition-delay: 0.42s, 0.42s, 0s; }
-.dlb-menu.is-in .dlb-menu__list > *:nth-child(3) { transition-delay: 0.49s, 0.49s, 0s; }
-.dlb-menu.is-in .dlb-menu__list > *:nth-child(4) { transition-delay: 0.56s, 0.56s, 0s; }
-.dlb-menu.is-in .dlb-menu__list > *:nth-child(5) { transition-delay: 0.63s, 0.63s, 0s; }
-.dlb-menu.is-in .dlb-menu__list > .is-focus { transform: translateX(6px); }
-.dlb-menu.is-dimmed .dlb-menu__col, .dlb-menu.is-dimmed .dlb-stamp { opacity: 0; }
-/* the hour stamp, bottom right: Thai hour word, a red tick, Thai numerals */
-.dlb-stamp {
-  position: absolute;
-  right: var(--pad-xr);
-  bottom: calc(var(--pad-yb) + clamp(0px, 3vh, 40px));
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--t2);
-  text-shadow: var(--edge);
-  opacity: 0;
-  transition: opacity 0.8s 0.8s var(--ease);
-}
-.dlb-menu.is-in .dlb-stamp { opacity: 1; }
-.dlb-stamp .w { font-weight: 500; font-size: clamp(14px, 1vw, 17px); }
-.dlb-stamp i { width: 22px; height: 2px; background: var(--red-hi); }
-.dlb-stamp .d { font-family: var(--f-title); font-weight: 400; font-size: clamp(22px, 1.7vw, 30px); line-height: 1; color: var(--t1); font-variant-numeric: tabular-nums; }
+/* the title comes up out of the dark, letter by letter, then the entries */
+.dlb-menu .dlb-name { font-weight: 600; font-size: clamp(56px, min(7.6vw, 14vh), 170px); line-height: 1.22; }
+.dlb-menu .dlb-name .dlb-letters > span { opacity: 0; }
+.dlb-menu.is-in .dlb-name .dlb-letters > span { animation: dlb-title 2.4s cubic-bezier(0.2, 0.6, 0.2, 1) forwards; animation-delay: calc(1.1s + var(--d, 0s) + var(--i) * 95ms); }
+@keyframes dlb-title { 0% { opacity: 0; color: #6d4a2c; } 45% { color: #d9a873; } 100% { opacity: 1; color: var(--bone-hi); } }
+.dlb-menu .dlb-menu__list > * { transition: opacity 0.9s var(--ease), transform 0.5s var(--ease), color var(--fast) linear; }
+.dlb-menu:not(.is-in) .dlb-menu__list > * { opacity: 0; transform: translateY(8px); }
+.dlb-menu.is-in .dlb-menu__list > * { transition-delay: calc(1.5s + var(--n, 0) * 0.11s), 0s, 0s; }
+.dlb-menu .dlb-item { color: rgba(235, 229, 216, 0.62); }
+.dlb-menu .dlb-item .th, .dlb-menu .dlb-item.is-focus .th { background: none; font-size: clamp(21px, 1.8vw, 34px); line-height: 1.62; }
+.dlb-menu .dlb-item::before { content: ''; position: absolute; left: -26px; top: 50%; width: 14px; height: 1px; background: var(--bone-hi); transform: scaleX(0); transform-origin: 0 50%; opacity: 0.8; transition: transform 0.35s var(--ease); }
+.dlb-menu .dlb-item.is-focus { color: var(--bone-hi); transform: none; }
+.dlb-menu .dlb-item.is-focus::before { transform: scaleX(1); }
+.dlb-menu.is-dimmed .dlb-menu__col { opacity: 0; transform: translateX(-14px); }
+.dlb-menu.is-dimmed .dlb-menu__shade { opacity: 0; }
+.dlb-menu.is-resting .dlb-menu__col, .dlb-menu.is-resting .dlb-menu__shade { opacity: 0; transition-duration: 2.2s; }
+.dlb-menu.is-leaving .dlb-menu__col, .dlb-menu.is-leaving .dlb-menu__shade { opacity: 0; transition-duration: 0.6s; }
+/* over the menu the place stays visible behind the screens */
+.dlb-ui.is-menu .dlb-settings .dlb-backdrop { background: linear-gradient(90deg, rgba(4, 5, 6, 0.55), rgba(4, 5, 6, 0.3)); }
+.dlb-ui.is-menu .dlb-credits .dlb-backdrop { background: rgba(4, 5, 6, 0.66); }
 
 /* ----------------------------------------------------------------- pause -- */
 .dlb-pause { z-index: 12; }
@@ -224,10 +214,6 @@
 .dlb-pause__head { display: flex; flex-direction: column; gap: 4px; }
 .dlb-pause__head .th { font-family: var(--f-title); font-weight: 600; font-size: clamp(40px, 3.8vw, 70px); line-height: 1.15; color: var(--bone-hi); }
 .dlb-pause__head .en { font-size: 12px; color: var(--t3); }
-.dlb-pause__time { position: absolute; right: var(--pad-xr); top: var(--pad-y); text-align: right; }
-.dlb-pause__time .t { font-family: var(--f-title); font-weight: 400; font-size: clamp(56px, 5.6vw, 104px); line-height: 1; letter-spacing: 0.02em; color: var(--bone); font-variant-numeric: tabular-nums; }
-.dlb-pause__time .th { margin-top: 0.5em; font-weight: 500; font-size: clamp(15px, 1.15vw, 20px); color: var(--t2); }
-.dlb-pause__time .ride { margin-top: 0.8em; max-width: 26em; font-size: 14px; color: var(--t3); }
 
 /* ----------------------------------------------------------- slot picker -- */
 .dlb-slots { z-index: 14; display: flex; flex-direction: column; justify-content: center; }
@@ -667,7 +653,6 @@
 }
 @media (orientation: portrait) {
   .dlb-menu__shade { background: linear-gradient(0deg, rgba(3, 4, 4, 0.88) 0%, rgba(3, 4, 4, 0.5) 45%, rgba(3, 4, 4, 0) 70%); }
-  .dlb-stamp { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dlb-ui *, .dlb-ui *::before, .dlb-ui *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; }
@@ -686,7 +671,7 @@
 /* owner: no red accents and no extra text (no clock or hour stamp, no English tagline).
    Focus marks are a plain bone hairline; the TV news keeps its own on-screen graphics. */
 .dlb-ui { --red: rgba(235, 229, 216, 0.55); --red-hi: rgba(235, 229, 216, 0.8); }
-.dlb-stamp, .dlb-pause__time, .dlb-name-latin, .dlb-cr-made__mark, .dlb-death__sub::before, .dlb-ending__cap::after { display: none !important; }
+.dlb-name-latin, .dlb-cr-made__mark, .dlb-death__sub::before, .dlb-ending__cap::after { display: none !important; }
 
 /* ======================================================================================
    CLEAN LAYER (owner: no ornament, no patterned or textured backgrounds): plain deep-dark

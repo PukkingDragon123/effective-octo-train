@@ -1,6 +1,6 @@
 // Main menu (over the live cinematic) and the pause menu.
-import { h, enter, leave, clockString, parseClock, thaiHourWords, thaiDigits } from './dom.js';
-import { screen, titleLockup, menuItem, corners } from './common.js';
+import { h, enter, leave, letters } from './dom.js';
+import { screen, TITLE, menuItem } from './common.js';
 import { settings } from '../core/Settings.js';
 
 /** Once, before the first game: what is in it, and a way to turn the blood down. */
@@ -35,39 +35,41 @@ export class MainMenu {
       else fallback?.();
     };
     const items = [];
-    if (can) items.push(menuItem(nav, { en: 'Continue', th: 'เล่นต่อ', onSelect: call(handlers.onResume) }));
-    items.push(
-      menuItem(nav, { en: 'New Game', th: 'เริ่มใหม่', onSelect: () => contentNote(ui).then(call(handlers.onNew)) }),
-      ...(handlers.onCoop ? [menuItem(nav, { en: 'Two Players', th: 'เล่นสองคน', onSelect: () => contentNote(ui).then(handlers.onCoop) })] : []),
-      menuItem(nav, { en: 'Settings', th: 'ตั้งค่า', onSelect: call(handlers.onSettings, () => ui.showSettings()) }),
-      menuItem(nav, { en: 'Credits', th: 'ผู้สร้าง', onSelect: call(handlers.onCredits, () => ui.showCredits()) }),
-    );
-    if (handlers.onQuit) items.push(menuItem(nav, { en: 'Quit', th: 'ออก', onSelect: call(handlers.onQuit) }));
-    this.list = h('nav', { class: 'dlb-list dlb-menu__list', attrs: { 'aria-label': 'Main menu' } }, items);
-    // the hour stamp: the player's own clock, in Thai numerals (it is always late when you play this)
-    const stampT = h('span', { class: 'd' });
-    const stampW = h('span', { class: 'w', attrs: { lang: 'th' } });
-    const tick = () => {
-      const d = new Date();
-      const hr = d.getHours() + d.getMinutes() / 60;
-      stampT.textContent = thaiDigits(clockString(hr));
-      stampW.textContent = thaiHourWords(hr);
+    const item = (key, th, en, onSelect) => {
+      const el = menuItem(nav, { en, th, onSelect });
+      el.dataset.key = key;
+      el.style.setProperty('--n', String(items.length));
+      items.push(el);
     };
-    tick();
-    clearInterval(this._clock); // no clock on screen (owner)
+    if (can) item('resume', 'เล่นต่อ', 'Continue', call(handlers.onResume));
+    item('new', 'เริ่มใหม่', 'New Game', () => contentNote(ui).then(call(handlers.onNew)));
+    if (handlers.onCoop) item('coop', 'เล่นสองคน', 'Two Players', () => contentNote(ui).then(handlers.onCoop));
+    item('settings', 'ตั้งค่า', 'Settings', call(handlers.onSettings, () => ui.showSettings()));
+    item('credits', 'ผู้สร้าง', 'Credits', call(handlers.onCredits, () => ui.showCredits()));
+    if (handlers.onQuit) item('quit', 'ออก', 'Quit', call(handlers.onQuit));
+    this.handlers = handlers;
+    this.list = h('nav', { class: 'dlb-list dlb-menu__list', attrs: { 'aria-label': 'Main menu' } }, items);
     this.el = screen('dlb-menu',
       h('div', { class: 'dlb-menu__shade' }),
-      corners(),
-      h('div', { class: 'dlb-stamp', attrs: { 'aria-hidden': 'true' } }, stampW, h('i'), stampT),
-      h('div', { class: 'dlb-menu__col' }, titleLockup({ align: 'left' }), h('span', { class: 'dlb-rule', attrs: { 'aria-hidden': 'true' } }), this.list));
+      h('div', { class: 'dlb-menu__col' },
+        h('h1', { class: 'dlb-name', attrs: { lang: 'th', 'aria-label': TITLE.th } }, TITLE.lines.map((l, i) => h('div', { style: { '--d': `${i * 0.75}s` } }, letters(l, 'dlb-letters')))),
+        this.list));
     ui.layer.appendChild(this.el);
-    this.ctx = nav.push({ root: this.list, modal: true, initial: 0, name: 'menu' });
+    ui.root?.classList.add('is-menu'); // (settings and credits over the menu let the scene through)
+    this.ctx = nav.push({ root: this.list, modal: true, initial: 0, name: 'menu', onFocus: (el) => handlers.onFocus?.(el.dataset.key) });
     enter(this.el);
   }
 
   /** Dim while a sub-screen (settings, slots, credits) is on top. */
   dim(v) {
-    this.el?.classList.toggle('is-dimmed', !!v);
+    if (!this.el || this.el.classList.contains('is-dimmed') === !!v) return;
+    this.el.classList.toggle('is-dimmed', !!v);
+    if (this.ui.nav.top?.name !== 'confirm') this.handlers?.onSub?.(!!v);
+  }
+
+  /** Nobody is there: title and buttons go away until somebody is. */
+  rest(v) {
+    this.el?.classList.toggle('is-resting', !!v);
   }
 
   async hide() {
@@ -78,7 +80,7 @@ export class MainMenu {
   async _teardown(instant) {
     const el = this.el;
     this.el = null;
-    clearInterval(this._clock);
+    this.ui.root?.classList.remove('is-menu');
     if (this.ctx) this.ui.nav.remove(this.ctx);
     this.ctx = null;
     if (instant) el.remove();
@@ -93,7 +95,7 @@ export class PauseMenu {
     this.ctx = null;
   }
 
-  /** handlers {onResume, onSettings, onQuitToMenu, time?:'02:14'|hour, th?, en?} */
+  /** handlers {onResume, onSettings, onQuitToMenu} */
   show(handlers = {}) {
     const ui = this.ui;
     if (this.el) this._teardown(true);
@@ -115,20 +117,11 @@ export class PauseMenu {
       menuItem(nav, { en: 'Resume', th: 'เล่นต่อ', onSelect: resume }),
       menuItem(nav, { en: 'Settings', th: 'ตั้งค่า', onSelect: () => (handlers.onSettings ? handlers.onSettings() : ui.showSettings()) }),
       menuItem(nav, { en: 'Main Menu', th: 'เมนู', onSelect: quit }));
-    // the night's clock, top right: the time it stopped at
-    const hr = typeof handlers.time === 'number' ? handlers.time : handlers.time ? parseClock(handlers.time) : ui._hour;
-    const time = typeof handlers.time === 'string' ? handlers.time : Number.isFinite(hr) ? clockString(hr) : null;
-    const clock = time ? h('div', { class: 'dlb-pause__time' },
-      h('div', { class: 't' }, time),
-      Number.isFinite(hr) ? h('div', { class: 'th', attrs: { lang: 'th' } }, thaiHourWords(hr)) : null,
-      handlers.th ? h('div', { class: 'ride', attrs: { lang: 'th' } }, handlers.th) : null,
-      handlers.en ? h('div', { class: 'ride en' }, handlers.en) : null) : null;
-    this.el = screen('dlb-pause', h('div', { class: 'dlb-backdrop' }), corners(),
+    this.el = screen('dlb-pause', h('div', { class: 'dlb-backdrop' }),
       h('div', { class: 'dlb-pause__col' },
         h('div', { class: 'dlb-pause__head' }, h('span', { class: 'th', attrs: { lang: 'th' } }, 'หยุดพัก'), h('span', { class: 'en' }, 'Paused')),
         h('span', { class: 'dlb-rule', attrs: { 'aria-hidden': 'true' } }),
-        list),
-      clock);
+        list));
     ui.layer.appendChild(this.el);
     this.ctx = nav.push({ root: list, modal: true, name: 'pause', onBack: resume, onStart: resume });
     enter(this.el);

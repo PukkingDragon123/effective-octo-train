@@ -145,8 +145,8 @@ export class TaxiLights {
     }
     // --- taillight road glow -----------------------------------------------------------------
     const poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xff2010, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.2).rotateX(-Math.PI / 2), poolMat);
-    pool.position.set((tl.x + tr.x) / 2, 0.03, Math.max(tl.z, tr.z) + 0.72);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.4).rotateX(-Math.PI / 2), poolMat);
+    pool.position.set((tl.x + tr.x) / 2, 0.03, Math.max(tl.z, tr.z) + 1.5);
     pool.renderOrder = 2;
     taxi.chassis.add(pool);
     this.tailPool = pool;
@@ -245,7 +245,7 @@ export class TaxiLights {
     const tail = (lightsOn ? 0.9 : 0) + (braking ? 2.6 : 0);
     L.tail.emissiveIntensity = damp(L.tail.emissiveIntensity, tail, 18, dt);
     L.reverse.emissiveIntensity = damp(L.reverse.emissiveIntensity, state.gear === 'R' && elec ? 2.2 : 0, 18, dt);
-    this.tailPool.material.opacity = clamp(L.tail.emissiveIntensity * 0.06, 0, 0.28);
+    this.tailPool.material.opacity = clamp(L.tail.emissiveIntensity * 0.022, 0, 0.075);
     // indicators
     const ind = state.indicator;
     if (ind !== 'off' && elec) {
