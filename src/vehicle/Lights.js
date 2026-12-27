@@ -166,7 +166,8 @@ export class TaxiLights {
     }
     this.contactShadow = ao;
     // --- dome + dash glow ----------------------------------------------------------------------
-    const dome = new THREE.PointLight(0xffd59a, 0, 3.2, 2);
+    // a wide milky lens, not a point: it falls off slower, or the heads right under it burn out to white
+    const dome = new THREE.PointLight(0xffd59a, 0, 3.2, 1);
     dome.position.copy(taxi.anchorLocal('cabinLight')).add(new THREE.Vector3(0, -0.04, 0));
     body.add(dome);
     this.dome = dome;
@@ -277,7 +278,7 @@ export class TaxiLights {
     if (this.override.cabin !== null) domeT = this.override.cabin;
     if (this.override.flicker > 0) domeT *= Math.random() < this.override.flicker ? 0.05 : 1;
     this.domeLevel = damp(this.domeLevel, domeT, domeT > this.domeLevel ? 30 : 9, dt);
-    this.dome.intensity = this.domeLevel * 1.5;
+    this.dome.intensity = this.domeLevel * 1.05;
     this.parts.im.dome.emissiveIntensity = this.domeLevel * 2.2;
     // dash backlight + gauges
     const dashT = elec * (lightsOn ? 1 : 0.55);
