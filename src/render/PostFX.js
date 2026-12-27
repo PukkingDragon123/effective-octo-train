@@ -403,8 +403,8 @@ class PostFX {
     if (!this._mbOn && sm > 14) this._mbOn = true;
     else if (this._mbOn && sm < 9) this._mbOn = false;
     if (!this._mbOn) return 0;
-    // shutter: ~1/70 s of exposure (0.85 of a 60 fps frame, ~2.5x the old blur), whatever the frame rate
-    const shutter = clamp(0.014 / Math.max(this.clock.ms / 1000, 1e-3), 0, 1);
+    // shutter: ~1/52 s of exposure whatever the frame rate, so speed is felt at the edges of the road
+    const shutter = clamp(0.019 / Math.max(this.clock.ms / 1000, 1e-3), 0, 1.15);
     return shutter * THREE.MathUtils.smoothstep(sm, 9, 26);
   }
 
@@ -527,7 +527,7 @@ class PostFX {
       m.uPrevViewProj.value.copy(this._prevVP);
       m.uTexel.value.set(1 / w, 1 / h);
       m.uScale.value = mbK;
-      m.uMaxPx.value = 60 * (h / 1080); // per-frame clamp
+      m.uMaxPx.value = 78 * (h / 1080); // per-frame clamp
       m.uNear.value = camera.near;
       m.uFar.value = camera.far;
       this._pass(renderer, this.matMB, this.mbRT);

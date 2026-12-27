@@ -16,7 +16,7 @@ import { makeRng } from '../../core/math.js';
 import { createHumanoid } from '../../characters/index.js';
 import { createShopLife, Congee, createCup } from '../../props/congee/index.js';
 import { CHARACTERS } from '../data/characters.js';
-import { GREET, TALK, REST, REST_ALONE } from '../data/lekTalk.js';
+import { GREET, WAKE, ORDER, TALK, REST, REST_ALONE } from '../data/lekTalk.js';
 import { resolveLines } from '../data/logic.js';
 import { Meal } from './Eating.js';
 
@@ -165,9 +165,10 @@ class CongeeStop {
     this._item(S.sleepSeat, [0.55, 1.1, 0.6], [0, 0.25, -0.1], { id: 'congee.touch', labelTH: 'สะกิดไหล่ป้า', labelEN: 'Touch her shoulder', icon: 'hand', reach: 1.7, enabled: () => asleep() && dist() < 1.45, onUse: () => this.wake('touched') });
     this._item(S.sleepSeat, [0.9, 1.4, 0.9], [0, 0.3, -0.1], { id: 'congee.call', labelTH: 'เรียกป้า', labelEN: 'Call her', icon: 'talk', reach: 6, enabled: () => asleep() && dist() >= 1.45, onUse: () => this.call() });
     this._item(S.counterAnchor, [2.5, 0.6, 0.8], [0, 0.1, -0.3], { id: 'congee.order', labelTH: 'สั่งของ', labelEN: 'Order', icon: 'talk', reach: 2.4, enabled: () => this.onFoot() && this.state === 'awake' && !this.ordered, onUse: () => this.order() });
-    this._item(this.lek.root, [0.5, 1.5, 0.5], [0, 0.85, 0], { id: 'congee.talk', labelTH: 'คุยกับป้า', labelEN: 'Talk to her', icon: 'talk', reach: 3.2, enabled: () => !this.busy && g.dialogue.idle && !this.lek.asleep && ['awake', 'served', 'gone'].includes(this.state) && (this.onFoot() || (this.meal?.seated && this.meal.phase === 'rest')) && this._nextTalk() >= 0, onUse: () => this.talk() });
+    this._item(this.lek.root, [0.5, 1.5, 0.5], [0, 0.85, 0], { id: 'congee.talk', labelTH: 'คุยกับป้า', labelEN: 'Talk to her', icon: 'talk', reach: 4, enabled: () => !this.busy && g.dialogue.idle && !this.lek.asleep && (['awake', 'served', 'gone'].includes(this.state) || !!this.stir) && (this.onFoot() || (this.meal?.seated && this.meal.phase === 'rest')) && this._nextTalk() >= 0, onUse: () => this.talk() });
     this._item(S.seat, [0.5, 0.6, 0.5], [0, -0.1, 0], { id: 'congee.sit', labelTH: 'นั่ง', labelEN: 'Sit down', icon: 'hand', reach: 2.4, enabled: () => this.onFoot(), onUse: () => this.sit() });
-    this._item(S.bowlSpot, [0.56, 0.06, 0.15], [0, 0, 0.21], { id: 'congee.rest', labelTH: 'ฟุบพักสายตา', labelEN: 'Rest your head', icon: 'hand', reach: 1.6, enabled: () => !!this.meal?.seated && !this.busy && this.meal.phase === 'rest' && !this.meal.drinking && this.t > (this.restAt || 0), onUse: () => this.rest() });
+    // (the table top under the bowl and the cups: whatever stands on it is nearer to the eye)
+    this._item(S.bowlSpot, [0.6, 0.02, 0.44], [0, -0.005, 0.05], { id: 'congee.rest', labelTH: 'ฟุบพักสายตา', labelEN: 'Rest your head', icon: 'hand', reach: 1.6, enabled: () => !!this.meal?.seated && !this.busy && this.meal.phase === 'rest' && !this.meal.drinking && this.t > (this.restAt || 0), onUse: () => this.rest() });
     const at = (k) => !!this.meal?.items[k] && this.meal.seated && !this.busy;
     this._item(S.bowlSpot, [0.17, 0.08, 0.17], [0, 0.05, 0], { id: 'congee.eat', labelTH: 'ตักกิน', labelEN: 'Take a spoonful', icon: 'hand', reach: 1.6, enabled: () => at('congee') && this.meal.left > 0.02 && this.meal.phase === 'rest', onUse: ({ point }) => { if (this.meal.press('congee', point)) this._hint('blow'); } });
     this._item(S.cupSpot, [0.09, 0.13, 0.09], [0, 0.06, 0], { id: 'congee.water', labelTH: 'ดื่มน้ำ', labelEN: 'Drink', icon: 'grab', reach: 1.6, enabled: () => at('water') && this.meal.items.water.cup.level > 0.03, onUse: () => this.meal.press('water') });
@@ -222,22 +223,24 @@ class CongeeStop {
     });
   }
   async _wake(how) {
-    const h = this.lek;
+    const h = this.lek, n = this._visit();
     this.state = 'waking';
+    this.greet = false;
     h.asleep = false;
     if (how === 'touched') h.sleepK = Math.min(h.sleepK, 0.35);
     await wait(how === 'touched' ? 0.15 : 0.9);
     h.lookAt(g.engine.camera, { speed: how === 'touched' ? 7 : 2 });
-    await g.dialogue.enqueue(LINES[how]);
+    await g.dialogue.enqueue(n ? WAKE[(n - 1) % WAKE.length] : LINES[how]);
     if (this.heard) { this.heard = false; await g.dialogue.enqueue(LINES.alone); }
     for (const s of ['L', 'R']) h.setHandTarget(s, null, { blend: 0.4 });
     this.state = 'awake';
     await this._order();
   }
+  _visit() { return g.save.flags?.['k.lekVisits'] || 0; }
   order() { return this._do(() => this._order()); }
   async _order() {
     const o = (key, th, en) => ({ key, th, en });
-    const r = await g.dialogue.enqueue([{ ...LINES.order, choice: { id: 'congee', options: [o('congee', 'โจ๊กหมูใส่ไข่ครับ', 'Pork congee with an egg.'), o('coffee', 'กาแฟร้อนแก้วนึงครับ', 'A hot coffee.'), o('both', 'โจ๊กกับกาแฟครับ', 'Congee and a coffee.'), o('no', 'ไม่เป็นไรครับ ป้านอนต่อเถอะ', 'Never mind. Go back to sleep.')] } }]);
+    const r = await g.dialogue.enqueue([{ ...(this._visit() ? ORDER[(this._visit() - 1) % ORDER.length] : LINES.order), again: true, choice: { id: 'congee', options: [o('congee', 'โจ๊กหมูใส่ไข่ครับ', 'Pork congee with an egg.'), o('coffee', 'กาแฟร้อนแก้วนึงครับ', 'A hot coffee.'), o('both', 'โจ๊กกับกาแฟครับ', 'Congee and a coffee.'), o('no', 'ไม่เป็นไรครับ ป้านอนต่อเถอะ', 'Never mind. Go back to sleep.')] } }]);
     const k = r?.choices?.congee || 'no';
     if (k === 'no') {
       await g.dialogue.enqueue(LINES.no);
@@ -274,7 +277,8 @@ class CongeeStop {
     }
     // stirs the pot, ladles
     this._stirring(true);
-    for (let i = 0; i < 3; i++) { g.audio?.play?.('coins', { object: S.steamAnchor, volume: 0.12, rate: 0.55 }); await wait(1.7); }
+    if (this.meal?.seated && g.dialogue.idle) this.talk(); // while he waits
+    for (let i = 0; i < 3 || (this.busy && i < 16); i++) { g.audio?.play?.('coins', { object: S.steamAnchor, volume: 0.12, rate: 0.55 }); await wait(1.7); }
     this._stirring(false);
     // she carries the bowl in both hands
     const c = (this._carry ||= this._makeCarry());
@@ -305,7 +309,7 @@ class CongeeStop {
   }
   _meal() {
     return (this.meal ||= new Meal(this.shop, {
-      onBite: (e) => { this.bites = (this.bites || 0) + 1; if (e.hot && !this.burnt) { this.burnt = true; g.dialogue.enqueue([TON('ซี้ด… ร้อน', 'Ssss... hot.')]); } bus.emit('congee:bite', e); if (this.bites === 3) this._hint('leave'); },
+      onBite: (e) => { this.bites = (this.bites || 0) + 1; if (e.hot && !this.burnt) { this.burnt = true; g.dialogue.enqueue([TON('ซี้ด… ร้อน', 'Ssss... hot.')]); } bus.emit('congee:bite', e); },
       onSip: (kind, amount) => bus.emit('congee:sip', { kind, amount }),
     }));
   }

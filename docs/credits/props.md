@@ -115,6 +115,21 @@ Rusty Metal 04 scan's own wear pattern into gold leaf over red lacquer):
 | 10th C CE Thai Seated Buddha (ruined temple) | https://sketchfab.com/3d-models/2d214e38f3bf4735a6757ea8cef3ae48 | Minneapolis Institute of Art | CC0 (decimated, re-graded) |
 | Pont Khmer (details), a photogrammetry scan of a naga balustrade head | https://sketchfab.com/3d-models/3234244c7aac4e6ea7b0b9763140a1be | Minuit | CC BY 4.0 (decimated, re-graded) |
 
+## Spirit houses, offerings, cloth and garlands (`public/assets/props/shrines/shrines.glb`)
+
+Geometry (ศาลพระภูมิ, ศาลตายาย, rice bowl) is original, modelled with `tools/blender/shrines.py`. Red drinks, three-colour
+cloth and flowers are modelled in `src/props/lib/small.js`, `drape.js` and `blooms.js` (the taxi's garland,
+`src/vehicle/Garland.js`, uses the same flowers). They share one 1024 x 768 atlas cut from these photos and scans; cement,
+gilding, wood and roof tiles are the photo sets of `materials.glb` above.
+
+| used for | source | author(s) | licence |
+|---|---|---|---|
+| Petals (scanned petal, one cut-out in grey) | https://polyhaven.com/a/flower_gazania | James Ray Cock, Jenelle van Heerden | CC0 1.0 |
+| Cloth weave and relief | https://polyhaven.com/a/crepe_satin | colormass, Rico Cilliers | CC0 1.0 |
+| Rice (surface between the modelled grains) | https://wordpress.org/photos/photo/7276a1eafd/ | WordPress Photo Directory | CC0 1.0 |
+| Zebra, kneeling servant, standing lady, tangerine | the scans credited under "Buildings and shrines" and "Congee shop", reduced further | GentryHS EAST and Jeffery Lopez; Jonas Schramme; Casper; andree | CC BY 4.0 |
+| Brass (Rusty Metal 04), incense ash (Dirty Concrete), glaze (`ceramic`, see `textures.md`) | already in the game | as listed above and in `textures.md` | CC0 1.0 |
+
 ## Money and the wallet (`public/assets/props/economy/`)
 
 Built by `tools/economy/build_notes.py`. The bank ("ธนาคารพนาวัน"), its notes and its coins are invented: no portrait,

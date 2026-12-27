@@ -76,7 +76,7 @@ export const IntroState = {
     hidePlayer(false);
     if (g.player.mode !== 'foot') g.player.exitVehicle();
     g.player.enterVehicle(bike);
-    g.actions?.bikeCamera({ pitch: -0.16 });
+    g.actions?.bikeCamera({ pitch: -0.25 });
     g.cameraRig.release(params.fromMenu ? 1.2 : 0.01);
     bike.setControlsEnabled(true);
     g.input.setWantPointerLock(true);
@@ -211,10 +211,18 @@ export const IntroState = {
         await S.step(g.cine.fade(1, 0.45));
         s = gS - 26;
         bike.setPose(roadPoint('main', s, -1.6), roadYaw('main', s));
+        bike.v = 4.4; // (it never stopped)
         g.cine.fade(0, 0.9);
       }
       sfx('engine_rev', { object: bike.root, volume: 0.25 });
-      await S.step(Promise.race([bike.autopilot({ splineId: 'main', s, speedKmh: 16, stopAt: gS - 5.5, lane: -1.7 }), wait(18)]));
+      // along the lane at a jog, and off it without stopping first
+      bike.autopilot({ splineId: 'main', s, speedKmh: 17, stopAt: gS + 6, lane: -1.7 });
+      let there = null;
+      const near = g.engine.onUpdate(() => {
+        if ((bike.autopilotSpec?.s ?? gS) >= gS - 5.5) there?.();
+      }, 11);
+      await S.step(Promise.race([new Promise((res) => (there = res)), wait(18)])).finally(near);
+      const v0 = clamp(bike.v, 1.6, 6);
       bike.autopilot(null);
       // roll off the road onto the apron, under the tube
       const A = G.anchors || {};
@@ -223,13 +231,13 @@ export const IntroState = {
       const yaw0 = bike.yaw;
       const yaw1 = yawTo(from, spot);
       const mid = from.clone().lerp(spot, 0.5).add(new THREE.Vector3(Math.sin(yaw0) * -1.2, 0, Math.cos(yaw0) * -1.2));
-      const D = 3.4;
+      const D = clamp((4 * from.distanceTo(mid)) / v0, 2, 6); // rolls out: constant braking from the speed it has
       let tt = 0;
       await S.step(
         new Promise((res) => {
           const off = g.engine.onUpdate((dt) => {
             tt += dt;
-            const k = easeInOut(clamp(tt / D));
+            const left = 1 - clamp(tt / D), k = 1 - left * left;
             // quadratic curve from the lane to the parking spot
             const a = 1 - k;
             _v.set(a * a * from.x + 2 * a * k * mid.x + k * k * spot.x, 0, a * a * from.z + 2 * a * k * mid.z + k * k * spot.z);
@@ -237,8 +245,7 @@ export const IntroState = {
             let dy = yaw1 - yaw0;
             while (dy > Math.PI) dy -= Math.PI * 2;
             while (dy < -Math.PI) dy += Math.PI * 2;
-            bike.setPose(_v, yaw0 + dy * smoothstep(0, 0.8, k));
-            bike.wheelRot += (1 - k) * dt * 9;
+            bike.follow(_v, yaw0 + dy * smoothstep(0, 0.8, k)); // (it steers, leans and brakes with it; a foot goes down at the end)
             if (tt >= D) {
               off();
               res();

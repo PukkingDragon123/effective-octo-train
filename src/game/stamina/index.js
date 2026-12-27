@@ -246,7 +246,7 @@ class Stamina {
 
   // ------------------------------------------------------------------ blackout
   _mayDrop() {
-    return this.driving && !g.monster && !g.dialogue?._choiceOpen && !g.cine?.busy && !protectedPhase() && !g.taxi.autopilotSpec && this.nods >= 2;
+    return this.driving && !g.monster && !g.dialogue?._choiceOpen && !g.cine?.busy && !protectedPhase() && !g.taxi.autopilotSpec && !g.snacks?.holding && this.nods >= 2;
   }
   async _blackout() {
     if (this.out) return;

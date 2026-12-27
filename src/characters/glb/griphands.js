@@ -22,6 +22,7 @@ export class GripHands {
     this.fp = fp;
     this.kind = null;
     this.H = { L: this._hand('L'), R: this._hand('R') };
+    this.both = [this.H.L, this.H.R];
     this.phi = 0; this.om = 0; this.t = 0; this.jolt = 0; this.joltV = 0; this.acc = 0; this.calm = 0; this.tap = 6; this.load = 0;
     this.thr = 0; this.brk = 0; this.clu = 0;
   }
@@ -93,7 +94,7 @@ export class GripHands {
     let tapQ = 0;
     if (this.calm > this.tap) { const q = this.calm - this.tap; tapQ = Math.max(0, Math.sin(q * 15)) * (q < 1.25 ? 1 : 0) * 0.5; if (q > 1.3) { this.tap = this.calm + 7 + ((this.t * 7.3) % 9); this.tapHand = this.tapHand === 'L' ? 'R' : 'L'; } } else if (!this.calm) this.tap = 6;
 
-    for (const H of [L, R]) {
+    for (const H of this.both) {
       const O = H === L ? R : L, busy = O.mode === 'move' || !O.own;
       if (H.mode === 'move') {
         H.t += dt / H.T;
@@ -177,7 +178,7 @@ export class GripHands {
     this.thr = damp(this.thr, b.throttle01 ?? 0, 9, dt);
     this.brk = damp(this.brk, b.brake01 ?? 0, 12, dt);
     this.clu = damp(this.clu, b.shift01 ?? 0, 16, dt);
-    for (const H of [this.H.L, this.H.R]) {
+    for (const H of this.both) {
       const A = H.anchor;
       if (!A) continue;
       A.updateWorldMatrix(true, false);
@@ -185,8 +186,7 @@ export class GripHands {
       A.getWorldQuaternion(_q);
       _T.set(-H.x, 0, 0).applyQuaternion(_q);
       // rolling the throttle on: knuckles up and back, the wrist drops
-      H.roll = H.s === 'R' ? (0.1 - this.thr * 0.62) : 0.02;
-      H.roll *= -H.x;
+      H.roll = H.s === 'R' ? 0.1 - this.thr * 0.6 : 0;
       const w = 1 + this.brk * 0.3;
       H.elbow[0] = 0.5 * w; H.elbow[1] = -0.62; H.elbow[2] = -0.12;
       this._lay(H, BARS.tilt, 0.003 * Math.min(1, Math.abs(b.v || 0) / 10));

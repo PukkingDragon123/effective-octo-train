@@ -73,6 +73,7 @@ function cabinCeiling(vehicle, seat) {
   return null;
 }
 
+const SIDES = ['L', 'R'];
 export class PlayerBodyGLB {
   constructor(spec = {}) {
     // Ton is an average Thai man (about 1.70 m): taller bodies put his hair through the taxi's roof
@@ -131,7 +132,7 @@ export class PlayerBodyGLB {
     fpMat.customProgramCacheKey = h.materials.body.customProgramCacheKey;
     fpMat.defines = { ...(fpMat.defines || {}), MH_FP: '' };
     const cut = (h.person ? h.person.geo : null)?.userData.fpCut;
-    if (cut) h.U?.uFpCut?.value.fromArray(cut);
+    if (cut) { h.U?.uFpCut?.value.fromArray(cut); this._torso = cut[3]; }
     fpMat.userData = { ...h.materials.body.userData };
     h.materials.fpBody = fpMat;
     h.body.material = fpMat;
@@ -253,8 +254,15 @@ export class PlayerBodyGLB {
         h.setHandTarget(side, g, { grip: 1, blend: 0.3, tube: { keep: !!this.fp, r: tb ? tb.r : 0.016, axis: bar.applyQuaternion(g.quaternion.clone().invert()) } });
       }
       if (A.handleL && A.handleR) this.fp?.grips.bars(vehicle, { L: A.handleL, R: A.handleR });
-      if (A.footL) h.setFootTarget('L', A.footL, { orient: false });
-      if (A.footR) h.setFootTarget('R', A.footR, { orient: false });
+      if (vehicle.ride && A.footL && A.footR) {
+        // his feet: on the pegs, or on the ground when it stands (_rider moves them)
+        this._feet = { L: new THREE.Object3D(), R: new THREE.Object3D(), walk: 0, lean: new THREE.Vector2() };
+        for (const s of ['L', 'R']) { vehicle.root.add(this._feet[s]); h.setFootTarget(s, this._feet[s], { blend: 0.3 }); }
+        this._rider(0);
+      } else {
+        if (A.footL) h.setFootTarget('L', A.footL, { orient: false });
+        if (A.footR) h.setFootTarget('R', A.footR, { orient: false });
+      }
     }
     this._eyeInit = false;
   }
@@ -264,6 +272,8 @@ export class PlayerBodyGLB {
     if (!this.vehicle) return;
     this._seatFit = null;
     this.fp?.grips.off();
+    if (this._feet) { this._feet.L.removeFromParent(); this._feet.R.removeFromParent(); this._feet = null; }
+    if (h.soft) h.soft.wind = 0;
     for (const g of this._grips || []) g.removeFromParent();
     this._grips = [];
     for (const s of ['L', 'R']) { h.setHandTarget(s, null); h.setFootTarget(s, null); }
@@ -336,6 +346,7 @@ export class PlayerBodyGLB {
       this._footLookDown(dt);
     } else this._vehicleReactions(dt);
     if (this.mode === 'taxi') this._seatClearance(dt);
+    else if (this._feet) this._rider(dt);
     this._actionsUpdate(dt);
     // head follows the camera look (the body follows the camera on foot)
     const lookPt = _v.copy(cameraRig.lookDirection || _v2.set(0, 0, -1)).multiplyScalar(3);
@@ -389,7 +400,19 @@ export class PlayerBodyGLB {
     const cam = engine.camera, L = Math.hypot(look.x, look.z);
     if (L < 1e-3) return;
     const p = -Math.asin(clamp(look.y, -1, 1)), V = (cam.fov * Math.PI) / 360, ax = look.x / L, az = look.z / L;
-    let d = 0;
+    let d = 0, sit = 0;
+    if (this.mode === 'bike') {
+      // riding, eyes on the road: he sits back and low behind the bars, so his hands, the bars and the lamp are in the
+      // picture; his own chest (which would be too) is left out until he looks down or round
+      this.vehicle.root.getWorldQuaternion(_q);
+      _v2.set(0, 0, -1).applyQuaternion(_q);
+      const yaw = Math.acos(clamp((ax * _v2.x + az * _v2.z) / Math.max(1e-3, Math.hypot(_v2.x, _v2.z)), -1, 1));
+      sit = (1 - smoothstep(0.36, 0.62, p)) * (1 - smoothstep(0.25, 0.6, yaw)) * fp;
+      cam.position.addScaledVector(_v2, -0.16 * sit);
+      cam.position.y -= 0.085 * sit;
+      cam.updateMatrixWorld(true);
+    }
+    if (h.U?.uFpCut && this._torso !== undefined) h.U.uFpCut.value.w = sit > 0 ? 0 : this._torso;
     // the collar is a ring: how far it stands in front of the lower edge of the picture (the plane n through the eye)
     const s = Math.sin(V + p), nh = Math.cos(V + p);
     if (s > 0.2) {
@@ -407,7 +430,7 @@ export class PlayerBodyGLB {
         d = Math.max(d, (_v.x * ax + _v.z * az + 0.05) * k * k * (3 - 2 * k));
       }
     }
-    d = clamp(d, 0, 0.36) * fp;
+    d = clamp(d, 0, 0.36) * fp * (1 - sit);
     if (d < 1e-4) return;
     cam.position.x += ax * d;
     cam.position.z += az * d;
@@ -523,6 +546,27 @@ export class PlayerBodyGLB {
     const steer = Math.abs(this.vehicle?.physics?.steer ?? 0);
     const g = 0.8 + 0.2 * clamp(steer * 2, 0, 1);
     for (const sd of ['L', 'R']) if (h.ik.hand[sd].target) h.ik.hand[sd].grip = g;
+  }
+
+  /** On the motorbike: he stays more upright than the bike, crouches a little into the wind, a foot goes down when it stands. */
+  _rider(dt) {
+    const h = this.humanoid, b = this.vehicle, R = b.ride, F = this._feet, A = b.anchors, L = this._acc.lean, v = Math.abs(R.v);
+    h.bodyLean = F.lean.set(L.x * 0.4 - R.lean * 0.34, L.y * 0.8 + smoothstep(4, 14, v) * 0.1 + R.brake * 0.03);
+    F.walk = damp(F.walk, R.v < -0.05 ? 1 : 0, 6, dt);
+    if (h.soft) h.soft.wind = clamp(v / 14, 0, 1);
+    b.root.updateWorldMatrix(true, false);
+    for (const s of SIDES) {
+      const o = F[s], x = s === 'L' ? -1 : 1, down = s === 'L' ? Math.max(R.stand, F.walk) : F.walk;
+      A['foot' + s].getWorldPosition(o.position);
+      b.root.worldToLocal(o.position);
+      o.position.y += 0.085;
+      const step = R.paddle * 2 + (x > 0 ? Math.PI : 0), k = down * down * (3 - 2 * down);
+      _v2.set(x * 0.3, 0.09 + Math.max(0, Math.cos(step)) * 0.05 * F.walk, 0.02 + Math.sin(step) * 0.17 * F.walk);
+      o.position.lerp(_v2, k);
+      o.position.y += Math.sin(k * Math.PI) * 0.07 - (s === 'L' ? R.shift * 0.018 : 0);
+      // the left foot works the gear pedal, the right one the back brake
+      o.rotation.set((s === 'L' ? -R.shift * 0.35 : -Math.max(R.brake, R.rear || 0) * 0.22) * (1 - k), -x * 0.14, -R.lean * (1 - k), 'YXZ');
+    }
   }
 
   _actionsUpdate(dt) {

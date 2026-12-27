@@ -26,15 +26,28 @@ const SHOTS = ['cabin', 'chase', 'mirror', 'flyby', 'wheel', 'cabin2', 'crane'];
 
 /** Under the black, before the night starts: the rest of the world and all its shaders, so that nothing has to be built while driving. */
 async function settle() {
-  const t0 = performance.now();
-  const show = (f) => performance.now() - t0 > 900 && g.ui.showLoading?.(f, 'กำลังเตรียมถนน…', 'Preparing the road…');
+  const t0 = performance.now(), e = g.engine;
+  let up = 0;
+  const show = (f) => {
+    if (performance.now() - t0 < 900) return;
+    g.ui.showLoading?.(f, 'กำลังเตรียมถนน…', 'Preparing the road…');
+    up ||= performance.now();
+    // the painting covers everything: nothing is drawn behind it, all the time goes to the road
+    if (e.running && performance.now() - up > 700) e.stop();
+  };
   try {
     await g.world?.finish?.((f) => show(f * 0.9));
     await warmPrograms({ onProgress: (f) => show(0.9 + f * 0.1), timeout: 20 });
-  } catch (e) {
-    console.warn('[menu] settle', e);
+  } catch (err) {
+    console.warn('[menu] settle', err);
   }
-  if (performance.now() - t0 > 900) g.ui.hideLoading?.();
+  if (!e.running) e.start();
+  if (up) {
+    // a few frames first: what they upload is not a black gap afterwards
+    const from = e.frame, t1 = performance.now();
+    while (e.frame - from < 4 && performance.now() - t1 < 3000) await new Promise((r) => setTimeout(r, 30));
+    g.ui.hideLoading?.();
+  }
 }
 
 export const MenuState = {

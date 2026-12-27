@@ -138,6 +138,7 @@ export function modelledGarage(opts = {}) {
   k.push([0, FY, 0]);
   oldManCorner(k, group, out, seed, rng, tx, tz);
   k.pop();
+  for (const a of [out.tableAnchor, out.ashtrayAnchor, out.keysAnchor]) a.position.y += FY; // what is laid on the table must not sink into it
   k.details(() => {
     // extension cord from the switch board to a strip on the floor
     k.add(mat('plastic'), tube(smoothPath([V(xL + 0.13, 1.3, 3.05), V(xL + 0.3, 0.7, 2.62), V(xL + 0.72, 0.05, 2.5), V(xL + 1.0, 0.03, zF - 1.1), V(tx - 0.5, 0.03, tz + 1.0)], 24), 0.006, 5), { color: 0x4a4038, w: false });

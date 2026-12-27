@@ -68,7 +68,7 @@ function texturesOf(m, out) {
  * Draw everything on `roots` once (hidden parts too) into a tiny picture, a few meshes at a time, while the loading screen is
  * up: shapes and pictures are on the GPU before they are first seen. (Getting into the taxi used to send 160 MB in two frames.)
  */
-export async function warmDraws(roots, { batch = 24, wait = 4, limit = 7, onProgress = null } = {}) {
+export async function warmDraws(roots, { batch = 24, wait = 4, limit = 5, onProgress = null } = {}) {
   const t0 = performance.now(), scene = engine.scene, meshes = [], tex = new Set();
   for (const r of roots) r?.traverse((o) => {
     if (!o.isMesh && !o.isPoints && !o.isSprite) return;
@@ -80,6 +80,14 @@ export async function warmDraws(roots, { batch = 24, wait = 4, limit = 7, onProg
   await Promise.race([idle(wait * 1000), Promise.all([...tex].map((t) => t.image?.decode?.().catch(() => 0)))]);
   programStats.warmWaitMs = Math.round(performance.now() - t0);
   programStats.neverCame = [...tex].filter((t) => !t.image && !t.version).map((t) => t.name || t.uuid.slice(0, 6)).slice(0, 12);
+  // plain pictures (the streamed ones have their own way in), a few at a time
+  let n = 0;
+  for (const t of tex) {
+    const im = t.image;
+    if (!t.version || !(t.isDataTexture || im instanceof globalThis.HTMLImageElement || im instanceof globalThis.HTMLCanvasElement || im instanceof globalThis.ImageBitmap)) continue;
+    renderer.initTexture(t);
+    if (++n % 6 === 0) await idle(0);
+  }
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   const tops = new Set(roots.map((r) => { let o = r; while (o?.parent && o.parent !== scene) o = o.parent; return o; }));

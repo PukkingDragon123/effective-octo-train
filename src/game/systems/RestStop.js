@@ -44,7 +44,9 @@ export async function restStop({ next = null, alive = () => true } = {}) {
   }
   if (!go || !alive()) return;
   bus.emit('rest:start', { first });
-  const rested = await visit(alive);
+  g.resting = true; // (Lessons.js: nobody teaches him to eat crisps on the way to a hot bowl)
+  let rested = false;
+  try { rested = await visit(alive); } finally { g.resting = false; }
   if (!alive()) return;
   clearObjective();
   bus.emit('rest:end', { rested });

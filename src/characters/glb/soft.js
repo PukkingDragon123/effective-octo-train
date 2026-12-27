@@ -24,6 +24,7 @@ export class Soft {
     this.acc = 0;
     this.live = false;
     this.w = 0; // 0 rest .. 1 simulated
+    this.wind = 0; // 0..1 riding wind on the shirt (PlayerBody)
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.has = false;
     this.gusts = Math.random() * 100;
     const p = h.person, G = p?.geo.attributes, idx = h.t.index;
@@ -128,6 +129,10 @@ export class Soft {
       const air = seated ? 0.05 : 0.22 + walk * 0.5;
       _d.x += Math.sin(t * 2.3 + k * 1.7) * air + Math.sin(t * 5.1 + k * 0.8) * air * 0.4;
       _d.z += Math.sin(t * 1.9 + k * 2.3) * air + Math.sin(t * 4.3 + k) * air * 0.4;
+      if (this.wind > 0) { // riding: the shirt stands back and beats
+        const w = this.wind * this.wind;
+        _d.z -= w * (2.6 + Math.sin(t * 17 + k * 1.3) * 2.4 + Math.sin(t * 29 + k * 2.1) * 1.3); _d.x += w * Math.sin(t * 23 + k * 1.9) * 1.6; _d.y += w * Math.sin(t * 19 + k) * 1.5;
+      }
       _d.addScaledVector(this.vel, walk > 0 ? -0.55 : 0);
       p.p.add(_c).addScaledVector(_d, h2);
       // a leg pushes the cloth out, never through

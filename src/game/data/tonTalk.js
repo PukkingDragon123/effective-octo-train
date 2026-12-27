@@ -9,8 +9,8 @@ const T = (th, en, x = {}) => ({ who: 'player', th, en, tone: 'thought', ...x })
 
 export const REACT = {
   hardBrake: [[Y('เฮ้ย!', 'Whoa!', { tone: 'shout' })], [Y('เกือบไปแล้ว…', 'That was close...')], [W('เบรกก็ดื้อ คนขับก็ง่วง เข้ากันดี', 'Sticky brakes, sleepy driver. A good match.')], [Y('ชิบหาย… มองทางสิต้น', 'Shit... watch the road, Ton.')]],
-  swerve: [[Y('ไอ้เหี้ย!', 'Fuck!', { tone: 'shout' })], [Y('อะไรวะนั่น', 'What the hell was that?')], [W('มือลื่นไปหมดแล้ว', 'My hands are all sweat.')]],
-  nearCrash: [[Y('ตายห่าแล้ว!', 'Oh, hell!', { tone: 'shout' })], [W('อากงต้องด่าเช็ดแน่', "Ah Kong is going to murder me.")], [W('ค่าซ่อมหมดนี่ ขับกี่คืนถึงจะพอวะ', 'How many nights will I drive to pay for that?')]],
+  swerve: [[Y('เวรเอ๊ย!', 'Damn it!', { tone: 'shout' })], [Y('อะไรวะนั่น', 'What the hell was that?')], [W('มือลื่นไปหมดแล้ว', 'My hands are all sweat.')]],
+  nearCrash: [[Y('ซวยแล้ว!', 'Oh, no!', { tone: 'shout' })], [W('อากงต้องด่าเช็ดแน่', "Ah Kong is going to murder me.")], [W('ค่าซ่อมหมดนี่ ขับกี่คืนถึงจะพอวะ', 'How many nights will I drive to pay for that?')]],
   nearFall: [[Y('เกือบลงข้างทางแล้ว…', 'Nearly went off the road...')], [W('มือสั่นไปหมดแล้วเนี่ย', 'Look at my hands shake.')]],
 };
 

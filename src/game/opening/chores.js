@@ -15,12 +15,12 @@ import { g } from '../context.js';
 import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { colliders } from '../../core/Colliders.js';
-import { clamp, smoothstep, easeInOut, makeRng, noise } from '../../core/math.js';
+import { smoothstep, easeInOut, makeRng, noise } from '../../core/math.js';
 import { paintedMaterial } from '../../render/index.js';
-import { createSpiritHouse } from '../../props/shrines.js';
+import { createOfferingTray, createSpiritHouse, createThreeColourCloth } from '../../props/shrines.js';
 import { Kit, lathe, tube } from '../../props/lib/kit.js';
 import { mat } from '../../props/lib/materials.js';
-import { bowl, can } from '../../props/lib/small.js';
+import { can } from '../../props/lib/small.js';
 import { FONTS } from '../../ui/fonts.js';
 import { lm, sfx, ground, runLines, resolve, Stage } from './common.js';
 import { bus } from '../../core/Events.js';
@@ -61,50 +61,6 @@ function incenseSticks(n = 3, seed = 3) {
   tipAnchor.position.copy(tips[Math.floor(n / 2)]).add(V(0, 0.012, 0));
   grp.add(tipAnchor);
   return { object: grp, tipMat, tipAnchor };
-}
-
-function offeringTray() {
-  const k = new Kit(31, { grime: 0.25, vary: 0.2 });
-  k.add(mat('metal'), lathe([[0, 0], [0.12, 0], [0.13, 0.006], [0.134, 0.016], [0.127, 0.017], [0.118, 0.006], [0, 0.006]], 28), { color: 0x9c8e6a, w: { grime: 0.4 } });
-  k.add(mat('glass_bottle'), lathe([[0, 0], [0.03, 0], [0.032, 0.004], [0.034, 0.1], [0.031, 0.1], [0.029, 0.011], [0, 0.011]], 18), { p: [0.048, 0.006, 0], color: 0xd8e4e0, w: false });
-  bowl(k, { p: [-0.052, 0.006, 0.01], rad: 0.055, color: 0xe6e0d0 });
-  k.add(mat('ceramic'), lathe([[0, 0.05], [0.042, 0.034], [0.036, 0.044], [0.022, 0.052], [0, 0.056]], 16), { p: [-0.052, 0.006, 0.01], color: 0xf3f0e6, jitter: 0.0015, jitterFreq: 140, w: false });
-  const grp = k.build({ name: 'offeringTray' });
-  const liquid = new THREE.Mesh(lathe([[0, 0], [0.027, 0], [0.029, 0.072], [0, 0.072]], 16), paintedMaterial({ color: 0x8e0b14, emissive: 0x3a0306, emissiveIntensity: 0.25, roughness: 0.12, brush: 0.05, name: 'redSoda' }));
-  liquid.position.set(0.048, 0.017, 0);
-  grp.add(liquid);
-  const straw = new THREE.Mesh(tube([V(0, 0, 0), V(0, 0.11, 0), V(0.008, 0.135, 0), V(0.03, 0.142, 0)], 0.0032, 5), paintedMaterial({ color: 0xe86a9a, roughness: 0.5, brush: 0.1, name: 'straw' }));
-  straw.position.set(0.05, 0.02, 0.005);
-  grp.add(straw);
-  return { object: grp, liquid, straw };
-}
-
-/** ผ้าแพรสามสี: three thin swept ribbons and a knot. */
-function clothStrips(seed = 7) {
-  const rng = makeRng(seed);
-  const grp = new THREE.Group();
-  grp.name = 'clothStrips';
-  const cols = [0xd84a7a, 0xe0b830, 0x2a9a5a];
-  for (let i = 0; i < 3; i++) {
-    const N = 18, L = 0.15 + rng() * 0.05, w = 0.016;
-    const pos = [], idx = [];
-    for (let j = 0; j <= N; j++) {
-      const t = j / N;
-      const x = (i - 1) * 0.008 + Math.sin(t * 3 + i) * 0.01 * t, y = -t * L, z = Math.sin(t * 5 + i * 2) * 0.006 * t;
-      const tw = (i - 1) * 0.5 + t * (rng() - 0.5) * 1.6;
-      const hw = (w / 2) * (1 - 0.35 * t);
-      pos.push(x - Math.cos(tw) * hw, y, z - Math.sin(tw) * hw, x + Math.cos(tw) * hw, y, z + Math.sin(tw) * hw);
-      if (j < N) idx.push(j * 2, j * 2 + 1, j * 2 + 3, j * 2, j * 2 + 3, j * 2 + 2);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    grp.add(new THREE.Mesh(geo, paintedMaterial({ color: cols[i], roughness: 0.75, brush: 0.4, side: THREE.DoubleSide, name: 'clothStrip' })));
-  }
-  const knot = new THREE.Mesh(lathe([[0, -0.012], [0.009, -0.008], [0.011, 0.0], [0.007, 0.007], [0, 0.009]], 9), paintedMaterial({ color: 0xc84a6a, roughness: 0.8, brush: 0.4, name: 'clothKnot' }));
-  grp.add(knot);
-  return grp;
 }
 
 function fareTin() {
@@ -262,10 +218,10 @@ export class Chores {
       } catch (e) {
         /* collision optional */
       }
-      if (sh.candleAnchor) this.night.light({ kind: 'candle', object: sh.candleAnchor, intensity: 2.2, distance: 3.2, glow: { size: 0.16, opacity: 0.6 } });
-      const bundle = incenseSticks(9, 11).object;
-      bundle.rotation.set(0, 0.3, Math.PI / 2);
-      bundle.position.set(-0.04, 0.012, 0.04);
+      if (sh.candleAnchor) this.night.light({ kind: 'candle', object: sh.candleAnchor, intensity: 1.0, distance: 3.2, glow: { size: 0.16, opacity: 0.6 } });
+      const bundle = incenseSticks(5, 11).object; // lying flat on the deck, behind the glasses
+      bundle.rotation.set(-Math.PI / 2, 0, Math.PI / 2 - 0.05);
+      bundle.position.set(0.02, -0.006, 0);
       (sh.offeringAnchor || sh.object).add(bundle);
       const ay = sh.incenseAnchor?.position.y ?? 1.1, az = sh.incenseAnchor?.position.z ?? 0.1;
       this._item('sticks', sh.offeringAnchor || sh.object, [0.02, 0.06, 0.06], [0.42, 0.22, 0.3], 'หยิบธูปสามดอก', 'Take three incense sticks', () => S.sticks === 'none' && !this.held, () => this._takeSticks(), 2.3);
@@ -275,7 +231,7 @@ export class Chores {
       if (this.done('shrine')) this._plantSticks(true, this.flags['chore.shrine'] === 'wrong', true);
     }
     if (this.has('offering')) {
-      const tr = offeringTray();
+      const tr = createOfferingTray();
       this.tray = tr;
       this._local(tr.object, -0.95, 0.895, -3.02, 0.4);
       this._item('offering', tr.object, [0, 0.07, 0], [0.3, 0.16, 0.2], 'หยิบน้ำแดงกับข้าว', 'Take the red soda and the rice', () => can1() && S.offering === 'bench' && !this.held, () => this._takeOffering());
@@ -285,13 +241,13 @@ export class Chores {
     }
     const table = this.G?.anchors?.tableAnchor;
     if (this.has('cloth') && table) {
-      const st = clothStrips();
-      st.rotation.set(-Math.PI / 2, 0, 0.6);
-      st.position.set(-0.32, 0.004, 0.24);
+      const st = createThreeColourCloth(); // moves by itself (props/lib/cloth.js); lies on whatever is at its local z = 0
+      st.rotation.set(-Math.PI / 2, 0, 0.2);
+      st.position.set(-0.36, 0.001, 0.05); // whole on the table, beside the ashtray
       table.add(st);
       this.night.add(() => st.removeFromParent());
       this.strips = st;
-      this._item('cloth', table, [-0.32, 0.03, 0.2], [0.24, 0.08, 0.24], 'หยิบผ้าสามสี', 'Take the coloured cloth', () => can1() && S.cloth === 'table' && !this.held, () => this._takeCloth());
+      this._item('cloth', table, [-0.34, 0.03, 0.15], [0.2, 0.08, 0.3], 'หยิบผ้าสามสี', 'Take the coloured cloth', () => can1() && S.cloth === 'table' && !this.held, () => this._takeCloth());
       const mir = g.taxi?.anchors?.rearviewMirror;
       if (mir) this._item('tie', mir, [0, -0.02, 0], [0.3, 0.14, 0.14], 'ผูกผ้าที่กระจกมองหลัง', 'Tie it on the mirror', () => this.held?.kind === 'cloth', () => this._tieCloth(false), 2.3);
       if (this.done('cloth')) this._tieCloth(true);
@@ -476,7 +432,7 @@ export class Chores {
   // ---------------------------------------------------------------- 3 the cloth on the mirror
   _takeCloth() {
     this.state.cloth = 'held';
-    this._hold('cloth', this.strips, (lift, o, q) => this._pose(0.3, -0.15, 0.08, [-1.2, 0, 0.2], o, q));
+    this._hold('cloth', this.strips, (lift, o, q) => this._pose(0.3, -0.07, 0.08, [-0.2, 0, 0.2], o, q));
   }
   async _tieCloth(instant) {
     const st = this.strips;
@@ -496,7 +452,6 @@ export class Chores {
     mir.add(st);
     st.position.set(0.035, -0.035, 0);
     st.rotation.set(0, 0, 0);
-    this._stripsOnMirror = true;
     this._mark('cloth', 'done', instant);
   }
 
@@ -568,14 +523,8 @@ export class Chores {
     const T = this.tray;
     if (T && this.state.offering === 'gate' && !this._sipped && t - this._placedAt > 14 && !g.cameraRig.isOnScreen(T.object.getWorldPosition(_v), -0.2)) {
       this._sipped = true;
-      T.liquid.scale.y = 0.55;
+      T.level(0.5);
       T.straw.rotation.y += 1.7;
-    }
-    // the strips sway with the taxi
-    if (this._stripsOnMirror && this.strips) {
-      const a = g.taxi?._accLocal;
-      this.strips.rotation.x = clamp((a?.z || 0) * 0.05, -0.6, 0.6) + Math.sin(t * 1.7) * 0.05;
-      this.strips.rotation.z = clamp(-(a?.x || 0) * 0.05, -0.6, 0.6) + Math.sin(t * 1.3 + 1) * 0.04;
     }
   }
 }

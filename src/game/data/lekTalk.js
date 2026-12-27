@@ -1,5 +1,6 @@
 // Auntie Lek of the all-night congee shop, 63: she has fed every night driver on this road and forgets none of them.
 //   GREET   when she is awake as he comes (what she is doing at the pot)
+//   WAKE    he wakes her again, by visit · ORDER  what she asks him from the second visit on
 //   TALK    short talks, one each time he asks, another one first every night, none twice in a night
 //   REST    he puts his head on his arms: { before, wake }, by night
 // Used by src/game/congee. Lines: SCHEMA.md.
@@ -12,6 +13,19 @@ export const GREET = [
   [L('เสียงรถอากงมาแต่ไกลเลย ท่อมันดังไม่เหมือนใคร', "I heard Ah Kong's car from far off. No other exhaust sounds like that.")],
   [L('นั่งเลยลูก วันนี้ป้าหลับไม่ลง… ลมมันแปลก ๆ', "Sit down, dear. I couldn't sleep tonight... the wind's odd.")],
   [L('ป้าว่าแล้วว่าต้องมา ช้อนมันตกเมื่อกี้', 'I knew someone was coming. I dropped a spoon just now.')],
+];
+
+export const WAKE = [
+  [L('รู้แล้ว ๆ ได้ยินเสียงรถแล้ว', "I know, I know. I heard the car.")],
+  [L('ฝันถึงลูกค้าอยู่พอดี… แต่คนนั้นไม่มีหน้า', 'I was just dreaming of a customer... only that one had no face.')],
+  [L('อือ… ป้าไม่ได้หลับ แค่พักตา', "Mm... I wasn't asleep. Only resting my eyes.")],
+  [L('อย่าสะกิดแรงสิลูก แก่แล้ว ตกใจง่าย', "Don't poke so hard, dear. I'm old, I startle easily.")],
+];
+
+export const ORDER = [
+  L('เหมือนเดิมไหมลูก', 'The usual, dear?'),
+  L('คืนนี้กินอะไรดี', "What'll it be tonight?"),
+  L('หิวมาเลยล่ะสิ เอาอะไร', 'Hungry, are you? What can I get you?'),
 ];
 
 export const TALK = [

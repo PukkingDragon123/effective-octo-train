@@ -1483,7 +1483,7 @@ export class HumanoidGLB {
         if (ext && slot.tube && this.anim.mode === 'ride') {
           const G = this.t.Gp, ie = I[s === 'L' ? 'lowerarm_l' : 'lowerarm_r'], iw = I[s === 'L' ? 'hand_l' : 'hand_r'];
           const len = (this._armLen ||= G[ch.ia].distanceTo(G[ie]) + G[ie].distanceTo(G[iw])) * this.scale;
-          this._rideGap = Math.max(this._rideGap ?? -9, _v2.distanceTo(_v) - 0.95 * len);
+          this._rideGap = Math.max(this._rideGap ?? -9, _v2.distanceTo(_v) - 0.93 * len);
         }
         if (!pole) {
           // elbows down, out and a little back

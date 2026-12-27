@@ -24,7 +24,7 @@ import { clamp } from '../../core/math.js';
 import { wait } from '../util.js';
 import { installGameplayB } from '../ride/install.js';
 import { Ride } from '../ride/Ride.js';
-import { taxiRoad, placeTaxi, mainS } from '../ride/fx.js';
+import { taxiRoad, placeTaxi, mainS, teleportAlong, fogFade } from '../ride/fx.js';
 import { resolveFork } from '../fork/Fork.js';
 import { weatherFor } from '../Clock.js';
 import { PASSENGERS } from '../data/passengers.js';
@@ -233,14 +233,19 @@ export const ShiftState = {
     if (!G) return;
     setObjective('returnGarage');
     setObjectiveTarget(G.pos, { minDist: 12 });
-    const t0 = g.engine.time;
+    const t0 = g.engine.time, sG = mainS(G.pos);
+    let past = 0;
     await new Promise((res) => {
-      const off = g.engine.onUpdate(() => {
+      const off = g.engine.onUpdate((dt) => {
         const d = g.taxi.root.position.distanceTo(G.pos);
         if (!alive() || (d < 32 && Math.abs(g.taxi.speedKmh) < 12) || g.engine.time - t0 > 300) {
           off();
           res();
         }
+        // he drove past it: the road brings him round again
+        const r = taxiRoad();
+        past = r?.id === 'main' && r.s > sG + 320 && Math.abs(g.taxi.speedKmh) > 18 ? past + dt : 0;
+        if (past > 2.5) { past = -20; fogFade(() => teleportAlong('main', Math.max(20, sG - 200))); }
       }, 5);
     });
     if (!alive()) return;

@@ -50,21 +50,23 @@ export class BikeRide {
   steer(road) {
     const s = this.in.steer, a = Math.abs(s), v = Math.max(0, this.v), shape = Math.sign(s) * (0.45 * a + 0.55 * a * a);
     const most = Math.min(RIDE.tightest, RIDE.latMax / Math.max(1, v * v));
-    let k = shape * most;
+    const own = shape * most;
+    let k = 0;
     if (road && this.v > 1.5) {
       // the hand on the shoulder: only while he rides along the road, and the less the more he steers himself
       const along = 1 - smoothstep(0.4, 0.8, Math.abs(road.psi)), alone = 1 - smoothstep(0.05, 0.7, a), ramp = smoothstep(1.5, 5, v);
       k += along * ramp * (road.k * (0.3 + 0.4 * alone) + (alone * -road.psi * 0.9) / Math.max(3, v));
       // about to run off the edge: it leans back in, gently at first
-      const T = 0.95, half = road.half - 0.55, ahead = road.e + v * Math.sin(road.psi) * T + 0.5 * (this.k - road.k) * v * v * T * T * 0.5, side = Math.sign(ahead);
+      const T = 1.05, half = road.half - 0.55, ahead = road.e + v * Math.sin(road.psi) * T + 0.5 * (this.k - road.k) * v * v * T * T * 0.5, side = Math.sign(ahead);
       const over = Math.abs(ahead) - half;
       if (over > 0 && Math.abs(road.e) < half + 4) {
-        const fights = s * side > 0 ? 1 - 0.45 * smoothstep(0.6, 1, a) : 1;
-        k -= (side * along * ramp * fights * Math.min(3.4, over * 2.6)) / Math.max(9, v * v);
+        const fights = s * side > 0 ? 1 - 0.3 * smoothstep(0.6, 1, a) : 1;
+        k -= (side * along * ramp * fights * Math.min(3, over * 2.4)) / Math.max(9, v * v);
       }
     }
-    const hard = Math.min(RIDE.tightest, (RIDE.latMax * 1.25) / Math.max(1, v * v));
-    this.kT = clamp(k, -hard, hard);
+    // the help never throws him about: it can only lean the bike so far
+    const soft = 3.4 / Math.max(9, v * v), hard = Math.min(RIDE.tightest, (RIDE.latMax * 1.25) / Math.max(1, v * v));
+    this.kT = clamp(own + clamp(k, -soft, soft), -hard, hard);
   }
 
   step(dt, { rough = 0, engine = true, slope = 0, throttle = null, brake = null, hold = false } = {}) {

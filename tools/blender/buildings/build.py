@@ -11,7 +11,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import glb  # noqa: E402
 
-ALL = {'garage': 'garage', 'spirit_thai': 'shrines', 'spirit_chinese': 'shrines', 'spirit_twin': 'shrines', 'maruay': 'maruay', 'sala1': 'salas', 'sala2': 'salas', 'busstop': 'salas', 'village': 'salas',
+ALL = {'garage': 'garage', 'maruay': 'maruay', 'sala1': 'salas', 'sala2': 'salas', 'busstop': 'salas', 'village': 'salas',
        'congee': 'congee', 'temple': 'temple', 'stool': 'small', 'hermit': 'hermit', 'hermit_head': 'hermit'}
 args = sys.argv[sys.argv.index('--') + 1:]
 wd, names = args[0], args[1:]

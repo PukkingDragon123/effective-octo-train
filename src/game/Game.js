@@ -173,7 +173,7 @@ export async function startGame(ctx) {
   await warmPrograms({ onProgress: (f) => ui.showLoading(0.9 + 0.06 * f, 'พร้อมแล้ว', 'Ready') });
   timed('shaders', tWarm);
   const tDraws = performance.now();
-  await warmDraws([g.taxi.root, g.bike.root, g.player.root, g.ahKong.root], { onProgress: (f) => ui.showLoading(0.96 + 0.04 * f, 'พร้อมแล้ว', 'Ready') });
+  await warmDraws([g.player.root, g.taxi.root, g.bike.root, g.ahKong.root], { onProgress: (f) => ui.showLoading(0.96 + 0.04 * f, 'พร้อมแล้ว', 'Ready') });
   timed('draws', tDraws);
   ui.showLoading(1, 'พร้อมแล้ว', 'Ready');
   timed('total', bootT0);

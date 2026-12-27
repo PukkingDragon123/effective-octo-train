@@ -27,14 +27,14 @@ const fuelGauge = () => (gauge ||= g.taxi.root.getObjectByName('gauge_fuel') || 
 const pocket = () => g.player?.humanoid?.bones?.hips || g.player?.humanoid?.bones?.pelvis || null;
 
 // when: may it start now · done: it has been done (event of `on`, or polled) · look: seen for a second counts ·
-// secs: how long it waits · after: id shown straight after it
+// secs: how long it waits · now: cannot wait for its turn · drop: no longer needed · after: id shown straight after it
 const LESSONS = {
   meterOn: { th: 'กดมิเตอร์ เริ่มคิดเงิน', en: 'Start the meter', keys: ['meter'], at: anchor('meter'), when: () => riding() && g.ride.tSeated > 1.5 && !taxi().meterOn, done: () => taxi().meterOn, secs: 26, now: true },
   meterRead: { th: 'ค่าโดยสารเดินอยู่ตรงนี้', en: 'The fare runs here', at: anchor('meter'), when: () => riding() && taxi().meterOn && g.ride.tSeated > 24, look: true, secs: 7 },
   wipers: { th: 'เปิดที่ปัดน้ำฝน', en: 'Wipers', keys: ['wipers'], at: anchor('wiperStalk'), when: () => (GLOBAL_UNIFORMS?.uRain?.value || 0) > 0.3 && !taxi().wipers, done: () => taxi().wipers > 0, secs: 18 },
   horn: { th: 'ผ่านศาล บีบแตรบอกเจ้าที่', en: 'Honk as you pass a shrine', keys: ['horn'], at: anchor('hornPad'), when: () => near(['spiritCluster1', 'sacredTree2', 'shrineApproach'], 75) && !g.dialogue.busy, done: () => taxi().horn, secs: 14 },
   fuel: { th: 'เข็มน้ำมัน อย่าให้ถึงขีดแดง', en: 'Fuel gauge: keep it off the mark', at: fuelGauge, when: () => (riding() ? g.ride.tSeated > 60 : ride() > 0), look: true, secs: 8 },
-  eat: { th: 'ง่วงแล้ว จอดก่อน แล้วหยิบขนมกิน', en: 'Sleepy: pull over and have some crisps', keys: ['interact'], at: () => g.snacks?.place || null, when: () => !!g.snacks?.place && (g.stamina?.value ?? 1) < 0.72 && (alone() || (g.stamina?.value ?? 1) < 0.56), event: 'chips:bite', secs: 75 },
+  eat: { th: 'ง่วงแล้ว จอดก่อน แล้วหยิบขนมกิน', en: 'Sleepy: pull over and have some crisps', keys: ['interact'], at: () => g.snacks?.place || null, when: () => !!g.snacks?.place && !g.resting && (g.stamina?.value ?? 1) < 0.72 && (alone() || (g.stamina?.value ?? 1) < 0.56), event: 'chips:bite', drop: () => g.resting || (g.stamina?.value ?? 1) > 0.85, secs: 75 },
   meterOff: { th: 'กดหยุดมิเตอร์ แล้วรับเงิน', en: 'Stop the meter, take the fare', keys: ['meter'], at: anchor('meter'), done: () => !taxi().meterOn, secs: 16 },
   wallet: { th: 'เปิดกระเป๋า ดูเงิน', en: 'Open your wallet', keys: ['wallet'], at: pocket, done: () => !!g.economy?.hand?.up, secs: 14, after: 'notes', hands: true },
   notes: { th: 'กดอีกที หยิบมาดูทีละใบ', en: 'Again: hold up a note', keys: ['wallet'], at: () => g.economy?.hand?.wallet || null, done: () => !!g.economy?.hand?.note, secs: 10, hands: true },
@@ -80,7 +80,7 @@ class Lessons {
   /** Somebody else is talking to his hands or his eyes. */
   _blocked(l) {
     const E = g.economy;
-    return !g.fsm?.is('shift') || !g.actions?.inTaxi && !l?.hands || !!g.monster || !!g.qte?.active || !!g.dialogue?._choiceOpen || !!g.stamina?.out || !!g.isDying?.() || !!g.actions?.paper?.up
+    return !g.fsm?.is('shift') || !g.actions?.inTaxi && !l?.hands || !!g.monster || (this.waiting ? false : g.ride?.phase === 'forkApproach' || g.ride?.phase === 'resolving') || !!g.qte?.active || !!g.dialogue?._choiceOpen || !!g.stamina?.out || !!g.isDying?.() || !!g.actions?.paper?.up
       || (!l?.hands && (!!E?.busy || !!E?.hand?.up)) || (g.cameraRig?.cineBlend ?? 0) > 0.5 || !!window.__dlbModalOpen;
   }
 
@@ -88,6 +88,7 @@ class Lessons {
     if (!(dt > 0) || !g.save) return;
     const l = LESSONS[this.active];
     if (l) {
+      if (l.drop?.()) return this.finish(false, true); // not needed any more
       if (this._blocked(l)) return this._show(false); // it waits, out of the way
       this._show(true);
       this.t += dt;
@@ -99,11 +100,12 @@ class Lessons {
     if ((this._tick += dt) < 0.4) return;
     this._tick = 0;
     const now = g.engine.time;
-    if (now < this.nextAt || !g.fsm?.is('shift') || now < hintAt() + 6 || this._blocked(null)) return;
-    if (!alone() && !riding()) return; // getting in, the fork, the drop-off
+    if (!g.fsm?.is('shift') || now < hintAt() + 3 || this._blocked(null)) return;
+    if (g.ride && !['approach', 'hail', 'riding'].includes(g.ride.phase)) return; // getting in, the fork, the drop-off
+    const early = now < this.nextAt || now < hintAt() + 6;
     for (const id in LESSONS) {
       const d = LESSONS[id];
-      if (!d.when || !this.wants(id) || (d.now ? false : g.dialogue.busy && now < this.nextAt + 25) || !d.when()) continue;
+      if (!d.when || !this.wants(id) || (d.now ? false : early || g.dialogue.busy && now < this.nextAt + 25) || !d.when()) continue;
       return this._start(id);
     }
   }

@@ -132,17 +132,17 @@ export async function resolveFork(ride, side) {
   const p = ride.passenger;
   ride.phase = 'resolving';
   if (side === 'left') ride.emit('gateReached');
-  await Promise.race([ride.playBlock('arriveCorrect', { interrupt: true, clearQueue: true }), wait(18)]);
-  if (!alive()) return 'dead';
-  const human = data.identity === 'human';
-  const pay = p.payment;
-  // the first time he stops the meter himself (systems/Lessons.js), then he is paid
+  // the first time he stops the meter himself (systems/Lessons.js), then they talk about money
   if (t.state.meterOn && g.lessons?.wants('meterOff')) {
     const off = g.engine.onUpdate(() => { if (input.pressed('meter') && t.state.meterOn && !t.controlsEnabled) t.setControl('meter', false, { source: 'hotkey' }); }, 8);
     await g.lessons.run('meterOff');
     off();
     if (!alive()) return 'dead';
   }
+  await Promise.race([ride.playBlock('arriveCorrect', { interrupt: true, clearQueue: true }), wait(18)]);
+  if (!alive()) return 'dead';
+  const human = data.identity === 'human';
+  const pay = p.payment;
   if (human) {
     // coins / notes from a warm hand
     try {

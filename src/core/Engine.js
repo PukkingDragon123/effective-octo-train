@@ -137,7 +137,7 @@ class Engine {
       let rawDt = (now - this._last) / 1000;
       this._last = now;
       if (!(rawDt > 0)) rawDt = 1 / 60;
-      rawDt = Math.min(rawDt, 0.1);
+      rawDt = Math.min(rawDt, 0.05); // under 20 fps the night runs slower instead of in jumps (springs, cloth and physics stay stable)
       this.step(rawDt);
     };
     requestAnimationFrame(loop);

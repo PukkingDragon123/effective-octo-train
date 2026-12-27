@@ -265,7 +265,7 @@ export class World {
 
   /** Small slices while the rest of the game boots, bigger ones once the frame loop runs, all of the time under a black screen. */
   _sliceMs() {
-    return this.hurry ? 60 : this._focusSeen ? 6 : 3;
+    return this.hurry ? (engine.running ? 60 : 120) : this._focusSeen ? 6 : 3;
   }
   _groundJobs(laterTiles) {
     const tmp = new THREE.Vector3();

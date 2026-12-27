@@ -187,6 +187,7 @@ export class Drape {
   /** Whole marigold heads threaded along a drooping line; ends pinned. */
   marigolds(pts, o = {}) {
     const N = Math.max(8, Math.round(pts.length)), th = this.thread(pts, [0, N - 1], (o.size ?? 0.05) * 0.4), step = (o.size ?? 0.05) * 0.46;
+    if (o.over) th.id.forEach((v, i) => (this.thick[v] += o.over * Math.sin((i / (N - 1)) * Math.PI) ** 6)); // its middle lies over the tails of a cloth
     let d = 0, next = step * 0.5, k = 0;
     for (let i = 1; i < pts.length; i++) {
       const l = pts[i].distanceTo(pts[i - 1]), T = V(0, 0, 0).subVectors(pts[i], pts[i - 1]).divideScalar(l);
@@ -210,8 +211,8 @@ export class Drape {
       const bh = ((o.h / n) * 1.5) / 2, yc = y + (0.5 - (i + 0.5) / n) * o.h, ph = R() * 6, tilt = (R() - 0.5) * 0.5 * bh, S = Math.max(20, Math.min(44, Math.round(r * 90) + 14)), F = Math.max(3, Math.min(6, Math.round(bh / 0.02))), Q = F * 2, deep = 0.0014 + bh * 0.045, w0 = ks * 2.1 + o.h * 0.04;
       this.sheet(S, Q, (u, v) => {
         const a = u * Math.PI * 2 + Math.PI / 2, at = Math.min(u, 1 - u) * Math.PI * 2 * r, near = Math.exp(-((at / w0) ** 2)), wob = Math.sin(a * 2 + ph) * 0.5 + Math.sin(a * 5 + ph * 2) * 0.3;
-        const k = v * 2 - 1, fold = Math.cos((v * F + wob * 0.35 * Math.sin(v * Math.PI)) * Math.PI * 2) * deep * (1 - near * 0.3);
-        const rr = r + deep * 1.2 + (i % 2) * deep * 0.9 + fold - Math.abs(k) ** 3 * deep * 1.4 + near * ks * 0.22 * (1 - Math.abs(k));
+        const k = v * 2 - 1, fold = Math.cos((v * F + wob * 0.35 * Math.sin(v * Math.PI)) * Math.PI * 2) * deep * (1 - near * 0.6) * (1 - 0.4 * k * k);
+        const rr = r + deep * 1.2 + (i % 2) * deep * 1.9 + fold - Math.abs(k) ** 3 * deep * (i % 2 ? 0.7 : 1.4) + near * ks * 0.22 * (1 - Math.abs(k));
         const mid = y + (yc - y) * (1 - near * 0.62), half = bh * (1 - near * 0.5);
         return V(-Math.cos(a) * rr, mid - k * half + Math.sin(a * (1 + (i % 2)) + ph) * tilt * (1 - near) + Math.sin(a * 5 + ph) * bh * 0.05, Math.sin(a) * rr);
       }, { color: cols[i], ku: (Math.PI * 2 * r) / 0.22, kv: (bh * 2) / 0.22, shade: (u, v) => 0.8 + 0.2 * Math.cos(v * F * Math.PI * 2) });
@@ -229,12 +230,12 @@ export class Drape {
     }
     const nt = o.tails ?? 5, W = o.w ?? 0.05;
     for (let i = 0; i < nt; i++) {
-      const f = nt > 1 ? i / (nt - 1) - 0.5 : 0, L = o.len * (0.72 + R() * 0.38), ph = R() * 6, side = f * ks * 1.5, nv = Math.max(6, Math.min(12, Math.round(L / 0.05))), layer = (i % 3) * 0.0022;
+      const f = nt > 1 ? i / (nt - 1) - 0.5 : 0, L = o.len * (0.72 + R() * 0.38), ph = R() * 6, side = f * ks * 1.5, nv = Math.max(6, Math.min(12, Math.round(L / 0.05))), layer = o.flat ? (i % 3) * 0.0022 : ((i * 2) % nt) * W * 0.07; // one over the other, never through
       const at = (u, v) => {
-        const open = Math.min(1, 0.32 + v * 1.3), q = u - 0.5, zig = (Math.round(u * 5) % 2 ? 1 : -1) * W * 0.1 * (1.3 - open * 0.75);
-        return V(K.x + side + f * L * 0.18 * v + q * W * open + Math.sin(v * 3 + ph) * 0.006 * v, K.y - ks * 0.45 - v * L, K.z + (o.flat ? 0.0025 + layer + W * 0.05 * (1 + (zig > 0 ? 1 : 0)) * (1 - v * 0.6) : ks * 0.35 + layer * 2 + zig + v * 0.012));
+        const open = Math.min(1, 0.32 + v * 1.3), q = u - 0.5, zig = (Math.round(u * 5) % 2 ? 1 : -1) * W * (o.flat ? 0.1 : 0.07) * (1.3 - open * 0.75);
+        return V(K.x + side + f * L * 0.18 * v + q * W * open + Math.sin(v * 3 + ph) * 0.006 * v, K.y - ks * 0.45 - v * L, K.z + (o.flat ? 0.0025 + layer + W * 0.05 * (1 + (zig > 0 ? 1 : 0)) * (1 - v * 0.6) : ks * 0.35 + layer + zig + v * 0.012));
       };
-      this.sheet(5, nv, at, { color: cols[(i * 2 + (i >> 1)) % n], live: true, fray: Math.round(4 + W * 80), ku: W / 0.16, kv: L / 0.16, thick: o.flat ? 0.0004 + (i % 3) * 0.0019 : 0.0018, shade: (u, v) => (0.72 + 0.28 * Math.min(1, v * 3)) * (Math.round(u * 5) % 2 ? 1 : 0.9) });
+      this.sheet(5, nv, at, { color: cols[(i * 2 + (i >> 1)) % n], live: true, fray: Math.round(4 + W * 80), ku: W / 0.16, kv: L / 0.16, thick: o.flat ? 0.0004 + (i % 3) * 0.0019 : 0.0018 + layer, shade: (u, v) => (0.72 + 0.28 * Math.min(1, v * 3)) * (Math.round(u * 5) % 2 ? 1 : 0.9) });
     }
   }
 

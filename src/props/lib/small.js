@@ -2,7 +2,7 @@
 // transform (so set pieces merge hundreds of small things into a few draw calls).
 // Convention: o.p position, o.r yaw|euler, o.s scale; object origin at its base, front +Z.
 import * as THREE from 'three';
-import { Kit, makeMatrix, bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, blob, extrude, makeRng, noise } from './kit.js';
+import { Kit, makeMatrix, bevelBox, bbox, lathe, cyl, sphere, tube, torus, quad, smoothPath, extrude, makeRng, noise } from './kit.js';
 import { mat, glowMat, leafMat } from './materials.js';
 import { dancerGeo } from './figures.js';
 import { shellLOD } from './farmesh.js';
@@ -12,7 +12,7 @@ import { addBuilding, hasBuilding } from './buildings.js';
 import { findPrint, printMat } from './print.js';
 import { flowerHead, flowerCard, flowerMat, ribbonTail, flowerForColor, isWiltedColor } from './flowers.js';
 import { garlandGeo } from './blooms.js';
-import { goodsMat, onTile, shrineParts, shrinesReady, tileUV } from './goods.js';
+import { goodsMat, onTile, shrineParts, shrinesReady } from './goods.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const gcache = new Map();

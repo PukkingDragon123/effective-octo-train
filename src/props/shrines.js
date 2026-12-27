@@ -274,10 +274,10 @@ export function createClothWrap(radius = 0.8, y0 = 0.8, y1 = 1.6, opts = {}) {
     if (opts.garland !== false) {
       const pts = [], n = 20, a1 = Math.min(1.1, 0.42 / r); // pinned at the cloth's upper edge left and right, hanging in front
       for (let i = 0; i < n; i++) {
-        const t = (i / (n - 1)) * 2 - 1, a = t * a1, q = r + 0.008 + 0.055 * Math.min(1, (1 - t * t) * 2); // its ends are tucked into the cloth
+        const t = (i / (n - 1)) * 2 - 1, a = t * a1, q = r + 0.008 + 0.055 * Math.min(1, (1 - t * t) * 2) + 0.03 * (1 - t * t) ** 6; // its ends are tucked into the cloth
         pts.push(V(Math.sin(a) * q, y + h * 0.36 - (1 - t * t) * 0.36, Math.cos(a) * q));
       }
-      d.marigolds(pts, { size: 0.052, white: true });
+      d.marigolds(pts, { size: 0.052, white: true, over: 0.045 });
     }
     obj.add(drapeMesh(d.build({ cols: [{ x: 0, z: 0, r: r + 0.012, y0: 0, y1: 9 }], wind: 1, hide: 45 })));
   });
@@ -293,7 +293,7 @@ export function createThreeColourCloth(o = {}) {
   obj.name = 'threeColourCloth';
   whenShrines(() => {
     const d = new Drape(o.seed ?? 7);
-    d.cloth({ colors: o.colors, tails: o.tails ?? 6, len: o.len ?? 0.2, w: o.w ?? 0.03, knot: o.knot ?? 0.015, flat: true, lift: 0.0105 });
+    d.cloth({ colors: o.colors, tails: o.tails ?? 6, len: o.len ?? 0.175, w: o.w ?? 0.019, knot: o.knot ?? 0.014, flat: true, lift: 0.0105 });
     const m = drapeMesh(d.build({ free: true, flat: true, wind: 0.3, settle: 60 }));
     m.castShadow = true;
     obj.add(m);

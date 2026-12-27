@@ -184,8 +184,12 @@ export class CameraFeel {
     }
 
     // ---- startle flinch (critically damped spring): back and up, the view tightens
-    this._flinchV += -this._flinch * 120 * dt - this._flinchV * 16 * dt;
-    this._flinch += this._flinchV * dt;
+    // (solved exactly: a stepped spring blows up when frames are long, and the view flew off for good)
+    {
+      const w = 9.5, x = Math.exp(-w * dt), k = this._flinchV + w * this._flinch;
+      this._flinch = (this._flinch + k * dt) * x;
+      this._flinchV = (this._flinchV - w * k * dt) * x;
+    }
     const f = this._flinch;
     o.z += f * 0.035;
     o.y += f * 0.012;

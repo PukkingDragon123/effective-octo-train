@@ -1,6 +1,6 @@
 // Old rusty motorbike (generic, no brand; tools/blender/build_moto.py) for the intro ride:
 // sprung saddle, finned single, round headlight (SpotLight + soft beam),
-// spoked wheels that rotate, simple lean physics along the road, autopilot, audio hooks.
+// spoked wheels that rotate, autopilot, audio hooks. How it rides: bikeRide.js; the rider's view: RiderCamera.js.
 import * as THREE from 'three';
 import { paintedMaterial, GLOBAL_UNIFORMS, createVolumetricBeam, setHeadlightBeam } from '../render/index.js';
 import { tex } from '../textures/index.js';
@@ -9,7 +9,7 @@ import { input } from '../core/Input.js';
 import { bus } from '../core/Events.js';
 import { settings } from '../core/Settings.js';
 import { cameraRig } from '../core/CameraRig.js';
-import { clamp, damp, lerp, wrapAngle, makeRng, noise } from '../core/math.js';
+import { clamp, damp, lerp, smoothstep, wrapAngle, makeRng } from '../core/math.js';
 import { audio } from '../audio/index.js';
 import { LAYOUT } from '../world/layout.js';
 import { MergeBuilder, xform, roundedBox, lathe, rod, tube, GridSurface, deform, pillow, boxUV } from './geom.js';
@@ -17,6 +17,8 @@ import { makeCanvas, toTexture, noiseCanvas } from './VehicleTextures.js';
 import { FONTS } from '../ui/fonts.js';
 import { submitHeadlight, releaseHeadlight } from './Lights.js';
 import { railLimits, railPush } from './rails.js';
+import { BikeRide, RIDE } from './bikeRide.js';
+import { RiderCamera } from './RiderCamera.js';
 import { getVehicleAssets, instantiate } from './VehicleAssets.js';
 import { indexNodes, worldPos, boxOf } from './TaxiGLB.js';
 
@@ -32,12 +34,6 @@ const T = (k, r) => {
 };
 
 const BIKE = { wheelR: 0.285, wheelbase: 1.2, axleF: -0.62, axleR: 0.58 };
-// Ride feel (an old 110 cc step-through on a narrow forest spur): top speed ~52 km/h, gentle
-// throttle and brake curves, steering that is quick at walking pace and calm at speed (the
-// steering angle is limited so the lateral grip never exceeds ~6 m/s²), auto-centring, lean.
-const RIDE = { vMax: 14.5, drive: 640, mass: 160, engineBrake: 0.35, brake: 6.4, latMax: 6.2, maxSteer: 0.6, leanMax: 0.62 };
-const approach = (cur, target, rate) => cur + clamp(target - cur, -rate, rate);
-
 let mats = null;
 function bikeMaterials() {
   if (mats) return mats;
@@ -337,9 +333,13 @@ export class Motorcycle {
     this.controlsEnabled = false;
     this.crashed = false; // set by the off-road death: physics off, tumble pose applied
     this.tumble = null; // { roll, pitch, yaw, lift } extra pose on top of the ride pose
-    this._in = { thr: 0, brk: 0, steer: 0 };
-    this._yawRate = 0;
-    this._vib = 0;
+    this.ride = new BikeRide();
+    this.riderCam = new RiderCamera(this);
+    this._proj = { pos: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), width: 0 };
+    this._along = { k: 0, psi: 0, e: 0, half: 3 };
+    this._io = { rough: 0, engine: true, slope: 0, throttle: null, brake: null, hold: false };
+    this._carry = null; // { pos, yaw } this frame (follow)
+    this._poseT = -9;
     this.autopilotSpec = null;
     this._autoResolve = null;
     this.forward = new THREE.Vector3(0, 0, -1);
@@ -403,6 +403,9 @@ export class Motorcycle {
     this.frontWheel = fw ? fw.spin : new THREE.Group();
     this.rearWheel = rw ? rw.spin : new THREE.Group();
     if (rw) this._rearR = worldPos(rw.pivot).y;
+    // springs: the frame moves over the wheels, the wheels stay on the road
+    this._axF = fw ? { o: fw.pivot, y: fw.pivot.position.y } : null;
+    this._axR = rw ? { o: rw.pivot, y: rw.pivot.position.y } : null;
     // lenses: per-bike emissive copies of the model's materials
     const lens = (node, emissive, current) => {
       if (!node) return current;
@@ -448,6 +451,14 @@ export class Motorcycle {
   }
 
   setPose(pos, yaw) {
+    // moved every frame by a scene: that is riding, not standing somewhere else each time
+    const again = !this.crashed && engine.time > this._poseT && engine.time - this._poseT < 0.12 && Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z) < 1.5;
+    this._poseT = engine.time;
+    if (again) {
+      this.follow(pos, yaw);
+      this._wheelsSet = true; // (such scenes turn the wheels themselves)
+      return;
+    }
     this.clearCrash();
     this.pos.copy(pos);
     if (this.world?.getHeight) this.pos.y = this.world.getHeight(pos.x, pos.z);
@@ -457,7 +468,7 @@ export class Motorcycle {
   }
   setControlsEnabled(v) {
     this.controlsEnabled = !!v;
-    if (!v) this._in.thr = this._in.brk = 0;
+    if (!v) this.ride.in.thr = this.ride.in.brk = 0;
   }
   /** Crash pose (off-road death): physics stops, `tumble` {roll, pitch, yaw, lift} is applied each frame. */
   setCrash(tumble = {}) {
@@ -470,8 +481,7 @@ export class Motorcycle {
   clearCrash() {
     this.crashed = false;
     this.tumble = null;
-    this._in.thr = this._in.brk = this._in.steer = 0;
-    this._yawRate = 0;
+    this.ride.reset();
     this.lean = 0;
     this.steerA = 0;
   }
@@ -506,84 +516,98 @@ export class Motorcycle {
     return new Promise((r) => (this._autoResolve = r));
   }
 
+  /** Carried along a set path for this frame (rolling onto the parking spot): it leans, steers and springs with it. */
+  follow(pos, yaw) {
+    (this._carry ||= { pos: new THREE.Vector3(), yaw: 0 }).pos.copy(pos);
+    this._carry.yaw = yaw;
+    this._carried = true;
+  }
+  /** 0..1 for the rider's hands and feet */
+  get throttle01() { return this.ride.throttle; }
+  get brake01() { return this.ride.brake; }
+  get shift01() { return this.ride.shift; }
+
   update(dt) {
     if (!(dt > 0) || this.physics.frozen) return;
     if (this.crashed) return this._crashTick(dt);
-    let throttle = 0, brake = 0, steer = 0;
-    const road = this.world?.road;
-    if (this.autopilotSpec && road) {
+    const road = this.world?.road, R = this.ride, io = this._io, carried = this._carried;
+    this._carried = false;
+    io.engine = this.state.engineOn;
+    io.rough = this._offRoad ? 1 : 0;
+    io.throttle = io.brake = null;
+    io.hold = carried;
+    R.v = this.v;
+    if (carried) {
+      const c = this._carry, d = Math.hypot(c.pos.x - this.pos.x, c.pos.z - this.pos.z), turn = wrapAngle(c.yaw - this.yaw);
+      this.autopilotSpec = null;
+      R.carried(dt, d, turn);
+      io.throttle = 0.06 * smoothstep(0.4, 2, R.v);
+      io.brake = clamp((1.6 - R.v) * 0.25, 0, 0.35);
+    } else if (this.autopilotSpec && road) {
       const sp = this.autopilotSpec;
-      const pr = road.project(this.pos, sp.splineId);
+      const pr = road.project(this.pos, sp.splineId, this._proj);
       const s = pr && pr.id === sp.splineId ? pr.s : sp.s ?? 0;
       sp.s = s;
       const L = road.length(sp.splineId);
-      const look = 3 + Math.abs(this.v) * 0.6;
-      const smp = road.sample(sp.splineId, Math.min(L, s + look));
+      const smp = road.sample(sp.splineId, Math.min(L, s + 3 + Math.abs(this.v) * 0.6), this._proj);
       const tx = smp.pos.x + smp.right.x * sp.lane - this.pos.x, tz = smp.pos.z + smp.right.z * sp.lane - this.pos.z;
       const fw = this.forward;
-      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-      const x = tx * rx + tz * rz, z = tx * fw.x + tz * fw.z;
-      const ld = Math.max(0.5, Math.hypot(x, z));
-      const want = Math.atan((2 * x * BIKE.wheelbase) / (ld * ld));
-      steer = clamp(want / 0.5, -1, 1);
-      this._autoWant = clamp(want, -RIDE.maxSteer, RIDE.maxSteer);
-      let vT = sp.speed;
+      const x = tx * Math.cos(this.yaw) - tz * Math.sin(this.yaw), z = tx * fw.x + tz * fw.z;
+      R.kT = clamp((2 * x) / Math.max(0.25, x * x + z * z), -RIDE.tightest, RIDE.tightest);
       const end = sp.stopAt ?? L - 2;
-      vT = Math.min(vT, Math.sqrt(Math.max(0, 2 * 2.5 * Math.max(0, end - s - 0.3))));
-      const err = vT - this.v;
-      throttle = clamp(err * 0.4, 0, 1);
-      brake = clamp(-err * 0.6, 0, 1);
+      const err = Math.min(sp.speed, Math.sqrt(Math.max(0, 5 * Math.max(0, end - s - 0.3)))) - this.v;
+      io.throttle = clamp(err * 0.45, 0, 1);
+      io.brake = clamp(-err * 0.55, 0, 1);
       if (end - s < 0.5 && Math.abs(this.v) < 0.3 && this._autoResolve) {
         this._autoResolve(true);
         this._autoResolve = null;
       }
     } else if (this.controlsEnabled) {
-      // keyboard, pad and touch all go through the same filter: keys ramp in, pads stay analog
-      const I = this._in;
-      const tIn = clamp(input.axis.throttle || 0, 0, 1), bIn = clamp(input.axis.brake || 0, 0, 1), sIn = clamp(input.axis.steer || 0, -1, 1);
-      I.thr = approach(I.thr, tIn, (tIn > I.thr ? 1.8 : 3.5) * dt);
-      I.brk = approach(I.brk, bIn, (bIn > I.brk ? 3.0 : 5.0) * dt);
-      // steer in steadily, centre a little faster (no twitch on tapped keys)
-      const back = Math.abs(sIn) < Math.abs(I.steer) || Math.sign(sIn) !== Math.sign(I.steer);
-      I.steer = approach(I.steer, sIn, (back ? 4.2 : 2.6) * dt);
-      // stopped on the verge: hold the brake to paddle the bike backwards
-      I.back = Math.abs(this.v) < 0.35 && bIn > 0.4 && tIn < 0.05 ? (I.back || 0) + dt : bIn > 0.4 && I.back > 0.5 ? I.back + dt : 0;
-      this._backing = I.back > 0.5;
-      throttle = Math.pow(I.thr, 1.5); // soft first half of the twist grip
-      brake = Math.pow(I.brk, 1.3);
-      steer = I.steer * (0.55 + 0.45 * Math.abs(I.steer)); // gentle near the centre
+      R.controls(dt, clamp(input.axis.throttle || 0, 0, 1), clamp(input.axis.brake || 0, 0, 1), clamp(input.axis.steer || 0, -1, 1), input.down('handbrake'));
+      R.steer(this._roadAhead);
       if (input.pressed('headlights')) this.state.headlight = !this.state.headlight;
       if (input.pressed('horn')) audio.play('horn', { object: this.root, rate: 1.6, volume: 0.6 });
+    } else {
+      R.controls(dt, 0, 0, 0, false);
+      R.steer(null);
     }
-    // longitudinal: torque fades toward the top speed; engine braking off the throttle
-    const engine_ = this.state.engineOn;
-    const drive = engine_ ? throttle * RIDE.drive * clamp(1 - this.v / RIDE.vMax, 0, 1) : 0;
-    const F = drive - this.v * Math.abs(this.v) * 0.4 - Math.sign(this.v) * 45;
-    this.v += (F / RIDE.mass) * dt;
-    if (this._backing && this.controlsEnabled) brake = 0;
-    const dB = (brake * RIDE.brake + (engine_ && throttle < 0.05 ? RIDE.engineBrake : 0)) * dt;
-    this.v = Math.abs(this.v) <= dB ? 0 : this.v - Math.sign(this.v) * dB;
-    if (this._backing && this.controlsEnabled) this.v = Math.max(-1.1, this.v - 2.5 * dt);
-    this.v = Math.max(-1.2, this.v);
-    // steering & lean: the angle the bars may take shrinks with v² (constant lateral grip)
-    const speed = Math.abs(this.v);
-    const maxS = Math.min(RIDE.maxSteer, Math.atan((RIDE.latMax * BIKE.wheelbase) / Math.max(1e-3, speed * speed)));
-    const steerT = this.autopilotSpec && road ? -this._autoWant : -steer * maxS;
-    this.steerA = damp(this.steerA, steerT, this.autopilotSpec ? 6 : 7, dt);
-    this._yawRate = damp(this._yawRate, (this.v * Math.tan(this.steerA)) / BIKE.wheelbase, 9, dt);
-    const yawRate = this._yawRate;
-    this.yaw = wrapAngle(this.yaw + yawRate * dt);
-    const leanT = clamp(Math.atan2(this.v * yawRate, 9.81), -RIDE.leanMax, RIDE.leanMax);
-    this.lean = damp(this.lean, leanT, 4.5, dt);
-    // road-surface vibration (a few mm; rougher on the gravel)
-    this._vib = speed > 0.3 ? Math.min(1, speed / 9) * (this._offRoad ? 2.4 : 1) : 0;
-    this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    this.pos.addScaledVector(this.forward, this.v * dt);
+    // the ground under both wheels
+    const wd = this.world, sx = -Math.sin(this.yaw), cz = -Math.cos(this.yaw);
+    let gy = null;
+    if (wd?.getHeight) {
+      const hf = wd.getHeight(this.pos.x + sx * 0.6, this.pos.z + cz * 0.6), hr = wd.getHeight(this.pos.x - sx * 0.6, this.pos.z - cz * 0.6);
+      gy = (hf + hr) / 2;
+      io.slope = clamp((hf - hr) / 1.2, -0.45, 0.45);
+    }
+    R.step(dt, io);
+    this.v = R.v;
+    this.lean = R.lean + R.rest;
+    this.steerA = R.bars;
+    if (carried) {
+      this.pos.x = this._carry.pos.x;
+      this.pos.z = this._carry.pos.z;
+      this.yaw = this._carry.yaw;
+      this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    } else {
+      this.yaw = wrapAngle(this.yaw + R.yawRate * dt);
+      this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      this.pos.addScaledVector(this.forward, this.v * dt);
+    }
+    const throttle = R.throttle, brake = R.brake, speed = Math.abs(this.v), engine_ = this.state.engineOn;
     // corridor
-    if (road?.project) {
-      const pr = road.project(this.pos, this.physics.roadRef?.id ?? null);
+    this._roadAhead = null;
+    if (road?.project && !carried) {
+      const pr = road.project(this.pos, this.physics.roadRef?.id ?? null, this._proj);
       if (pr) {
-        this.physics.roadRef = { id: pr.id, s: pr.s };
+        const ref = (this.physics.roadRef ||= { id: null, s: 0 });
+        ref.id = pr.id;
+        ref.s = pr.s;
+        // for the help with the steering: how he stands to the road (which way round he rides it does not matter)
+        const A = (this._roadAhead = this._along), along = this.forward.x * pr.tangent.x + this.forward.z * pr.tangent.z, way = along < 0 ? -1 : 1;
+        A.psi = Math.atan2((this.forward.x * pr.right.x + this.forward.z * pr.right.z) * way, Math.abs(along));
+        A.e = pr.lateral * way;
+        A.k = -(pr.curvature || 0) * way;
+        A.half = (pr.width ?? 6.2) / 2;
         this.physics.lateral = pr.lateral;
         this.physics.roadWidth = pr.width;
         // the rail is solid from both sides (rails.js remembers which one the bike is on)
@@ -607,13 +631,11 @@ export class Motorcycle {
         if (this._offRoad) this.v *= 1 - 0.06 * dt; // the shoulder is rough, not glue
       }
     }
-    if (this.world?.getHeight) this.pos.y = damp(this.pos.y, this.world.getHeight(this.pos.x, this.pos.z), 16, dt);
-    // engine
-    this.gear = clamp(1 + Math.floor(speed / 6), 1, 4);
-    const ratio = [0, 3.2, 2.0, 1.45, 1.1][this.gear];
-    const coupled = (speed / (this._rearR ?? BIKE.wheelR)) * 9.55 * ratio * 3.2;
-    this.rpm = damp(this.rpm, engine_ ? Math.max(1300 + throttle * 1500 * (speed < 2 ? 1 : 0), coupled) : 0, 8, dt);
-    this.wheelRot += (this.v / (this._rearR ?? BIKE.wheelR)) * dt;
+    if (gy !== null) this.pos.y = damp(this.pos.y, gy, 18, dt);
+    this.gear = R.gear;
+    this.rpm = R.rpm;
+    if (!this._wheelsSet) this.wheelRot += (this.v / (this._rearR ?? BIKE.wheelR)) * dt;
+    this._wheelsSet = false;
     this._apply();
     // lights
     const on = this.state.headlight && engine_;
@@ -637,14 +659,20 @@ export class Motorcycle {
       }
       bs.setOn?.(engine_);
       bs.setRPM?.(this.rpm);
-      bs.setLoad?.(throttle);
+      bs.setLoad?.(R.shiftT > 0 ? -0.15 : throttle > 0.05 ? throttle : -Math.min(0.5, speed * 0.05));
       bs.setGear?.(String(this.gear));
       bs.setSpeed?.(speed * 3.6);
       bs.setSurface?.(this._offRoad ? 'gravel' : 'asphalt');
     }
+    // the back tyre lets go: gravel and rubber
+    this._skidCd = Math.max(0, (this._skidCd || 0) - dt);
+    if (R.skid > 0.055 && this._skidCd <= 0) {
+      this._skidCd = 0.55;
+      audio.play('tyres_gravel_roll', { object: this.root, volume: 0.3 + R.skid * 1.6, rate: 1.1 });
+    }
     this.physics.speed = this.v;
     this.physics.rpm = this.rpm;
-    this.physics.steer = steer;
+    this.physics.steer = R.in.steer;
     this.physics.lean = this.lean;
   }
 
@@ -670,17 +698,12 @@ export class Motorcycle {
     this.root.position.copy(this.pos);
     if (T) this.root.position.y += T.lift || 0;
     this.root.rotation.set(T ? T.pitch || 0 : 0, this.yaw + (T ? T.yaw || 0 : 0), 0, 'YXZ');
-    this.leanGroup.rotation.z = -this.lean + (T ? T.roll || 0 : 0);
-    // road buzz through the frame (tiny: the eye filters most of it)
-    const vb = this._vib || 0;
-    if (vb > 0 && !T) {
-      const t = engine.time;
-      this.leanGroup.position.y = noise.noise2D(t * 38, 3.3) * 0.0035 * vb;
-      this.leanGroup.rotation.x = noise.noise2D(t * 27, 9.1) * 0.0022 * vb;
-    } else {
-      this.leanGroup.position.y = 0;
-      this.leanGroup.rotation.x = 0;
-    }
+    // lean, the springs (nose dive, squat, bumps), the slope of the road, a back wheel stepping out
+    const R = this.ride, f = T ? 0 : R.f, r = T ? 0 : R.r, L = this.leanGroup;
+    L.rotation.set((T ? 0 : Math.atan(R.slope)) - (f - r) / BIKE.wheelbase, T ? 0 : -R.slip, -this.lean + (T ? T.roll || 0 : 0), 'YXZ');
+    L.position.y = -(f * BIKE.axleR - r * BIKE.axleF) / BIKE.wheelbase;
+    if (this._axF) this._axF.o.position.y = this._axF.y + f;
+    if (this._axR) this._axR.o.position.y = this._axR.y + r;
     this.steerGroup.rotation.y = this.steerA;
     this.frontWheel.rotation.x = -this.wheelRot;
     this.rearWheel.rotation.x = -this.wheelRot;
@@ -692,6 +715,7 @@ export class Motorcycle {
 
   dispose() {
     this._off?.();
+    this.riderCam.dispose();
     releaseHeadlight(this);
     this.autopilot(null);
     this.root.removeFromParent();

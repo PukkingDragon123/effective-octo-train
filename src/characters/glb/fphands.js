@@ -20,6 +20,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(), _a = V(), _n = V(), _b = V(), _x = V(), _w = V(), _e = V(), _pole = V(), _s = V(), _t = V();
 const _k0 = new THREE.Quaternion(), _k1 = new THREE.Quaternion(), _k2 = new THREE.Quaternion();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _Q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+const SIDES = ['L', 'R'];
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 /** 0..1 with a small overshoot that dies away: how a real hand arrives */
 const settle = (x) => (x <= 0 ? 0 : x >= 1.6 ? 1 : 1 - Math.exp(-5.2 * x) * Math.cos(5.4 * x) * (1 - smoothstep(1.1, 1.6, x)));
@@ -45,6 +46,9 @@ const POSES = {
   point: { index: [0.12, 0.2, 0.12], middle: [0.85, 1.1, 0.6], ring: [0.98, 1.2, 0.62], pinky: [1.05, 1.2, 0.62], thumb: [0.2, 0.7, 0.4, 0.45] },
   loose: { index: [0.28, 0.42, 0.22], middle: [0.36, 0.5, 0.26], ring: [0.44, 0.56, 0.3], pinky: [0.5, 0.6, 0.32], thumb: [0.12, 0.25, 0.16, 0.12] },
 };
+
+// eating from a bag: along / palm (bag's axes) of the hand that holds it, fingers / thumb-to-index of the one that digs, and at the lips
+const EAT = { hold: [0.62, 0.42, -0.66], palm: [0.62, 0, 0.78], dig: [-0.36, -0.74, -0.57], digN: [-0.3, 0.4, -0.86], lips: [-0.62, 0.42, 0.66], lipsN: [-0.25, 0.75, -0.6] };
 
 // how the hand lies on the thing. along: wrist to knuckles, palm: what the palm faces, elbow: from the shoulder (chest frame)
 const KINDS = {
@@ -150,14 +154,16 @@ export class FPHands {
     if (S.target !== target || S.kind !== kind) { S.target = target; S.kind = kind; if (!S.on) S.t = 0; }
     S.on = true;
     const K = KINDS[kind];
+    if (!K?.two) this._second(side);
     if (K?.two) { const O = this.S[side === 'L' ? 'R' : 'L']; O.target = target; O.kind = kind; O.on = true; O.t = 0; O.second = true; }
   }
   drop(side) {
     const S = this.S[side];
     S.on = false;
-    const O = this.S[side === 'L' ? 'R' : 'L'];
-    if (O.second) { O.on = false; O.second = false; }
+    this._second(side);
   }
+  /** the other hand was only there to help */
+  _second(side) { const O = this.S[side === 'L' ? 'R' : 'L']; if (O.second) O.on = O.second = false; }
   /** Press, pull or turn something in the car: resolves when the hand is there; then it goes back to what it did. */
   touch(side, target, kind, { duration = 0.42, hold = 0.25 } = {}) {
     const S = this.S[side];
@@ -213,15 +219,15 @@ export class FPHands {
     } else if (R.car) { this.drop('R'); R.car = false; }
     this.act?.step(dt);
     this._shoulders(dt);
-    let any = false;
     const G = this.grips, onGrip = !!G.kind && !!p.vehicle && p._grips?.length === 2;
     this.gripW = onGrip ? Math.min(1, this.gripW + dt / 0.5) : 0;
     if (onGrip) {
-      for (const k of ['L', 'R']) G.H[k].own = !(this.S[k].on || this.S[k].own || this.S[k].w > 0.55);
+      for (const k of SIDES) G.H[k].own = !(this.S[k].on || this.S[k].own || this.S[k].w > 0.55);
       G.step(dt);
     }
-    for (const k of ['L', 'R']) {
+    for (const k of SIDES) {
       const S = this.S[k], own = S.own;
+      let posed = false;
       S.t += dt;
       if (S.touch) this._touching(S, dt);
       const to = S.on || own ? 1 : 0;
@@ -229,16 +235,16 @@ export class FPHands {
       if (onGrip && S.w < 1 && h.ik.hand[k].target === p._grips[k === 'L' ? 0 : 1]) {
         // the wheel or the bars, unless the body is doing something else with that hand (Humanoid's requests)
         const H = G.H[k], w = this.gripW * (1 - smoothstep(0, 1, h.req[k]?.w || 0));
-        if (w > 0.002) { this._arm(H, w, dt); G.fingers(H, w); any = true; }
+        if (w > 0.002) { this._arm(H, w, dt); G.fingers(H, w); posed = true; }
         this._follow(H, p._grips[k === 'L' ? 0 : 1]);
       }
-      if (S.w <= 0) { S.poleOn = false; continue; }
+      if (S.w <= 0) { S.poleOn = false; if (posed) h.rig.update(h.chains[k].ic); continue; }
       if (S.on && !own) this._place(S, dt);
       // on its way back the hand starts from where it was in the seat (a car drives on)
       if (to) { this.p.base.worldToLocal(S.lP.copy(S.P)); S.lQ.copy(this.p.base.getWorldQuaternion(_q).invert()).multiply(S.Q); } else { S.P.copy(S.lP).applyMatrix4(this.p.base.matrixWorld); this.p.base.getWorldQuaternion(S.Q).multiply(S.lQ); }
-      if (S.set) { this._arm(S, ease(S.w), dt); this._fingers(S, ease(S.w)); any = true; }
+      if (S.set) { this._arm(S, ease(S.w), dt); this._fingers(S, ease(S.w)); posed = true; }
+      if (posed) h.rig.update(h.chains[k].ic);
     }
-    if (any) h.inner.updateMatrixWorld(true);
   }
 
   /** too far for the arm alone: the shoulder goes with it (from where the hand had to be a frame ago, in the seat's space) */
@@ -246,7 +252,7 @@ export class FPHands {
     const h = this.h, rig = h.rig, I = h.t.index;
     let yaw = 0;
     this.p.base.updateWorldMatrix(true, false);
-    for (const k of ['L', 'R']) {
+    for (const k of SIDES) {
       const S = this.S[k], ch = h.chains[k];
       if (S.w <= 0 || !S.has) { S.has = false; continue; }
       _w.copy(S.wrist).applyMatrix4(this.p.base.matrixWorld);
@@ -443,6 +449,7 @@ export class FPHands {
   /** Palms together before the chest, up to the face, a slow bow, and down again. */
   wai({ sticks = null, secs = 3.2, onTouch = null } = {}) {
     const F = this, L = this.S.L, R = this.S.R, G = { L: this.palms('L'), R: this.palms('R') };
+    const both = [L, R];
     let touched = false;
     const act = {
       step(dt) {
@@ -451,7 +458,7 @@ export class FPHands {
         const br = Math.sin(F.t * 1.5) * 0.0015;
         // before the chest, then the thumbs come to the chin and the finger tips to the brow
         const y = -0.2 + 0.062 * up + br, z = -0.3 + 0.045 * up, gap = (sticks ? 0.0028 : 0.0006) + Math.max(0, 1 - shut) * 0.07;
-        for (const S of [L, R]) {
+        for (const S of both) {
           S.own = t < secs - 0.12;
           S.set = G[S.s].set;
           S.elbow = act.elbow;
@@ -563,7 +570,7 @@ export class FPHands {
           // ---- left: slides down to the side of the bag, fingers behind it, thumb in front
           const s = ripT ? ease((t - 1.7) / 0.4) : ease(t / 0.4);
           inBag(_p, -W * 0.86, -H * 0.3, -0.002);
-          F._hand(_q, L.m, dirB(_a, [0.62, 0.42, -0.66]), dirB(_e, [0.62, 0, 0.78]));
+          F._hand(_q, L.m, dirB(_a, EAT.hold), dirB(_e, EAT.palm));
           if (ripT && s < 1) { L.P.copy(lp).lerp(_p, s); L.Q.copy(lq).slerp(_q, s); L.c.lerp(_t.set(0.074 * L.m, -0.034, 0.01), s); if (s > 0.35) L.set = side; } else { L.P.copy(_p); L.Q.copy(_q); L.c.set(0.074 * L.m, -0.034, 0.01); L.set = side; }
         }
         // ---- right: in, a rummage, one crisp between thumb and index, up to the mouth, back
@@ -573,13 +580,13 @@ export class FPHands {
             const v = clamp(u, 0, one), in_ = ease(v / 0.34) * (1 - ease((v - 0.62) / 0.22)), up = ease((v - 0.72) / 0.42), back = ease((v - 1.32) / 0.43);
             // above the opening -> down into it
             inBag(rp, 0.012 + rum * 0.008 + 0.012 * Math.sin(seed * 2.1), H + 0.05 - 0.115 * in_, 0.004 + rum * 0.005);
-            F._pinched(rq, pin.R, dirB(_a, [-0.36, -0.74, -0.57]), dirB(_e, [-0.3, 0.4, -0.86]));
+            F._pinched(rq, pin.R, dirB(_a, EAT.dig), dirB(_e, EAT.digN));
             // the mouth: just under the picture, the fingers come from below
             const m = up * (1 - back);
             F._view(_p, 0.004, -0.08 + 0.012 * Math.sin(m * Math.PI), -0.107);
             rp.lerp(_p, m);
             rp.y += Math.sin(m * Math.PI) * 0.018;
-            F._pinched(_q, pin.R, F._dir(_a, [-0.62, 0.42, 0.66], 1), F._dir(_e, [-0.25, 0.75, -0.6], 1));
+            F._pinched(_q, pin.R, F._dir(_a, EAT.lips, 1), F._dir(_e, EAT.lipsN, 1));
             rq.slerp(_q, m);
             R.P.copy(rp); R.Q.copy(rq); R.c.copy(pin.R.c); R.set = pin.R.set;
             if (!took && v > 0.6) { took = true; if (crisp) crisp.visible = true; onTake?.(n); }

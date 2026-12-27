@@ -36,6 +36,7 @@ class CameraRig {
     this.extraOffset = new THREE.Vector3(); // external offset in base space (body motion, bumps)
     this.fovBase = settings.get('fov') || 72;
     this.fovOffset = 0; // added by cinematics / zoom
+    this._good = new THREE.Vector3(); // the last sane place of the camera
     this._fovOff = 0; // what is shown of it
     this.roll = 0;
     // shake
@@ -213,6 +214,15 @@ class CameraRig {
       cam.fov = targetFov;
       cam.updateProjectionMatrix();
     }
+    // whatever goes wrong upstream, the view never flies off: a place outside the world is refused
+    const P = cam.position, q = cam.quaternion;
+    if (!(Math.abs(P.x) + Math.abs(P.y) + Math.abs(P.z) < 5e4) || !Number.isFinite(q.x + q.y + q.z + q.w)) {
+      P.copy(this._good);
+      if (!Number.isFinite(q.x + q.y + q.z + q.w)) q.identity();
+      this.extraOffset.set(0, 0, 0);
+      this.leanOffset.set(0, 0, 0);
+      this.playerPosition.copy(this._good);
+    } else this._good.copy(P);
     cam.updateMatrixWorld(true);
     this.lookDirection.set(0, 0, -1).applyQuaternion(cam.quaternion);
     this.worldYaw = Math.atan2(-this.lookDirection.x, -this.lookDirection.z);

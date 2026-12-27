@@ -203,14 +203,14 @@ if IN_BLENDER:
                 b.add('@plain', tube([(math.sin(a) * r * .95, h - .004, math.cos(a) * r * .95), (math.sin(a) * r * 1.08, y + .012, math.cos(a) * r * 1.08), (math.sin(a) * r * 1.1, y, math.cos(a) * r * 1.1)], [.0016, .0022, .0030], 4), col=col)
             b.add('@plain', tube([(0, h - .004, 0), (.0004, h + .005, .0005), (.0014, h + .008, .001)], .0008, 3), col=0x1a1410, ao=0)
 
-    def rice_bowl(b, p, r=.052, seed=2, col=0xe4ded0, grains=56):
+    def rice_bowl(b, p, r=.052, seed=2, col=0xe4ded0, grains=56, seg=17):
         """ข้าวสวย: a pressed, uneven heap in a small footed bowl; loose grains lie on it, two or three on the rim"""
         rg = np.random.default_rng(seed)
         prof = [(0, .004), (.40, .003), (.44, 0), (.50, .001), (.48, .010), (.62, .017), (.84, .034), (.96, .052), (1.02, .064), (1.0, .0665), (.965, .064), (.90, .050)]
         with b.at(p):
-            b.add('@ceramic', lath([(x * r, y) for x, y in prof], 17), col=col, m=.16)
+            b.add('@ceramic', lath([(x * r, y) for x, y in prof], seg), col=col, m=.16)
             # a faded blue line under the lip, as on every market bowl
-            b.add('@ceramic', lath([(r * 1.004, .0575), (r * 1.022, .0612)], 17), col=0x4a5a86, m=.16)
+            b.add('@ceramic', lath([(r * 1.004, .0575), (r * 1.022, .0612)], seg), col=0x4a5a86, m=.16)
             top = lambda x, z: .056 + .033 * np.clip(1 - (np.hypot(x + .004, z - .003) / (r * .99)) ** 2.3, 0, 1) + .0042 * noise(np.stack([x, x * 0, z], -1).reshape(-1, 3), 52, seed).reshape(np.shape(x)) + .0018 * noise(np.stack([x, x * 0, z], -1).reshape(-1, 3), 170, 4).reshape(np.shape(x))
             U, W = np.meshgrid(np.linspace(0, 2 * PI, 21), np.array([1.0, .93, .78, .55, .3, .0]))
             U, W = U.ravel(), W.ravel()
@@ -229,7 +229,7 @@ if IN_BLENDER:
                 if on_rim:
                     x, z = math.sin(a) * r * 1.0, math.cos(a) * r * 1.0
                 y = .0675 if on_rim else float(top(np.array([x]), np.array([z]))[0]) + .0005
-                s = np.array([.00105, .00100, .0031]) * rg.uniform(.85, 1.15)
+                s = np.array([.00118, .00112, .0034]) * rg.uniform(.85, 1.15)
                 slope = np.hypot(x, z) / r
                 R = rot(0, rg.random() * 2 * PI, 0) @ rot(rg.normal(0, .35), 0, 0)
                 tilt = look((0, 0, 0), (x * slope * 12, 1 - slope * .2, z * slope * 12) if not on_rim else (0, 1, 0)) if slope > .15 else np.eye(3)
@@ -548,7 +548,7 @@ if IN_BLENDER:
 
     out = {'phum|near': phum()['main'], 'yai|near': yai()['main'], 'phum|far': far('phum')['main'], 'yai|far': far('yai')['main']}
     b = B(3)  # pieces the game places itself: a bowl of rice on its own
-    rice_bowl(b, (0, 0, 0), .055, 2, grains=150)
+    rice_bowl(b, (0, 0, 0), .055, 2, grains=330, seg=30)
     out['rice|near'] = b.finish(near=.03, far=.2, rays=20)['main']
     pickle.dump(out, open(f'{WD}/shrines.pkl', 'wb'))
     sys.exit(0)
@@ -591,8 +591,13 @@ def lay(t, c=None, n=None, rough=.7, metal=0.):
     orm[q] = np.stack(np.broadcast_arrays(np.float32(1), np.asarray(rough, np.float32), np.asarray(metal, np.float32)) if np.ndim(rough) == 0 and np.ndim(metal) == 0 else [np.ones((s, s)), np.broadcast_to(rough, (s, s)), np.broadcast_to(metal, (s, s))], -1)
 
 
-# cooked rice, wet between the grains, at twice the scale of the porridge photo
-lay('rice', img('rice_col.png', 512, (0, 0, 640, 640)) * [1.0, .995, .985], img('rice_nor.png', 512, (0, 0, 640, 640)), .42)
+# cooked rice at its real size (a grain of 8 mm), the shade between the grains deepened
+full = lambda f: np.tile(img(f, 1024), (2, 2, 1))[:1280, :1280].reshape(1280, 1280, 3)
+half = lambda a: np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS), np.float32) / 255
+c = half(full('rice_col.png'))
+lit = blur(c.mean(-1), 1.5)
+gap = np.clip((lit - blur(lit, 14)) * 5 + .86, .5, 1.08)[..., None]
+lay('rice', (.80 + (c - c.mean((0, 1))) * 1.3) * gap * [1.0, .985, .955], np.clip(.5 + (half(full('rice_nor.png')) - [.5, .5, 1]) * [1.5, 1.5, 1] + [0, 0, .5], 0, 1), .5)
 lay('zebra', .10 + .80 * img('zebra_statue_col.png', 256) ** .9 * [1, .97, .90], None, .5)
 k = img('statue_kneel_col.png', 256)
 g = lum(k)

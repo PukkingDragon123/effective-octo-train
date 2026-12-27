@@ -202,7 +202,7 @@ export class Dialogue {
   enqueue(lines, opts = {}) {
     const t0 = g.engine.time;
     const run = async () => {
-      await until(() => !this.busy);
+      do await until(() => !this.busy); while (this.busy); // (another block may have started in the same frame)
       if (opts.fresh && g.engine.time - t0 > opts.fresh) return { completed: false, choices: {}, stoppedAt: 0 };
       return this.play(lines, opts);
     };

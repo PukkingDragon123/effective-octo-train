@@ -1395,6 +1395,7 @@ export class Forest {
   }
 
   _select(focus) {
+    if (!(Math.abs(focus.x) < 1e5 && Math.abs(focus.z) < 1e5)) return; // (a lost camera would make the loops below endless)
     const dd = this.world.drawDistance ?? 150;
     const scaleD = dd / 150;
     const dens = this.density / this.maxDensity;

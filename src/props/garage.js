@@ -222,9 +222,9 @@ export function oldManCorner(k, group, out, seed, rng, tx, tz) {
       useAsset(k, 'vintage_lighter', { p: [-0.07, 0.72, 0.25], r: 0.9 }, { w: { grime: 0.1 } }); // his old flip lighter (CC0 scan)
     });
   });
-  out.tableAnchor = anchor(group, 'table', tx, 0.73, tz);
-  out.ashtrayAnchor = anchor(group, 'ashtray', tx - 0.18, 0.745, tz + 0.07);
-  out.keysAnchor = anchor(group, 'keys', tx + 0.02, 0.73, tz + 0.05);
+  out.tableAnchor = anchor(group, 'table', tx, 0.721, tz);
+  out.ashtrayAnchor = anchor(group, 'ashtray', tx - 0.18, 0.738, tz + 0.07);
+  out.keysAnchor = anchor(group, 'keys', tx + 0.02, 0.721, tz + 0.05);
   out.colliders.push({ x: tx, z: tz, hx: 0.5, hz: 0.36, yaw: 0.12 });
   // the old man's chair (front-left of the table, facing the road/entrance) + a spare chair
   looseItem(out, group, seed + 41, [tx - 0.12, 0, tz + 0.62], Math.PI + 0.12, (lk) => plasticChair(lk, { color: PAL.chairRed, dust: 0.3 }));
