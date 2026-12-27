@@ -12,7 +12,7 @@ import { fogFade } from '../game/ride/fx.js';
 import { dropOff } from '../game/fork/Fork.js';
 import { clearObjective, setObjective } from '../game/systems/Objectives.js';
 import { newSaveData } from '../core/Save.js';
-import { CAST, PAPERS, RIDE } from './chapter.js';
+import { CAST, PAPERS, RIDE } from './chapter/index.js';
 
 export const SCENES = ['drive', 'wait', 'hail', 'curb', 'board', 'aboard', 'near', 'alight', 'gone', 'end'];
 const stage = (s) => SCENES.indexOf(s);

@@ -75,3 +75,23 @@ then both picks show at once and the driver turns.
 - **One lets go of the other** (one dead, one alive, both picks right): the dead one's door opens at the shrine and the other drives on with an
   empty seat and one coffee left.
 - **Neither would say it** (a pick left empty): nobody turns, the car goes straight on into the fog, still talking.
+
+## Step 2 (approved by the owner, 27 December: "build and polish co-op")
+
+Two owners. `src/coop/chapter/` = **story**; everything else in `src/coop/` = **core**. Neither edits the other's files; missing something → message the other.
+
+### What core gives the chapter (methods of the driver's session `host`; all resolve, never hang, end when a player leaves)
+| call | does |
+|---|---|
+| `host.say(block)` / `host.later(block)` | a block of `BLOCKS` for both (exists) |
+| `host.whisper(to, block)` | `to: 'driver' \| 'friend'`: only that player hears and sees it |
+| `host.tell(scene)` | a scene of the ride on both sides (exists); works for whatever `host.ride` is |
+| `host.nextRide(i)` | sets `RIDES[i]` and the paper `PAPERS[i]` on both sides, a new customer |
+| `host.both({ id, driver: { th, action }, friend: { th, action }, hold: secs, time: secs })` → `{ ok, driver, friend }` | each holds his own key at the same time; each sees his own key, his own ring and the other's ring |
+| `host.pick({ id, th, options: [{ key, th }], secs })` → `{ driver, friend }` | both choose at once, unseen; null = nothing chosen; afterwards both see both picks |
+| `host.ev(name, v = 0, to = 'both')` | runs `EVENTS[name](session, v)` on the named side(s). `EVENTS` is story's table (`chapter/events.js`); only its names and whole numbers 0..99 go over the link |
+| `session.guest` (bool), `session.partner` (the other's body: `humanoid`, `at`), `session.pax`, `session.onFrame`, `session.after` | on both sides, for events |
+| friend's work the chapter can ask about: `host.friend.{ torch, torchAim, wiping, praying, wakeShake, coffee }`, `host.driver.{ energy, eyes }` | live values |
+
+### What the chapter gives core
+`chapter/index.js`: `CAST, PAPERS[], RIDES[], BLOCKS, LINES`; `chapter/director.js`: `runChapter(host)`, `watchPapers(host, dt)`; `chapter/events.js`: `EVENTS`.

@@ -1,6 +1,6 @@
 // บท "กะคู่": the people, the two halves of Ah Kong's paper and the lines of ride 1.
 // Every line has a number (LINES): the driver's game sends numbers, the friend's game says its own copy.
-import { P, Y, S, O, SIL, C } from '../game/data/lines.js';
+import { P, Y, S, O, SIL, C } from '../../game/data/lines.js';
 
 const N = (th, x) => S('nat', th, '', x); // นัท speaks
 const T = (th, x) => Y(th, '', x); // ต้น speaks

@@ -11,7 +11,7 @@ import { PlayerBody } from '../characters/index.js';
 import { CHARACTERS } from '../game/data/characters.js';
 import { mainS, placeTaxi } from '../game/ride/fx.js';
 import { BUILD } from './protocol.js';
-import { CAST, LINES } from './chapter.js';
+import { CAST, LINES } from './chapter/index.js';
 import { makePuppet, sitBeside, Torch } from './cab.js';
 import { Session, SCENES, cabPoint, toCab } from './session.js';
 
