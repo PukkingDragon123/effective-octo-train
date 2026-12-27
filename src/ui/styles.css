@@ -453,12 +453,10 @@
 .dlb-chapter::before { content: ''; position: absolute; inset: 0; background: radial-gradient(58% 46% at 50% 48%, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.3) 55%, rgba(0, 0, 0, 0) 100%); }
 .dlb-chapter__in { position: relative; text-align: center; transform: translateY(-3vh); text-shadow: var(--edge); }
 .dlb-chapter__word { font-weight: 500; font-size: clamp(16px, 1.3vw, 22px); color: var(--t2); opacity: 0; transition: opacity 0.9s 0.2s var(--ease); }
-.dlb-chapter__time { font-family: var(--f-title); font-weight: 400; font-size: clamp(96px, 12vw, 216px); line-height: 1; letter-spacing: 0.03em; color: var(--bone-hi); font-variant-numeric: tabular-nums; opacity: 0; transform: scale(1.02); transition: opacity 1.2s var(--ease), transform 3s var(--ease); }
-.dlb-chapter__time .c { display: inline-block; margin: 0 0.02em; color: var(--red-hi); transform: translateY(-0.04em); }
 .dlb-chapter__hair { margin: clamp(14px, 2.6vh, 26px) auto; width: 140px; height: 1px; background: var(--metal-c); transform: scaleX(0); transition: transform 1.1s 0.4s var(--ease); }
-.dlb-chapter__th { font-family: var(--f-title); font-weight: 400; font-size: clamp(26px, 2.4vw, 44px); line-height: 1.35; color: var(--bone-hi); opacity: 0; transform: translateY(4px); transition: opacity 1s 0.7s var(--ease), transform 1.2s 0.7s var(--ease); }
+.dlb-chapter__th { font-family: var(--f-title); font-weight: 400; font-size: clamp(56px, 6.4vw, 118px); line-height: 1.4; color: var(--bone-hi); opacity: 0; transform: translateY(4px); transition: opacity 1s 0.7s var(--ease), transform 1.2s 0.7s var(--ease); }
 .dlb-chapter__en { margin-top: 0.8em; font-size: 12px; color: var(--t2); opacity: 0; transition: opacity 1s 1s var(--ease); }
-.dlb-chapter.is-in .dlb-chapter__word, .dlb-chapter.is-in .dlb-chapter__time, .dlb-chapter.is-in .dlb-chapter__th, .dlb-chapter.is-in .dlb-chapter__en { opacity: 1; transform: none; }
+.dlb-chapter.is-in .dlb-chapter__word, .dlb-chapter.is-in .dlb-chapter__th, .dlb-chapter.is-in .dlb-chapter__en { opacity: 1; transform: none; }
 .dlb-chapter.is-in .dlb-chapter__hair { transform: scaleX(1); }
 
 /* ---------------------------------------------------------------- choice -- */

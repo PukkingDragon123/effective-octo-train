@@ -1,5 +1,5 @@
-// Hour card: large thin numerals + Thai/English chapter title, ~4.5 s.
-import { h, sleep, enter, leave, parseClock, thaiHourWords, clockString, letters } from './dom.js';
+// Chapter card: the hour in a Thai word, small, over the chapter's name, large (owner: no clock on screen), ~4.5 s.
+import { h, sleep, enter, leave, parseClock, thaiHourWords, letters } from './dom.js';
 import { screen } from './common.js';
 
 export class Chapter {
@@ -18,15 +18,12 @@ export class Chapter {
       leave(old, 900, { remove: true });
     }
     const hour = typeof c.time === 'number' ? c.time : parseClock(c.time);
-    const time = typeof c.time === 'number' ? clockString(c.time) : String(c.time || '');
-    const [hh, mm] = time.split(':');
     const word = c.word ?? (hour != null ? thaiHourWords(hour) : '');
     const el = screen('dlb-chapter',
       h('div', { class: 'dlb-chapter__in' },
         word ? h('div', { class: 'dlb-chapter__word', attrs: { lang: 'th' } }, word) : null,
-        h('div', { class: 'dlb-chapter__time', attrs: { 'aria-label': time } }, hh ?? time, mm != null ? h('span', { class: 'c' }, ':') : null, mm ?? ''),
-        h('div', { class: 'dlb-chapter__hair' }),
         c.th ? h('div', { class: 'dlb-chapter__th', attrs: { lang: 'th' } }, letters(c.th, 'dlb-letters')) : null,
+        h('div', { class: 'dlb-chapter__hair' }),
         c.en ? h('div', { class: 'dlb-chapter__en' }, c.en) : null));
     this.ui.layer.appendChild(el);
     this.el = el;

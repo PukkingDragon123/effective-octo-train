@@ -59,13 +59,15 @@ export const run = (E) => runMonster(E, 'krasue', (M) => {
       // her face at the glass, the insides dragging over the bonnet: hold the amulet up to her
       free = true;
       const c = k();
+      // (the way still to go is kept in the car's own space: chasing a point on a moving car she trailed a metre behind it, inside the driver's head)
+      const go = new THREE.Vector3(), q = new THREE.Quaternion();
+      t.root.getWorldQuaternion(q);
+      M.head(go).sub(S.fromTaxi(0.32, 1.25, -1.35)).applyQuaternion(q.clone().invert());
       const keep = E.frame((dt) => {
-        const w = S.fromTaxi(0.32, 1.25, -1.35);
-        if (c.headOffset) c.root.position.lerp(w.sub(c.headOffset), Math.min(1, dt * 9));
-        else {
-          const p = M.head().lerp(w, Math.min(1, dt * 9));
-          M.place(p, S.taxiPos().sub(p).setY(0).normalize());
-        }
+        go.multiplyScalar(Math.exp(-dt * 7));
+        const p = S.fromTaxi(0.32, 1.25, -1.35).add(go.clone().applyQuaternion(t.root.getWorldQuaternion(q)));
+        if (c.headOffset) c.root.position.copy(p.sub(c.headOffset));
+        else M.place(p, S.taxiPos().sub(p).setY(0).normalize());
       });
       S.sfx('sting_reveal', { volume: 1 });
       S.sfx('wet_squelch', { position: S.fromTaxi(0.2, 1, -1.4), volume: 1 });
