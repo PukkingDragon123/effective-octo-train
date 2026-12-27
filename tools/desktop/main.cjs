@@ -46,6 +46,12 @@ protocol.registerSchemesAsPrivileged([
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('ignore-gpu-blocklist'); // WebGL2 on older but capable GPUs
 app.commandLine.appendSwitch('force_high_performance_gpu'); // dual-GPU laptops
+// Steam's overlay (Shift+Tab) can only draw over Electron with these two. They cost some speed, so they are asked for
+// by the launch option on Steam: --steam-overlay
+if (process.argv.includes('--steam-overlay')) {
+  app.commandLine.appendSwitch('in-process-gpu');
+  app.commandLine.appendSwitch('disable-direct-composition');
+}
 
 /** app://game/<path> -> file in GAME_DIR, with MIME type and byte ranges (media seeking). */
 async function serve(request) {
