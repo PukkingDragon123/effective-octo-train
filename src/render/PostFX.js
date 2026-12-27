@@ -386,7 +386,7 @@ class PostFX {
     const move = had ? _iPos.distanceTo(this._prevPos) : 0;
     const ang = had ? this._prevQuat.angleTo(_iQuat) : 0;
     const cine = (rig?.cineBlend ?? 0) > 0.001;
-    const cut = move > 1 || ang > Math.PI / 6;
+    const cut = move > Math.max(1, 45 * dt) || ang > Math.PI / 6; // (at 25 fps and 100 km/h a frame is more than a metre)
     if (!this._mb || !had || cut || cine || !this.sceneRT.depthTexture || !(dt > 0) || !this.clock.valid) {
       if (cut || cine || !(dt > 0)) {
         this._mbSmooth = 0;

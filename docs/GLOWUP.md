@@ -91,8 +91,16 @@ banknotes from customers and cursed banknotes; rice and other goods better; "I b
 | gameplay | `src/game/` (rest), streaming |
 | foliage | `src/world/` |
 
-Running now, four people at most (owner: save tokens): cabin (inside of the taxi, more texture on the whole car) = `aee90f59297eb2558`.
-**Message nobody else:** a message restarts a stopped agent. All others are done. If you need something of theirs, use what is in the repo now.
+Running now, four people at most (owner: save tokens): rider (first-person arms, grips, chips, motorbike) = `a33a9a85cfc2f194c`; story (energy, tutorial, dialogue, rest) = `a97ff14e099802b24`; offerings (shrines, food, cloth, garlands, fork shrine) = `a020580473e2a3431`. Loading screen: done.
+**Message nobody else:** a message restarts a stopped agent. If you need something of a finished one, use what is in the repo now.
+
+### 6b. Start-up and frames, how it works now (don't undo)
+- Loading screen = plain HTML/CSS in `index.html` + `src/ui/Loading.js` (ink pictures in `public/assets/ui/ink/`), no WebGL scene. Behind it: `warmPrograms` → `warmDraws` (`src/render/programs.js`: taxi, bike, you, Ah Kong drawn once, plain pictures sent) → menu state → a few frames → painting ends.
+- New game: `settle()` in MenuState finishes the world behind the painting with the frame loop **stopped**.
+- Scene matrices are computed once per frame in `Engine.render`; mirrors and glass reuse them. Pooled lights stay on in mirror passes (changing them recompiles every shader).
+- `rawDt` is capped at 0.05 s. Springs must be solved exactly or sub-stepped: a stepped spring once threw the camera out of the world at low fps and hung the tab.
+- All field-of-view changes go through `cameraRig.fovOffset` (speed-limited). Motion blur: 1/52 s shutter, only intended movement, cabin stays sharp.
+- Runtime-built props that share names with GLB parts are named `spirit_*` / `stool*`; `releaseBuildingParts()` must keep them.
 
 ## 7. Queue (one at a time, when one of the four places is free)
 1. **monsters round 2**: tiger hands and body fur, giant hand anatomy, buffalo skull eyes; phiTaiHong's wounds are still painted
