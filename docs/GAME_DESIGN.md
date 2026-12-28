@@ -15,8 +15,10 @@ and by sunrise it is peaceful and emotional.
 
 * **The game is 100 % Thai** (`settings.language = 'th'` by default) with **almost zero
   text**. Information comes through the world, voices, sound and the rules paper.
+  The paper starts with three rules and grows all night: one more after every fare (at the garage Ah Kong teaches
+  it, on the road the paper writes it by itself), one for each monster met, two for every new night.
   English exists only as an optional helper (`language = 'both'`).
-* **Typography (owner, latest): Thai WITH heads, never loopless.** Trirong for titles and cards, Niramit for text, signs and gauges, Charm for handwriting (`src/ui/fonts.js`). Grand, polished, never "AI-looking".
+* **Typography (owner, latest): the hand-drawn title letter (Srisakdi, WITH heads) is the game's font everywhere; Niramit only on signs, gauges, key caps and plates** (`src/ui/fonts.js`). Grand, polished, never "AI-looking".
 * **Dialogue is interactive:** Ton replies through short Thai choices (with timeouts, and
   silence is a valid answer). Replies change what passengers say, reveal clues, can break
   rules (r7, r16), and decide the endings.
