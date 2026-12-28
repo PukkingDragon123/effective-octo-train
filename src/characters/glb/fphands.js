@@ -10,6 +10,7 @@
 // which way the hand lies on the thing, and where the elbow hangs. All vectors below are in the view's axes
 // (x right, y up, z toward the eye) for the RIGHT hand; the left hand mirrors x.
 import * as THREE from 'three';
+import { JointWeight } from './joints.js';
 import { engine } from '../../core/Engine.js';
 import { clamp, damp, smoothstep } from '../../core/math.js';
 import { solveTwoBone } from './rig.js';
@@ -245,6 +246,11 @@ export class FPHands {
       if (S.set) { this._arm(S, ease(S.w), dt); this._fingers(S, ease(S.w)); posed = true; }
       if (posed) h.rig.update(h.chains[k].ic);
     }
+    // his own arms have weight too: whatever was asked, no joint of them jumps (joints.js)
+    const J = (this.joints ||= new JointWeight(['clavicle_', 'upperarm_', 'lowerarm_', 'hand_'].flatMap((n) => [n + 'l', n + 'r']).map((n) => h.rig.bones[h.t.index[n]]), { max: 15, accel: 240 }));
+    if (this.vehWas !== p.vehicle) { this.vehWas = p.vehicle; J.reset(); }
+    J.apply(dt);
+    h.rig.update(h.t.index.clavicle_l); h.rig.update(h.t.index.clavicle_r);
   }
 
   /** too far for the arm alone: the shoulder goes with it (from where the hand had to be a frame ago, in the seat's space) */
@@ -387,6 +393,17 @@ export class FPHands {
       this._hand(S.Q, S.m, _a, _p);
       S.c.set(SHEET_AT[0] * this.size * S.m, -SHEET_AT[1], 0);
       S.set = this.sheet(S.s);
+    }
+    // still down by the pocket, out of sight: the hand lies the way the forearm comes and only turns to the page as it rises
+    _w.copy(S.P).sub(this.view.p).applyQuaternion(_q2.copy(this.view.q).invert());
+    const seen = smoothstep(-1.55, -0.75, _w.y / Math.max(0.08, -_w.z));
+    if (seen < 1) {
+      this.h.rig.worldPos(this.h.chains[S.s].ia, _s);
+      _a.copy(S.P).sub(_s).normalize();
+      this.p.base.getWorldQuaternion(_q);
+      _p.set(-0.95 * S.x, 0.1, -0.3).applyQuaternion(_q);
+      this._hand(_Q, S.m, _a, _p);
+      S.Q.copy(_Q.slerp(S.Q, seen));
     }
   }
 

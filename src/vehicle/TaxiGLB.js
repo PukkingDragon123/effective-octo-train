@@ -601,6 +601,9 @@ export function buildTaxiFromGLB(gltf, anchorDefaults) {
     pivot.add(spin);
     pivot.updateMatrixWorld(true);
     spin.attach(sw);
+    // thirty years of palms: the rim has gone paler than the dash, so it reads in the dark
+    let rim = null;
+    sw.traverse((o) => { if (o.isMesh && o.material?.userData?.again) o.material = rim ||= o.material.userData.again({ color: new THREE.Color(3.1, 2.85, 2.5), name: 'glb_wheel' }); });
     parts.steering = { pivot, spin };
     derived.steeringWheel = c.clone();
     derived.hornPad = c.clone();

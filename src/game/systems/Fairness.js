@@ -171,6 +171,17 @@ export async function graceWarn(type) {
 }
 void THREE;
 
+const T = (th, en) => [{ who: 'player', th, en, tone: 'thought' }];
+const SELF_WRITTEN = [
+  T('กระดาษกฎในกระเป๋า… มันขยับเอง', 'The paper in my pocket... it moved.'),
+  T('มีกฎเพิ่มมาอีกข้อ… หมึกยังไม่แห้งเลย', 'There is one more rule... the ink is still wet.'),
+  T('อากงไม่ได้อยู่ตรงนี้ แล้วใครเขียน', 'Ah Kong is not here. So who wrote this?'),
+  T('ลายมือเริ่มไม่เหมือนอากงแล้ว…', 'It no longer looks like Ah Kong’s hand...'),
+  T('อีกข้อแล้ว… มันรู้ว่าเราจะเจออะไรต่อ', 'Another one... it knows what comes next.'),
+  T('นี่มัน… ลายมือเราเองนี่', 'This is... my own handwriting.'),
+  T('ยิ่งดึก กฎก็ยิ่งเยอะ', 'The later it gets, the more rules there are.'),
+  T('ได้ยินเสียงปากกาขีดกระดาษ… อยู่ในอกเสื้อเรา', 'I can hear a pen scratching... inside my shirt.'),
+];
 // ---- rules taught one by one ----------------------------------------------------------------------
 // Ah Kong says each new rule aloud with a short reason (data/ruleLessons.js); the line appears on the
 // paper; the objective reads "จำกฎข้อใหม่" until the paper is opened; then a calm stretch (no scares)
@@ -183,7 +194,8 @@ export async function teachRule(id, opts = {}) {
     const { RULE_LESSONS } = await import('../data/ruleLessons.js');
     const { setObjective, objectiveDone } = await import('./Objectives.js');
     // in the cab he speaks through the old taxi CB; at the garage, in person
-    const lines = (RULE_LESSONS[id] || []).map((l) => (opts.radio ? { ...l, who: 'kongRadio' } : l));
+    // out on the road nobody says it: the paper writes it by itself (opts.self)
+    const lines = opts.self ? SELF_WRITTEN[(rulesGiven().length - START) % SELF_WRITTEN.length] : (RULE_LESSONS[id] || []).map((l) => (opts.radio ? { ...l, who: 'kongRadio' } : l));
     if (opts.radio && g.dialogue && !g.dialogue._kongRadio) {
       g.dialogue._kongRadio = true;
       const c = g.data?.characters?.CHARACTERS?.ahKong || {};
@@ -199,7 +211,8 @@ export async function teachRule(id, opts = {}) {
     if (opts.noWait) return true; // (the tutorial's first step is reading the paper anyway)
     setObjective('newRule');
     try {
-      g.ui?.hint?.({ th: 'เปิดกระดาษกฎ', en: 'Open the rules paper', keys: ['paper'], duration: 5, tutorial: true, force: true });
+      const n = rulesGiven().length;
+      g.ui?.hint?.({ th: `เปิดกระดาษ อ่านกฎข้อที่ ${n}`, en: `Read rule ${n} on the paper`, keys: ['paper'], duration: 5, tutorial: true, force: true });
     } catch (e) {
       /* cosmetic */
     }
@@ -207,7 +220,7 @@ export async function teachRule(id, opts = {}) {
     await new Promise((res) => {
       const t0 = performance.now();
       const off = g.engine.onUpdate(() => {
-        if (g.actions?.paper?.up || performance.now() - t0 > 90000) {
+        if (g.actions?.paper?.up || performance.now() - t0 > (opts.self ? 30000 : 90000)) {
           off();
           res();
         }
@@ -226,4 +239,5 @@ export async function teachRule(id, opts = {}) {
 /** The next rule not given yet (in teaching order). */
 export const nextRule = () => RULE_ORDER.find((id) => !isRuleGiven(id)) || null;
 
-// (new rules are taught only at the garage, by Ah Kong in person: ShiftState._interlude)
+// One rule more after every fare (ShiftState): at the garage Ah Kong teaches it in person, out on the road the
+// paper writes it by itself. The monsters he meets add theirs, and every new night adds two (GarageState).

@@ -8,6 +8,7 @@
 //   two-bone IK (hands with grip/finger poses, feet) -> ghost layer (post) -> eyes -> face uniforms
 //   (jaw/smile/brows/blink) -> hair springs -> held props -> outputs.
 import * as THREE from 'three';
+import { JointWeight } from './joints.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { engine } from '../../core/Engine.js';
 import { settings } from '../../core/Settings.js';
@@ -194,16 +195,16 @@ export class HumanoidGLB {
     this._setupCulling();
     this.held = {};
     this._initRuntime();
-    // ghost look parameters that live in the ghost layer (uncanny, blink desync, stutter...)
+    // ghost look parameters that live in the ghost layer (uncanny, blink desync...)
     if (gh) {
       const g0 = {};
-      for (const k of ['uncanny', 'blinkDesync', 'snapTilts', 'stutter', 'breathStop', 'hairOverFace', 'veilGap', 'pupils']) if (gh[k] !== undefined) g0[k] = gh[k];
+      for (const k of ['uncanny', 'blinkDesync', 'snapTilts', 'breathStop', 'hairOverFace', 'veilGap', 'pupils']) if (gh[k] !== undefined) g0[k] = gh[k];
       if (gh.uncanny === undefined) g0.uncanny = clamp((gh.pale || 0) - 0.3, 0, 1) * 0.45;
       if (gh.blinkDesync === undefined && (gh.pale || 0) > 0.5) g0.blinkDesync = 0.6;
-      if (gh.type === 'emaciated') Object.assign(g0, { stutter: gh.stutter ?? 0.35, snapTilts: gh.snapTilts ?? 0.6, stretch: 0.25 });
+      if (gh.type === 'emaciated') Object.assign(g0, { snapTilts: gh.snapTilts ?? 0.6, stretch: 0.25 });
       if (gh.type === 'hunched') Object.assign(g0, { snapTilts: gh.snapTilts ?? 0.4 });
       if (gh.type === 'child') Object.assign(g0, { stare: 1, snapTilts: gh.snapTilts ?? 0.5 });
-      if (gh.type === 'drowned') Object.assign(g0, { breathStop: 1, hairOverFace: gh.hairOverFace ?? 0.8, stutter: gh.stutter ?? 0.15 });
+      if (gh.type === 'drowned') Object.assign(g0, { breathStop: 1, hairOverFace: gh.hairOverFace ?? 0.8 });
       if (gh.type === 'hairOverFace') Object.assign(g0, { hairOverFace: gh.hairOverFace ?? 1, breathStop: 1 });
       if (gh.type === 'crushed') Object.assign(g0, { limbBreak: 0.6, jitter: 0.3, headRoll: 0.4 });
       const crush = gh.crush ?? (gh.type === 'crushed' ? 1 : 0);
@@ -737,7 +738,7 @@ export class HumanoidGLB {
     this._setLod(sd > lodD ? 'lo' : 'hi');
     this._accDt += dt;
     this._frame++;
-    let every = dist < 18 ? 1 : dist < 35 ? 2 : dist < 70 ? 3 : 6;
+    let every = dist < 34 ? 1 : dist < 70 ? 2 : 4; // (a figure in the headlights at 30 m must not move in steps)
     // nobody saw it last frame (hidden, culled by every camera incl. the mirrors): pose at ~8 Hz,
     // walking / timers keep their full accumulated time; it snaps back to full rate when it shows
     const shown = this._shownInTree();
@@ -793,11 +794,23 @@ export class HumanoidGLB {
     this._updateMouth(dt);
     this._heldProps(dt);
     this._applyFingers(dt);
-    if (this.ghostLayer.v.stutter > 0.01) this._stutter(dt);
+    if (!this.isPlayerBody) this._weight(dt);
     this.inner.updateMatrixWorld(true);
     this.soft.update(dt);
     this._outputs();
     if (this.noThrottle) (this._rootWas ||= new THREE.Matrix4()).copy(this.root.matrixWorld);
+  }
+
+  /** no joint teleports (joints.js); somebody who just appeared, or was put somewhere else, starts in his new pose */
+  _weight(dt) {
+    const I = this.t.index, J = (this._joints ||= new JointWeight(['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((s) => ['clavicle_', 'upperarm_', 'lowerarm_', 'hand_', 'thigh_', 'calf_', 'foot_'].map((n) => n + s))].map((n) => this.rig.bones[I[n]])));
+    this.root.getWorldPosition(_v);
+    if (this._shownFor === undefined) this._shownFor = 0;
+    const far = this._wasAt ? _v.distanceTo(this._wasAt) > 1.2 + 45 * dt : true;
+    this._shownFor = this._shownInTree() && !far ? this._shownFor + dt : 0;
+    (this._wasAt ||= new THREE.Vector3()).copy(_v);
+    if (this._shownFor < 0.08) J.reset();
+    J.apply(dt);
   }
 
   /** Ease every finger joint toward this frame's accumulated curl target (≈ 80 ms), then apply it. */
@@ -828,21 +841,6 @@ export class HumanoidGLB {
       G.live = false;
       if (G.w > 0.001) for (const e of G.set) this.rig.bones[e.i].quaternion.slerp(e.q, G.w);
      }
-    }
-  }
-
-  /** stutter-frame motion: hold the whole pose for a few frames, then jump to the live one */
-  _stutter(dt) {
-    const S = this._stut || (this._stut = { hold: 0, has: false, q: null, p: null });
-    const bones = this.rig.bones, n = bones.length;
-    if (!S.q) { S.q = new Float32Array(n * 4); S.p = new Float32Array(n * 3); }
-    S.hold -= dt;
-    if (S.hold <= 0 || !S.has) {
-      for (let i = 0; i < n; i++) { bones[i].quaternion.toArray(S.q, i * 4); bones[i].position.toArray(S.p, i * 3); }
-      S.has = true;
-      S.hold = (0.05 + Math.random() * 0.3) * this.ghostLayer.v.stutter;
-    } else {
-      for (let i = 0; i < n; i++) { bones[i].quaternion.fromArray(S.q, i * 4); bones[i].position.fromArray(S.p, i * 3); }
     }
   }
 

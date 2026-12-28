@@ -8,8 +8,7 @@
 //   uncanny 0..1      proportions a few percent wrong: eyes further apart and larger, mouth wider,
 //                     longer neck (a morph), longer fingers (bone lengths)
 //   blinkDesync 0..1  the eyes blink out of sync, sometimes only one eye
-//   snapTilts 0..1    micro head tilts that hold, then snap to a new angle with no transition
-//   stutter 0..1      stutter-frame motion: the whole body holds a pose, then jumps to the current one
+//   snapTilts 0..1    small head tilts that hold, then drop to a new angle
 //   breathStop 0..1   breathing stops
 //   veins 0..1        visible veins under grey translucent skin (adds to the look's)
 //   pupils -1..1      pinprick (-1) .. fully dilated (1) pupils (overrides the look's)
@@ -34,7 +33,7 @@ import { engine } from '../../core/Engine.js';
 
 export const MOTION_KEYS = ['holdTilt', 'neckRoam', 'jerks', 'glide', 'stride', 'backwards', 'hyperExt', 'fingerCrawl', 'gasp', 'twitch', 'gape'];
 const KEYS = ['neckTwist', 'headRoll', 'headPitch', 'backbend', 'armTwist', 'jitter', 'levitate', 'mouthStretch', 'limbBreak', 'crawl', 'stretch', 'stare', 'unlimited', 'noBlink', 'still',
-  'uncanny', 'blinkDesync', 'snapTilts', 'stutter', 'breathStop', 'veins', 'pupils', 'hairOverFace', 'veilGap', ...MOTION_KEYS];
+  'uncanny', 'blinkDesync', 'snapTilts', 'breathStop', 'veins', 'pupils', 'hairOverFace', 'veilGap', ...MOTION_KEYS];
 
 /**
  * Ghost behaviour presets for HumanoidGLB.setGhostMotion(name, opts). `set` are ghost-layer targets (scaled
@@ -44,22 +43,28 @@ const KEYS = ['neckTwist', 'headRoll', 'headPitch', 'backbend', 'armTwist', 'jit
 export const GHOST_MOTIONS = {
   none: { set: {} },
   // the default for calm ghosts: barely-there versions of everything below
-  calm: { set: { stutter: 0.1, snapTilts: 0.3, holdTilt: 0.3, jerks: 0.12, gasp: 0.35, twitch: 0.4, hyperExt: 0.3, fingerCrawl: 0.15, neckRoam: 0.12 } },
-  stopMotion: { set: { stutter: 1, jerks: 0.5, holdTilt: 0.45, snapTilts: 0.6, still: 0.7, breathStop: 1 } },
+  calm: { set: { snapTilts: 0.3, holdTilt: 0.3, jerks: 0.12, gasp: 0.35, twitch: 0.4, hyperExt: 0.3, fingerCrawl: 0.15, neckRoam: 0.12 } },
+  stopMotion: { set: { jerks: 0.5, holdTilt: 0.45, snapTilts: 0.6, still: 0.7, breathStop: 1 } },
   tiltHold: { set: { holdTilt: 1, neckRoam: 1, unlimited: 1, stare: 1, still: 0.8, noBlink: 1 } },
   glide: { set: { glide: 1, jerks: 1, still: 0.9, levitate: 0.05, breathStop: 1, stare: 0.8, noBlink: 1 } },
   wrongLimbs: { set: { hyperExt: 1, fingerCrawl: 1, uncanny: 0.8, jitter: 0.12, snapTilts: 0.4 } },
   longStride: { set: { stride: 1, stare: 1, still: 0.6, holdTilt: 0.35, breathStop: 1 } },
-  backwards: { set: { backwards: 1, neckTwist: Math.PI, unlimited: 1, stare: 1, still: 0.6, stutter: 0.25 } },
+  backwards: { set: { backwards: 1, neckTwist: Math.PI, unlimited: 1, stare: 1, still: 0.6 } },
   breathless: { set: { gasp: 1, still: 1, stare: 0.7, noBlink: 1 } },
-  crawl: { set: { backwards: 1, hyperExt: 0.6, jerks: 0.5, stare: 1, unlimited: 1, noBlink: 1, fingerCrawl: 0.5, stutter: 0.3 }, action: 'wrongCrawl' },
-  headRaise: { set: { headPitch: 0, veilGap: 0, hairOverFace: 1, still: 1, breathStop: 1, stutter: 0.45, noBlink: 1 }, timeline: 'headRaise' },
+  crawl: { set: { backwards: 1, hyperExt: 0.6, jerks: 0.5, stare: 1, unlimited: 1, noBlink: 1, fingerCrawl: 0.5 }, action: 'wrongCrawl' },
+  headRaise: { set: { headPitch: 0, veilGap: 0, hairOverFace: 1, still: 1, breathStop: 1, noBlink: 1 }, timeline: 'headRaise' },
   watcher: { set: { twitch: 1, stare: 1, still: 0.9, noBlink: 1, holdTilt: 0.5, gasp: 0.5 } },
-  gape: { set: { gape: 1, headPitch: -0.22, jitter: 0.3, stutter: 0.4, stare: 1 } },
-  nightmare: { set: { stutter: 0.7, holdTilt: 0.7, neckRoam: 0.6, unlimited: 1, jerks: 0.7, hyperExt: 0.8, fingerCrawl: 0.8, twitch: 1, stride: 0.6, gasp: 0.8, stare: 1, uncanny: 1 } },
+  gape: { set: { gape: 1, headPitch: -0.22, jitter: 0.3, stare: 1 } },
+  nightmare: { set: { holdTilt: 0.7, neckRoam: 0.6, unlimited: 1, jerks: 0.7, hyperExt: 0.8, fingerCrawl: 0.8, twitch: 1, stride: 0.6, gasp: 0.8, stare: 1, uncanny: 1 } },
 };
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+
+/** damped springs, a few small steps so a slow frame cannot blow them up */
+function spring(x, vel, to, k, c, dt) {
+  const n = Math.min(8, Math.max(1, Math.ceil(dt / 0.009))), h = Math.min(dt, 0.07) / n;
+  for (let s = 0; s < n; s++) for (let i = 0; i < x.length; i++) { vel[i] += ((to[i] - x[i]) * k - vel[i] * c) * h; x[i] += vel[i] * h; }
+}
 
 export class GhostLayer {
   constructor(h, isDouble = false) {
@@ -70,15 +75,19 @@ export class GhostLayer {
     this.spd = {};
     for (const k of KEYS) { this.v[k] = 0; this.tgt[k] = 0; this.spd[k] = 3; }
     this.lookTwist = 0;
+    this.twWas = 0;
     this.speedMul = 1;
     // jitter state
     this.jt = 0;
     this.jCur = new Float32Array(8);
     this.jTgt = new Float32Array(8);
+    this.jVel = new Float32Array(8);
+    this.seen = 0; // seconds he has been in the scene: a change of pose is never a jump once he can be seen
     // snapping micro tilts
     this.tiltT = 0;
     this.tilt = new Float32Array(2);
     this.tiltS = new Float32Array(2);
+    this.tiltV = new Float32Array(2);
     this.set = new Set();
     // motion layer state
     this.mo = { name: 'none', t: 0, timeline: null, roam: 0, roamT: 3 + Math.random() * 6, roamPh: 0, roamTgt: 0, jerkT: 2 + Math.random() * 5, lurch: 0,
@@ -122,7 +131,7 @@ export class GhostLayer {
       } else if (mo.roamPh === 2 && mo.roamT <= 0) {
         mo.roamPh = 3;
       } else if (mo.roamPh === 3) {
-        mo.roam = damp(mo.roam, 0, 30, dt); // snap back
+        mo.roam = damp(mo.roam, 0, 5.5, dt); // and back, faster than it went
         if (Math.abs(mo.roam) < 0.01) { mo.roam = 0; mo.roamPh = 0; mo.roamT = (4 + Math.random() * 9) / (0.3 + v.neckRoam); }
       }
     }
@@ -133,18 +142,18 @@ export class GhostLayer {
       if (mo.jerkT <= 0) {
         mo.jerkT = (1.5 + Math.random() * 6) / (0.3 + v.jerks);
         const a = 0.5 + 0.6 * v.jerks;
-        for (let i = 0; i < 8; i++) this.jTgt[i] = this.jCur[i] = (Math.random() * 2 - 1) * a;
+        for (let i = 0; i < 8; i++) this.jTgt[i] = (Math.random() * 2 - 1) * a;
         this.jt = 0.12 + Math.random() * 0.25;
-        this.jerkHold = 0.35;
+        this.jerkHold = 0.45;
         mo.lurch = 0.18 + Math.random() * 0.2;
       }
     }
     if (this.jerkHold > 0) this.jerkHold -= dt;
     // walking: smooth glide broken by lurches (a burst forward, then a dead stop)
     let sm = 1;
-    if (mo.lurch > 0) { mo.lurch -= dt; sm = mo.lurch > 0.12 ? 3.2 : 0.05; }
+    if (mo.lurch > 0) { mo.lurch -= dt; sm = mo.lurch > 0.12 ? 2.4 : 0.15; }
     if (v.stride > 0.01) sm *= 1 + 0.25 * v.stride;
-    this.speedMul = sm;
+    this.speedMul = damp(this.speedMul, sm, 9, dt); // (a body has weight: it surges, it never teleports)
     // ---- breathless, then all at once
     this.gaspK = 0;
     if (v.gasp > 0.01) {
@@ -165,28 +174,28 @@ export class GhostLayer {
       const w = this._watched();
       if ((w && !mo.looked) || (w && Math.random() < dt * 0.15 * v.twitch)) {
         const a = 0.6 + 0.9 * v.twitch;
-        for (let i = 0; i < 8; i++) this.jTgt[i] = this.jCur[i] = (Math.random() * 2 - 1) * a;
+        for (let i = 0; i < 8; i++) this.jTgt[i] = (Math.random() * 2 - 1) * a;
         this.jt = 0.15 + Math.random() * 0.2;
-        this.jerkHold = 0.3;
+        this.jerkHold = 0.4;
         mo.twitchT = 0.3;
       }
       mo.looked = w;
     }
-    // ---- mouth too wide: opens in uneven snaps
-    const gq = v.gape > 0.01 ? Math.min(1, Math.floor(v.gape * 5 + 0.35) / 5) : 0;
-    this.gapeK = gq;
+    // ---- mouth too wide: opens slowly past where a jaw stops
+    this.gapeK = damp(this.gapeK, Math.min(1, Math.max(0, v.gape)), 5, dt);
     // ---- timelines
     if (mo.timeline === 'headRaise') {
-      // chin on the chest, hair hanging; the head rises in stop-motion steps over ~6 s, then a gap opens over one eye
+      // chin on the chest, hair hanging; the head rises without a stop over ~6 s, slower and slower, then a gap opens over one eye
       const dur = mo.opts?.duration ?? 6;
       const from = mo.opts?.from ?? 1.05;
       const k = clamp((mo.t - 0.6) / dur, 0, 1);
-      const step = Math.floor(k * 9) / 9; // held steps
+      const step = 1 - (1 - k) * (1 - k);
       this.setTargets({ headPitch: from * (1 - step) - 0.08 * step }, 14);
       if (mo.t > dur + 1.2) this.setTargets({ veilGap: mo.opts?.eye === 'left' ? -0.9 : 0.9 }, 0.6);
     }
   }
   setTargets(g = {}, speed = 3) {
+    if (this.seen > 0.25 && speed > 18) speed = 18;
     for (const k of KEYS) if (g[k] !== undefined) {
       this.tgt[k] = typeof g[k] === 'boolean' ? (g[k] ? 1 : 0) : g[k];
       this.spd[k] = speed;
@@ -206,6 +215,7 @@ export class GhostLayer {
 
   update(dt) {
     this._dt = dt;
+    this.seen = this.h.root.visible && this.h.root.parent ? this.seen + dt : 0;
     for (const k of KEYS) {
       const s = this.spd[k];
       this.v[k] = s >= 50 ? this.tgt[k] : damp(this.v[k], this.tgt[k], s, dt);
@@ -214,19 +224,19 @@ export class GhostLayer {
     if (!this.isDouble) Object.assign(this.h.ghost, { neckTwist: this.v.neckTwist, headRoll: this.v.headRoll, headPitch: this.v.headPitch, backbend: this.v.backbend, armTwist: this.v.armTwist, jitter: this.v.jitter, levitate: this.v.levitate, mouthStretch: this.v.mouthStretch, limbBreak: this.v.limbBreak, crawl: this.v.crawl, stretch: this.v.stretch });
     // jitter: hold, then snap to a new small offset (irregular timing)
     // a jerk / twitch slams the channels and holds them, then lets go slowly (too smooth after too sudden)
-    this.jerkEnv = this.jerkHold > 0 ? 1 : (this.jerkEnv || 0) * Math.exp(-2.5 * dt);
+    this.jerkEnv = this.jerkHold > 0 ? damp(this.jerkEnv || 0, 1, 16, dt) : (this.jerkEnv || 0) * Math.exp(-2.5 * dt);
     const j = this.v.jitter;
     this._jAmp = Math.max(j, this.jerkEnv);
-    if (this.jerkHold > 0) { /* hold the slammed pose */ } else if (j > 0.01) {
+    if (this.jerkHold > 0) { /* hold the jerk */ } else if (j > 0.01) {
       this.jt -= dt;
       if (this.jt <= 0) {
         this.jt = (0.06 + Math.random() * Math.random() * 0.9) / (0.4 + j);
         const n = Math.random() < 0.35 ? 8 : 3;
         for (let i = 0; i < n; i++) this.jTgt[(Math.random() * 8) | 0] = (Math.random() * 2 - 1) * (Math.random() < 0.15 ? 1 : 0.35);
       }
-      const k = 1 - Math.exp(-28 * dt);
-      for (let i = 0; i < 8; i++) this.jCur[i] += (this.jTgt[i] - this.jCur[i]) * k;
-    } else for (let i = 0; i < 8; i++) this.jCur[i] *= Math.exp(-(this.jerkEnv > 0.02 ? 1.5 : 6) * dt);
+    } else for (let i = 0; i < 8; i++) this.jTgt[i] *= Math.exp(-(this.jerkEnv > 0.02 ? 1.5 : 6) * dt);
+    // every twitch is a muscle: it starts, overshoots a little and settles (a spring, never a jump)
+    spring(this.jCur, this.jVel, this.jTgt, 260, 21, dt);
   }
 
   /** local layer before IK: backbend, stretch, levitation legs, limb breaks, arm twist */
@@ -321,6 +331,8 @@ export class GhostLayer {
     const h = this.h, rig = h.rig, I = h.t.index, v = this.v, U = h.U;
     // ---- neck twist axis in mesh (inner) space
     let tw = v.neckTwist + this.lookTwist + this.roamTw;
+    if (this.seen > 0.1) { const m = 7 * (this._dt || 0.016); tw = this.twWas + clamp(tw - this.twWas, -m, m); } // (vertebrae grind round, they do not blink round)
+    this.twWas = tw;
     if (this.isDouble) tw += h.source.U.uTwistO.value.w;
     const inv = _m.copy(h.inner.matrixWorld).invert();
     rig.worldPos(I.neck_01, _v).applyMatrix4(inv);
@@ -338,7 +350,7 @@ export class GhostLayer {
         if (v.headPitch) { h.boneFrame(i, _q); _v.copy(X).applyQuaternion(_q); rig.rotateWorld(i, _q2.setFromAxisAngle(_v, v.headPitch * k)); rig.update(i); }
       }
     }
-    // ---- micro head tilts that snap: hold an angle, then jump to the next with no transition
+    // ---- head tilts: held far too long, then the head drops over to the next one by its own weight
     // (holdTilt: much bigger tilts held for seconds, then the snap; the neck takes part of the roll)
     const ht = v.holdTilt;
     if (v.snapTilts > 0.01 || ht > 0.01) {
@@ -351,10 +363,7 @@ export class GhostLayer {
         this.tilt[0] = a;
         this.tilt[1] = (Math.random() * 2 - 1) * (big ? 0.12 * ht : 0.07 * v.snapTilts);
       }
-      // a snap, not an ease: ~3 frames
-      const k = 1 - Math.exp(-45 * dt);
-      this.tiltS[0] += (this.tilt[0] - this.tiltS[0]) * k;
-      this.tiltS[1] += (this.tilt[1] - this.tiltS[1]) * k;
+      spring(this.tiltS, this.tiltV, this.tilt, 46, 9.5, dt);
       for (const [i, w] of [[I.neck_01, 0.35], [I.Head, 0.65]]) {
         h.boneFrame(i, _q);
         _v.copy(Z).applyQuaternion(_q); rig.rotateWorld(i, _q2.setFromAxisAngle(_v, this.tiltS[0] * w)); rig.update(i);

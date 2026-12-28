@@ -13,7 +13,7 @@ import { measureTube, solveTubeGrip } from './grip.js';
 const V = () => new THREE.Vector3();
 const _r = V(), _T = V(), _f = V(), _a = V(), _p = V(), _s = V(), _e = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const WHEEL = { lo: -0.95, hi: 1.12, tilt: 0.34 };
+const WHEEL = { lo: -0.78, hi: 1.25, tilt: 0.34 };
 const BARS = { tilt: -0.12 };
 const TWO_PI = Math.PI * 2;
 
@@ -115,9 +115,9 @@ export class GripHands {
           const n = damp(clamp(u, WHEEL.lo, WHEEL.hi), 0, 5, dt);
           H.at += (n - u) * H.k; u = n; loose = 0.3;
         } else if ((u > WHEEL.hi && way >= 0) || (u < WHEEL.lo && way <= 0)) {
-          if (!busy && !H.wait && Math.abs(this.om) < 12) this._go(H, way > 0 ? WHEEL.lo * 0.75 : WHEEL.hi * 0.85, clamp(0.5 - Math.abs(this.om) * 0.03, 0.25, 0.5));
-          else { const n = clamp(u, WHEEL.lo, WHEEL.hi); H.at += (n - u) * H.k; u = n; loose = 0.34; }
-        } else if (Math.abs(this.om) < 0.5 && Math.abs(phi) < 0.4 && Math.abs(u) > 0.42 && !busy && !H.wait) this._go(H, 0, 0.55); // home again
+          // as far as this hand goes: it stays there and lets the rim slide through
+          const n = clamp(u, WHEEL.lo, WHEEL.hi); H.at += (n - u) * H.k; u = n; loose = 0.22;
+        } else if (Math.abs(this.om) < 0.5 && Math.abs(phi) < 0.4 && Math.abs(u) > 0.42 && !busy && !H.wait) this._go(H, 0, 0.95); // home again
         H.a = phi + H.at;
         H.off = damp(H.off, 0, 14, dt);
         H.open = damp(H.open, Math.max(loose, 0.1 * (1 - this.load)), loose > H.open ? 14 : 7, dt);

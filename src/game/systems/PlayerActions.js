@@ -545,10 +545,10 @@ export class PlayerActions {
     const right = _v3.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const t = g.engine.time;
     const G = this._paperGroup;
-    // the path: shirt pocket (low right, folded) -> lifted -> unfolded -> the reading hold
-    const lift = smoothstep(0.25, 0.6, a), hold = smoothstep(0.75, 1, a);
+    // the path: trouser pocket (low right, folded; never against the chest: the arm cannot fold that far) -> lifted -> unfolded -> the reading hold
+    const lift = smoothstep(0.08, 0.62, a), hold = smoothstep(0.5, 1, a);
     const T = this.inTaxi ? hold : 0; // behind the wheel it is held closer and higher: the rim (0.25 m away) would cover the last rule
-    const f = 0.15 + 0.15 * lift + 0.03 * hold - 0.105 * T, u = -0.4 + 0.22 * lift + 0.16 * hold + 0.05 * T, r = 0.11 - 0.05 * lift - 0.054 * hold;
+    const f = 0.26 + 0.04 * lift + 0.03 * hold - 0.105 * T, u = -0.52 + 0.32 * lift + 0.18 * hold + 0.05 * T, r = 0.2 - 0.12 * lift - 0.074 * hold;
     // breathing sway and a tremble (worse while a new line writes itself)
     this._shiver = Math.max(0, (this._shiver || 0) - dt * 0.25);
     const tr = (0.0006 + this._shiver * 0.004) * hold;

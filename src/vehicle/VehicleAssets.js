@@ -215,7 +215,7 @@ export function convertMaterial(m) {
     }
   }
   const det = DETAIL[m.name];
-  const p = paintedMaterial({
+  const params = {
     ...tune(m.name),
     ...(det ? { _patch: detailPatch(det), _key: det.grain ? 'cabinDetail' : 'wearDetail' } : {}),
     ...(det?.grain && m.name !== 'trim' ? { wet: 0 } : {}), // (the cabin stays dry in the rain)
@@ -237,7 +237,9 @@ export function convertMaterial(m) {
     side: m.side ?? THREE.FrontSide,
     vertexColors: !!m.vertexColors,
     name: 'glb_' + (m.name || 'mat'),
-  });
+  };
+  const p = paintedMaterial(params);
+  p.userData.again = (over) => paintedMaterial({ ...params, ...over }); // the same surface, other wear
   if (m.metalnessMap) p.metalnessMap = m.metalnessMap;
   if (m.depthWrite === false) p.depthWrite = false;
   p.userData.dlbConverted = true;

@@ -202,7 +202,7 @@ export function solveTwoBone(rig, ch, target, pole, w = 1, scale = 1) {
   _dir.copy(target).sub(_wa);
   let d = _dir.length();
   const reach = d / (la + lb);
-  d = Math.max(Math.abs(la - lb) + 1e-4, Math.min(d, (la + lb) * 0.9995));
+  d = Math.max((la + lb) * 0.33, Math.min(d, (la + lb) * 0.9995)); // (no elbow or knee folds further than that)
   _dir.normalize();
   // elbow position in the plane (root, target, pole)
   _pole.copy(pole).sub(_wa);

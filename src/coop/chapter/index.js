@@ -102,7 +102,7 @@ export const CAST = {
     },
   },
   // เขา: nobody knows him. He wears what the one he asks first is wearing.
-  thatD: that('thatD', { type: 'hoodie-jeans', top: '#3b4048', bottom: '#2a3140', accent: '#8a8f96', shoes: 'sneakers' }),
+  thatD: that('thatD', { type: 'hoodie-jeans', top: '#69717b', bottom: '#2a3140', accent: '#8a8f96', shoes: 'sneakers' }),
   thatF: that('thatF', { type: 'tshirt-pants', top: '#6d7466', bottom: '#33373a', accent: '#c9c2ae', shoes: 'sandals' }),
   // a man who stands barefoot at the edge of the road where the headlights went out
   barefoot: {

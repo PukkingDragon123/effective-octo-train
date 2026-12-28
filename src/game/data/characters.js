@@ -27,7 +27,7 @@ export const CHARACTERS = {
     appearance: {
       id: 'player', sex: 'm', age: 27, height: 1.72, build: 'thin', skinTone: 0.5,
       hair: { style: 'messy', color: '#1a1512' },
-      outfit: { type: 'hoodie-jeans', top: '#3b4048', bottom: '#2a3140', accent: '#8a8f96', shoes: 'shoes' },
+      outfit: { type: 'hoodie-jeans', top: '#69717b', bottom: '#2a3140', accent: '#8a8f96', shoes: 'shoes' },
       accessories: [],
       face: { seed: 5601, wrinkles: 0.05, smile: 0.0, eyeSize: 1.0, noseWidth: 1.0, jaw: 1.02, cheek: 0.95 },
     },

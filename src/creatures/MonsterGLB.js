@@ -21,6 +21,8 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { paintedMaterial, skinMaterial, setPaintedParams, crispTexture, streamGLTF, dropParser, forgetPictures } from '../render/index.js';
 import { engine } from '../core/Engine.js';
 import { noise, clamp } from './util.js';
+import { smoothstep } from '../core/math.js';
+import { JointWeight } from '../characters/glb/joints.js';
 
 export const MONSTER_IDS = ['pret', 'sueaSaming', 'krasue', 'khwaiThanu', 'kongKoi', 'nangTani', 'yaiSpeed'];
 
@@ -176,19 +178,19 @@ function shaded(src, over, fade) {
 }
 
 // ---------------------------------------------------------------- uncanny motion
-/** Ghost-motion presets: stutter (held stop-motion frames), jerks (head snaps), holdTilt (a held wrong tilt),
+/** Ghost-motion presets: jerks (the head thrown aside), holdTilt (a held wrong tilt),
  *  sway (slow noise in the spine), twitch (fast small noise in the head and hands), slow (time scale). */
 export const MONSTER_MOTIONS = {
   none: {},
   calm: { sway: 0.5, holdTilt: 0.2 },
-  stopMotion: { stutter: 1, jerks: 0.35, holdTilt: 0.35 },
+  stopMotion: { jerks: 0.35, holdTilt: 0.35 },
   tiltHold: { holdTilt: 1, sway: 0.3 },
   watcher: { slow: 0.7, twitch: 0.35, holdTilt: 0.5 },
   wrongLimbs: { twitch: 1, jerks: 0.5 },
-  gape: { jerks: 0.4, stutter: 0.4, twitch: 0.5 },
-  nightmare: { stutter: 0.8, jerks: 0.8, holdTilt: 0.7, twitch: 0.8 },
+  gape: { jerks: 0.4, twitch: 0.5 },
+  nightmare: { jerks: 0.8, holdTilt: 0.7, twitch: 0.8 },
 };
-const GM = ['stutter', 'jerks', 'holdTilt', 'sway', 'twitch', 'slow'];
+const GM = ['jerks', 'holdTilt', 'sway', 'twitch', 'slow'];
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qr = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler();
@@ -224,10 +226,11 @@ export class MonsterGLB {
     this.gmT = {};
     for (const k of GM) this.gm[k] = this.gmT[k] = k === 'slow' ? 1 : 0;
     this._jk = new THREE.Vector3();
+    this._jkT = new THREE.Vector3();
+    this._jkV = new THREE.Vector3();
     this._tilt = 0;
     this._tiltT = 0;
     this._tiltTimer = 1;
-    this._hold = { t: 0, acc: 0 };
     this.stretch = null; // optional fn(m) run after the mixer, before the look-at (procedural bone work)
     this.disposed = false;
     const e = LIB.get(id);
@@ -541,18 +544,20 @@ export class MonsterGLB {
       if (b) b.quaternion.multiply(_q.setFromEuler(_e.set(noise.noise2D(T * 0.23, n.length + 1.7) * 0.03 * g.sway, 0, noise.noise2D(T * 0.19, n.length + 8.1) * 0.035 * g.sway)));
     }
     if (g.twitch > 0.01) for (const [i, n] of (this.opts.twitchBones || []).entries()) {
-      const b = this.bone(n), gate = noise.noise2D(T * 2.1, i * 3.3 + 0.5) > 0.35 ? 1 : 0.12;
-      if (b) b.quaternion.multiply(_q.setFromEuler(_e.set(noise.noise2D(T * 13, i * 7.1) * 0.12 * g.twitch * gate, noise.noise2D(T * 11, i * 5.3 + 2) * 0.1 * g.twitch * gate, noise.noise2D(T * 12, i * 9.7) * 0.12 * g.twitch * gate)));
+      const b = this.bone(n), gate = 0.12 + 0.88 * smoothstep(0.1, 0.5, noise.noise2D(T * 1.6, i * 3.3 + 0.5));
+      if (b) b.quaternion.multiply(_q.setFromEuler(_e.set(noise.noise2D(T * 4.6, i * 7.1) * 0.12 * g.twitch * gate, noise.noise2D(T * 3.9, i * 5.3 + 2) * 0.1 * g.twitch * gate, noise.noise2D(T * 4.2, i * 9.7) * 0.12 * g.twitch * gate)));
     }
     if (!head) return;
-    if (g.jerks > 0.01 && Math.random() < dt * g.jerks * 0.9) this._jk.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.7);
-    this._jk.multiplyScalar(Math.exp(-dt * 9));
+    if (g.jerks > 0.01 && Math.random() < dt * g.jerks * 0.9) this._jkT.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.7);
+    // thrown aside like a weight on a neck: it swings over and comes back
+    this._jkT.multiplyScalar(Math.exp(-dt * 3.5));
+    for (let n = Math.max(1, Math.ceil(dt / 0.01)), h = Math.min(dt, 0.07) / n; n > 0; n--) { this._jkV.addScaledVector(_v.copy(this._jkT).sub(this._jk), 170 * h).multiplyScalar(Math.exp(-15 * h)); this._jk.addScaledVector(this._jkV, h); }
     this._tiltTimer -= dt;
     if (this._tiltTimer <= 0) {
       this._tiltT = g.holdTilt > 0.05 && Math.random() < 0.7 ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.4) * g.holdTilt : 0;
       this._tiltTimer = 2.5 + Math.random() * 4;
     }
-    this._tilt += (this._tiltT - this._tilt) * Math.min(1, dt * (g.holdTilt > 0.5 ? 12 : 3));
+    this._tilt += (this._tiltT - this._tilt) * Math.min(1, dt * (g.holdTilt > 0.5 ? 5 : 3));
     const roll = this._tilt + this._jk.z + (this.roll || 0);
     if (Math.abs(roll) + Math.abs(this._jk.x) + Math.abs(this._jk.y) > 1e-4) {
       // about the head's own axes, expressed in model space
@@ -572,7 +577,7 @@ export class MonsterGLB {
     if (this._waits) {
       this._waits = this._waits.filter((w) => ((w.t -= dt) > 0 ? true : (w.res(true), false)));
     }
-    if (!this.root.visible) return;
+    if (!this.root.visible) { this._joints?.reset(); return; }
     if (this._force === null && this._parts[1]) {
       this.root.getWorldPosition(_v);
       const cam = engine.camera, d = _v.distanceTo(cam.getWorldPosition(_v2)) * Math.tan(((cam.fov || 60) * Math.PI) / 360) / 0.577;
@@ -580,18 +585,9 @@ export class MonsterGLB {
       if (this.lod === 0 && d > D * 1.08) this._showLod(1);
       else if (this.lod === 1 && d < D * 0.95) this._showLod(0);
     }
-    // stop-motion: time accumulates while a frame is held, then is spent at once
     dt *= g.slow;
-    if (g.stutter > 0.05) {
-      const H = this._hold;
-      H.t -= dt;
-      H.acc += dt;
-      if (H.t > 0) return;
-      H.t = (1 / (5 + 14 * (1 - g.stutter))) * (Math.random() < 0.2 ? 2.4 : 1);
-      dt = H.acc;
-      H.acc = 0;
-    }
     this.time += dt;
+    (this._joints ||= new JointWeight([...this._bones.values()], { max: 13, accel: 150 })).restore();
     // undo last frame's procedural layers: back to exactly what the mixer wrote (it skips unchanged values)
     for (const s of this._snap) {
       s.b.quaternion.copy(s.q);
@@ -608,6 +604,7 @@ export class MonsterGLB {
     this._stepLook(dt);
     this._stepMotion(dt);
     this.post?.(this, dt);
+    this._joints.apply(dt);
   }
 
   dispose() {

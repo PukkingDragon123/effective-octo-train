@@ -666,7 +666,8 @@ export class TaxiControls {
     A.key = damp(A.key, keyRot, 18, dt);
     P.key.rotation.z = -A.key;
     // steering wheel
-    P.steering.spin.rotation.z = -ph.wheelAngle * 8.5;
+    // (a quarter turn at most: the hands stay on the rim and turn with it instead of scrambling round it)
+    P.steering.spin.rotation.z = -1.42 * Math.tanh((ph.wheelAngle * 8.5) / 2.3);
     // pedals
     const inp = ph.input;
     A.pThr = damp(A.pThr || 0, -inp.throttle * 0.32, 20, dt);

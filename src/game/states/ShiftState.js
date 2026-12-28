@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { INTERLUDES } from '../data/interludes.js';
 import { kongWalk, kongSit, offTheRoad } from '../opening/kong.js';
-import { writeMonsterRules } from '../systems/Fairness.js';
+import { writeMonsterRules, teachRule, nextRule } from '../systems/Fairness.js';
 import { interact } from '../../core/Interact.js';
 import { LAYERS } from '../../core/layers.js';
 import { resolveLines } from '../data/logic.js';
@@ -213,6 +213,12 @@ export const ShiftState = {
         if (!alive()) return;
         await this._interlude(INTERLUDES[data.id], alive);
         if (!alive()) return;
+      } else if (after && nextRule()) {
+        // no garage on this leg: the paper writes the next rule by itself
+        await wait(1.5);
+        if (!alive()) return;
+        await teachRule(nextRule(), { self: true, calm: 45 });
+        if (!alive()) return;
       }
       bus.emit('ride:delivered', { index: i, id: data.id, side });
       // the next hour: chapter card, autosave
@@ -271,6 +277,9 @@ export const ShiftState = {
       await wait(2.5);
     }
     await Promise.race([g.dialogue.play(resolveLines(IL.lines, { save: g.save, hour: g.clock?.hour })), wait(40)]);
+    if (!alive()) return;
+    // the next rule, in person
+    if (nextRule()) await teachRule(nextRule(), { calm: 240 });
     if (!alive()) return;
     // he takes the paper through the window and writes what Ton met on the road since the last visit
     if (writeMonsterRules().length) {
