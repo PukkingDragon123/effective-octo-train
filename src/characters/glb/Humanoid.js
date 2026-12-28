@@ -744,6 +744,14 @@ export class HumanoidGLB {
     const shown = this._shownInTree();
     if (!this.noThrottle && (!shown || engine.frame - this._drawnFrame > 2)) every = Math.max(every, shown ? 6 : 12);
     if (shown && !this._wasShown) every = 1; // just revealed: never show a stale pose
+    if (!shown) this._hidT = (this._hidT ?? 9) + dt;
+    else {
+      // somebody who appears is already standing the way he stands: his first two poses are taken to their end
+      // (arms on their way up from his sides in full view looked like a glitch)
+      if (!this._wasShown && (this._hidT ?? 9) > 0.3) this._settle = 3;
+      this._hidT = 0;
+      if (this._settle > 0) { this._settle--; every = 1; if (!this.walk && dt > 0) this._accDt = Math.max(this._accDt, 0.25); }
+    }
     this._wasShown = shown;
     if (dt > 0 && this._frame % every !== 0) return;
     dt = Math.min(0.25, this._accDt);

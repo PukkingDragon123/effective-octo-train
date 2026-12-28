@@ -113,7 +113,7 @@ export class WireCrawler extends Entity {
     const swinging = this.limbs.some((l) => l.swing >= 0);
     for (const l of this.limbs) {
       const want = this.s + l.off * this.dir;
-      if (l.swing < 0 && !swinging && (want - l.s) * this.dir > 0.42) {
+      if (l.swing < 0 && !swinging && (want - l.s) * this.dir > 0.4) {
         l.swing = 0;
         l.s0 = l.s;
         l.s1 = want + 0.3 * this.dir;
@@ -121,7 +121,7 @@ export class WireCrawler extends Entity {
       }
       let lift = 0;
       if (l.swing >= 0) {
-        l.swing += dt / 0.32;
+        l.swing += dt / 0.46; // (long arms: they reach, they do not flick)
         const k = Math.min(1, l.swing);
         l.s = l.s0 + (l.s1 - l.s0) * easeInOut(k);
         lift = Math.sin(k * Math.PI);

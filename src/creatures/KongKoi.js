@@ -53,9 +53,9 @@ export class KongKoi extends Beast {
     super.setGait(name, mps);
   }
   hop() {
-    return this._after(() => this.act('leap', { fade: 0.08, speed: 1.5, out: 0.12 }));
+    return this._after(() => this.act('leap', { fade: 0.14, speed: 1.15, out: 0.2 }));
   }
-  hopPath(points, { per = 0.5 } = {}) {
+  hopPath(points, { per = 0.74 } = {}) {
     if (this.ride) this.letGo();
     const id = ++this._move, pts = [this.root.getWorldPosition(new THREE.Vector3()), ...points.map((p) => p.clone())];
     let i = 0, t = per;
@@ -68,7 +68,7 @@ export class KongKoi extends Beast {
         this.act('leap', { fade: 0.06, speed: LEAP / per, out: 0.1 });
       }
       // still while the foot is down, then through the air
-      const a = pts[i - 1], b = pts[i], u = clamp((t / per - 0.36) / 0.42, 0, 1), far = a.distanceTo(b);
+      const a = pts[i - 1], b = pts[i], u = clamp((t / per - 0.32) / 0.5, 0, 1), far = a.distanceTo(b);
       _a.lerpVectors(a, b, u).y += 4 * u * (1 - u) * Math.min(0.5, far * 0.1);
       super.placeAt(_a, _b.copy(b).sub(a).setY(0));
       return false;
@@ -182,9 +182,10 @@ export class KongKoi extends Beast {
   }
   /** over the car on all threes: along a bulge that clears roof and door frames */
   _scramble(to, dur, lift = 0.26) {
+    dur *= 1.6; // (quick, but a body with weight: a third of a second round the whole car was a flicker)
     const id = (this._ride = (this._ride || 0) + 1), p0 = this.root.position.clone(), q0 = this.root.quaternion.clone();
     let t = 0;
-    this.act('leap', { fade: 0.08, speed: LEAP / (dur * 1.15), out: 0.16 });
+    this.act('leap', { fade: 0.14, speed: LEAP / (dur * 1.15), out: 0.24 });
     return new Promise((res) => this.task((dt) => {
       if (id !== this._ride) return res(false), true;
       t += dt;

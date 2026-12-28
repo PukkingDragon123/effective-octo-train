@@ -53,6 +53,7 @@ export class YaiSpeed extends MonsterEntity {
     this.side = side;
     this.world = opts.world || this.world || taxi.world || null;
     this.along = this.alongT = opts.along ?? 8;
+    this.va = 0;
     this.lat = this.latT = opts.lat ?? 1.95;
     if (this.root.parent !== engine.scene && !opts.keepParent) engine.scene.add(this.root);
     this.mode = 'run';
@@ -110,7 +111,9 @@ export class YaiSpeed extends MonsterEntity {
     const sgn = this.side === 'L' ? -1 : 1, k = 1 - Math.exp(-1.2 * dt);
     // follows the car exactly (no lag at any speed); changes of position along it are eased
     const a0 = this.along;
-    this.along += (this.alongT - this.along) * k;
+    // (she gathers speed, she does not shoot off: 28 m ahead from a standing start was a metre in one frame)
+    this.va = damp(this.va || 0, clamp((this.alongT - this.along) * 1.2, -13, 13), 4.8, dt);
+    this.along += this.va * dt;
     this.lat += (this.latT - this.lat) * k;
     const wob = noise.noise2D(this.time * 0.8, 3.3) * 0.18;
     _v.set(sgn * (this.lat + wob), 0, this.along);
@@ -133,7 +136,7 @@ export class YaiSpeed extends MonsterEntity {
       for (let i = 0; i < 3; i++) if (this.v > GAITS[i].up * (i <= this.gait ? 0.88 : 1)) g = i;
       const G = GAITS[g];
       // the cadence climbs with the speed, never quite enough for how fast she goes
-      const rate = clamp(0.62 + 0.5 * (this.v / G.v), 0.7, 1.75) * (1 + noise.noise2D(this.time * 0.7, 9.1) * 0.08);
+      const rate = clamp(0.62 + 0.5 * (this.v / G.v), 0.7, 1.28) * (1 + noise.noise2D(this.time * 0.7, 9.1) * 0.08);
       if (this._bound > 0 && g === 2) {
         this._bound = 0;
         this._busy = 1.05;
