@@ -47,7 +47,7 @@ Drive the night-shift taxi on a forest road nobody wants. Pick up everyone who w
 [h2]เล่นสองคน[/h2]
 เพื่อนนั่งข้างคนขับ ส่องไฟฉาย เช็ดฝ้า ส่งกาแฟ เขย่าปลุก แต่กระดาษของแต่ละคนเขียนไม่เหมือนกัน และมันบอกว่าคนที่นั่งข้าง ๆ ตายไปแล้ว มีเนื้อเรื่องและตอนจบของตัวเอง เล่นผ่านอินเทอร์เน็ตด้วยรหัสห้องหกตัว
 
-{STEAM_APP_IMAGE}/extras/hands.gif
+{STEAM_APP_IMAGE}/extras/coop.gif
 
 [h2]ปลายทาง[/h2]
 เรื่องของลูกชายที่กลับบ้านช้าไปหนึ่งปี กับแท็กซี่คันสุดท้ายของพ่อ มีตอนจบเจ็ดแบบ
@@ -100,3 +100,6 @@ These are my estimate and have not been measured on real machines. Test on one w
   > The game's code, story text and part of its 3D models, textures and store pictures were made with the help of an AI coding assistant, under the direction of the developer. Sound recordings, photos, scanned materials, base character models and fonts come from human artists under CC0, CC BY and open font licences, and are credited in the game.
 - **Generative AI, "live-generated content":** answer **NO**. Nothing is generated while you play.
 - **Photosensitivity:** flashing light in the scares (can be reduced in the settings).
+
+## Credit for the trailer song (put this at the end of the About text)
+Trailer music: "Baba Yaga" Kevin MacLeod (incompetech.com), licensed under CC BY 4.0, http://creativecommons.org/licenses/by/4.0/ (shortened and mixed with game sounds)
