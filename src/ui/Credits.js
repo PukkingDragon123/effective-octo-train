@@ -44,9 +44,8 @@ const SECTIONS = [
   {
     th: 'แบบอักษร', en: 'Typefaces',
     lines: [
-      { role: { th: 'ตัวอักษรหัวเรื่อง', en: 'Titles' }, name: 'Trirong', small: 'Cadson Demak · SIL Open Font License 1.1' },
-      { role: { th: 'ตัวอักษรเนื้อความ', en: 'Text' }, name: 'Niramit', small: 'Cadson Demak · SIL Open Font License 1.1' },
-      { role: { th: 'ลายมือ', en: 'Handwriting' }, name: 'Charm', small: 'Cadson Demak · SIL Open Font License 1.1' },
+      { role: { th: 'ตัวอักษรของเกม', en: 'Lettering' }, name: 'Srisakdi', small: 'Cadson Demak · SIL Open Font License 1.1' },
+      { role: { th: 'ป้ายและมิเตอร์', en: 'Signs and meter' }, name: 'Niramit', small: 'Cadson Demak · SIL Open Font License 1.1' },
     ],
   },
 ];

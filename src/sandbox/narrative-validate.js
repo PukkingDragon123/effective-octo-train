@@ -869,7 +869,7 @@ export function validateNarrative({ data, layout, keyBindings = null }) {
 
   // ---------------------------------------------------------------- credits
   const creditsText = JSON.stringify(CREDITS) + JSON.stringify(CREDITS_HEADLINE);
-  for (const must of ['Made by Pukking Dragon', 'Game by', 'three.js', 'MIT', 'Trirong', 'SIL Open Font License 1.1', 'procedurally generated']) {
+  for (const must of ['Made by Pukking Dragon', 'Game by', 'three.js', 'MIT', 'Srisakdi', 'SIL Open Font License 1.1', 'procedurally generated']) {
     if (!creditsText.includes(must)) err('CREDITS', `missing "${must}"`);
   }
 

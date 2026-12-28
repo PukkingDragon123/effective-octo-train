@@ -13,9 +13,8 @@
     "desktop": "node tools/desktop/build.mjs"
   },
   "dependencies": {
-    "@fontsource/charm": "^5.3.1",
     "@fontsource/niramit": "^5.3.1",
-    "@fontsource/trirong": "^5.3.1",
+    "@fontsource/srisakdi": "^5.3.1",
     "three": "0.170.0",
     "trystero": "0.27.0"
   },

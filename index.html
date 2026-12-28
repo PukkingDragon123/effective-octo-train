@@ -17,8 +17,8 @@
        arrives and stay alive while the main thread is busy, so its styles are here and everything
        that moves is an opacity or transform animation, run by the compositor. No % in a moving
        transform: a distance that depends on the box's size keeps it on the main thread. */
-    @font-face { font-family: 'Trirong'; font-weight: 400; font-display: block; src: url('./node_modules/@fontsource/trirong/files/trirong-thai-400-normal.woff2') format('woff2'); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
-    @font-face { font-family: 'Trirong'; font-weight: 400; font-display: block; src: url('./node_modules/@fontsource/trirong/files/trirong-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+    @font-face { font-family: 'Lonyan'; font-weight: 100 900; font-display: block; size-adjust: 126%; src: url('./node_modules/@fontsource/srisakdi/files/srisakdi-thai-700-normal.woff2') format('woff2'); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+    @font-face { font-family: 'Lonyan'; font-weight: 100 900; font-display: block; size-adjust: 126%; src: url('./node_modules/@fontsource/srisakdi/files/srisakdi-latin-700-normal.woff2') format('woff2'); unicode-range: U+0020-0040, U+00A0-00BF, U+2010-2027; }
     .ld { --w: min(60vw, 1500px); position: fixed; inset: 0; z-index: 60; overflow: hidden; background: #050607; pointer-events: none; transition: opacity 0.6s cubic-bezier(0.65, 0, 0.35, 1); contain: strict; }
     .ld[hidden] { display: none !important; }
     .ld.is-leaving { opacity: 0; }
@@ -63,7 +63,7 @@
     .ld-smoke:nth-of-type(2) { --h: clamp(105px, 26vh, 380px); animation-delay: -4.2s; animation-duration: 13s; }
     .ld-smoke:nth-of-type(3) { --h: clamp(150px, 40vh, 580px); animation-delay: -8s; animation-duration: 16s; }
 
-    .ld-tips { position: relative; height: 1.7em; margin-top: clamp(14px, 2.6vh, 36px); font: 400 clamp(17px, 1.5vw, 36px)/1.7 'Trirong', 'Thonburi', 'Leelawadee UI', serif; color: #d9d2c4; text-align: center; }
+    .ld-tips { position: relative; height: 1.7em; margin-top: clamp(14px, 2.6vh, 36px); font: 400 clamp(17px, 1.5vw, 36px)/1.7 'Lonyan', 'Thonburi', 'Leelawadee UI', serif; color: #d9d2c4; text-align: center; }
     .ld-tips p { position: absolute; left: 50%; top: 0; width: max-content; max-width: 90vw; margin: 0; transform: translateX(-50%); opacity: 0; text-wrap: balance; animation: ld-tip 108s linear infinite; }
     .ld-tips b { font-weight: 400; color: #fff6e4; padding: 0 0.1em; text-decoration: underline 1px rgba(217, 210, 196, 0.55); text-underline-offset: 0.26em; }
 
