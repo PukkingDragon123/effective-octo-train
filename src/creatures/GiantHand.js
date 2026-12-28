@@ -111,7 +111,9 @@ export class GiantHand extends Entity {
   async rise(duration = 4) {
     this._startFx();
     const y0 = this.pivot.position.y, y1 = this.wristHeight;
-    this.hand.setCurl({ i: 0.85, m: 0.9, r: 0.95, p: 1, t: 0.8 }, 3);
+    // a claw with every finger apart: the middle one bends most, so it never stands alone against the sky
+    this.hand.setCurl({ i: 0.3, m: 0.62, r: 0.42, p: 0.22, t: 0.15 }, 100);
+    this.hand.spreadT = 2.6;
     this.tremor = 2;
     audio.play('rumble_rise', { object: this.root, volume: 0.9 });
     await animate(duration, (k) => {
@@ -119,8 +121,8 @@ export class GiantHand extends Entity {
       this.risen = k;
       if (k > 0.45 && !this._opened) {
         this._opened = true;
-        this.hand.setCurl({ i: 0.18, m: 0.08, r: 0.22, p: 0.35, t: 0.1 }, 1.4);
-        this.hand.spreadT = 0.6;
+        this.hand.setCurl({ i: 0.02, m: 0.26, r: 0.1, p: -0.08, t: -0.1 }, 1.6);
+        this.hand.spreadT = 3.2;
       }
       this._shakeNear(0.012);
     }, easeOut);
